@@ -23,7 +23,7 @@ import ExploreHistory from "./ExploreHistory.jsx";
 import { getMinorVersion } from "../../../shared/versionUtils.js";
 import { ARCH_HINT, POLICY_HINT, SOURCE_HINT, CURRENT_CHANNEL_HINT, CURRENT_RELEASE_HINT, TARGET_HINT, CHANNEL_STRATEGY_HINT, IMPORT_CHANNEL_HINT, IMPORT_ORIGIN_HINT, JSON_INPUT_HINT } from "./upgradeCopy.js";
 import { fetchGraph, refreshGraph, importGraph, updatePlan, solvePlan } from "./upgradeApi.js";
-import { classifyTargets, minorGates } from "../../../shared/upgradePath.js";
+import { classifyTargets, minorGates, cpoMinors } from "../../../shared/upgradePath.js";
 
 const ARCHES = [["amd64", "x86_64"], ["arm64", "aarch64 (arm64)"], ["s390x", "s390x"], ["ppc64le", "ppc64le"], ["multi", "multi (heterogeneous)"]];
 const ago = (iso) => {
@@ -176,7 +176,8 @@ export default function PathTab({ plan, supportedMinors, highSide, onPlanChanged
   const recommendedTargets = (targets || []).filter((t) => t.status === "recommended");
   const conditionalTargets = (targets || []).filter((t) => t.status === "conditional-only");
   const unreachable = (targets || []).filter((t) => t.status === "unreachable");
-  const cpoEligible = prefix === "eus" && plan.current?.startsWith("4.20.") && plan.target?.startsWith("4.22.");
+  const cpoPair = plan.current && plan.target ? cpoMinors(plan.current, plan.target) : null;
+  const cpoEligible = prefix === "eus" && Boolean(cpoPair) && (supportedMinors || []).includes(cpoPair.to);
   const conditionalRisks = useMemo(() => [...new Map((plan.path?.hops || []).flatMap((h) => h.risks || []).map((r) => [r.name, r])).values()], [plan.path]);
   const acked = new Set((plan.conditionalReview?.acknowledgedRisks || []).map((a) => a.name));
   const OSUS_CURL = `curl -sS --fail -H 'Accept: application/json' "https://<your-osus-route>/api/upgrades_info/v1/graph?channel=${plan.currentChannel || newest}&arch=${plan.arch}" -o graph.json`;
@@ -266,7 +267,7 @@ export default function PathTab({ plan, supportedMinors, highSide, onPlanChanged
         {targets && conditionalTargets.length ? <ConditionalTargetsNote current={plan.current} targets={conditionalTargets} gates={gates} reviewOn={Boolean(plan.conditionalReview?.enabled)} /> : null}
         <CollapsibleSection title="Advanced" subtitle={cpoEligible ? "Control Plane Only, channel strategy, conditional updates" : "Channel strategy and conditional updates"} wrapInCard={false}>
           {cpoEligible ? (
-            <OptionRow title="Control Plane Only update" description="4.20 → 4.22 through 4.21 on eus-4.22; worker pools stay paused until the end. Its steps are generated only once the documented prerequisites are verified or attested on the Readiness step.">
+            <OptionRow title="Control Plane Only update" description={`${cpoPair?.from} → ${cpoPair?.to} through ${cpoPair?.via} on eus-${cpoPair?.to}; worker pools stay paused until the end. Its steps are generated only once the documented prerequisites are verified or attested before the updates (Update the cluster).`}>
               <Switch id={`upgrade-cpo-${plan.id}`} checked={plan.strategy === "cpo"} disabled={readOnly} onChange={(on) => save({ strategy: on ? "cpo" : "standard" })} aria-label="Control Plane Only update" />
             </OptionRow>
           ) : null}

@@ -136,11 +136,11 @@ const unsupportedMinorIn = (patch) => {
   return null;
 };
 
-/** Planning channel default: the target minor in the plan's channel policy (eus-4.22 for CPO). */
+/** Planning channel default: the target minor in the plan's channel policy (the target's eus channel for CPO). */
 export const defaultPlanningChannel = (plan) => {
   if (!plan.target) return null;
   const minor = getMinorVersion(plan.target);
-  if (plan.strategy === "cpo") return "eus-4.22";
+  if (plan.strategy === "cpo") return `eus-${minor}`;
   if (plan.channelPolicy === "eus") return SUPPORTED_MINORS.includes(minor) && Number(minor.split(".")[1]) % 2 === 0 ? `eus-${minor}` : `stable-${minor}`;
   return `${plan.channelPolicy}-${minor}`;
 };

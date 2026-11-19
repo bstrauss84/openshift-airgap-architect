@@ -408,8 +408,24 @@ export function solvePath({ graph, source, target, supportedMinors, strategy = "
  * cluster must be on for the hop and whether that channel's own graph has the
  * edge ("recommended" / "conditional" / "missing" / "not-checked").
  */
+/**
+ * Control Plane Only (one rule, used by the route builder, the planning channel and Route): from an
+ * EUS (even) minor to the EUS minor two later, through the odd minor in between, which only the
+ * control plane passes. null when the pair does not qualify. No minor is hard-coded here.
+ */
+export const cpoMinors = (current, target) => {
+  const a = minorOf(current);
+  const b = minorOf(target);
+  if (!a || !b) return null;
+  const [ma, na] = a.split(".").map(Number);
+  const [mb, nb] = b.split(".").map(Number);
+  if (ma !== mb || na % 2 !== 0 || nb !== na + 2) return null;
+  return { from: a, via: `${ma}.${na + 1}`, to: b };
+};
+
 export function buildHops({ graph, versions, strategy = "standard", channelStrategy = "per-minor", stepGraphs = {} }) {
   const hops = [];
+  const cpo = strategy === "cpo" ? cpoMinors(versions[0], versions[versions.length - 1]) : null;
   for (let i = 1; i < versions.length; i += 1) {
     const from = versions[i - 1];
     const to = versions[i];
@@ -425,7 +441,7 @@ export function buildHops({ graph, versions, strategy = "standard", channelStrat
       errataUrl: graph.nodes[to]?.errataUrl || null
     };
     hop.channel = hopChannel(graph, hop, channelStrategy);
-    if (strategy === "cpo" && minorOf(to) === "4.21") hop.controlPlaneOnly = true;
+    if (cpo && minorOf(to) === cpo.via) hop.controlPlaneOnly = true;
     const stepGraph = stepGraphs[hop.channel] || (hop.channel === graph.channel ? graph : null);
     if (!stepGraph) hop.channelCheck = "not-checked";
     else if (stepGraph.edges.some(([a, b]) => a === from && b === to)) hop.channelCheck = "recommended";

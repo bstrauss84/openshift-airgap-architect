@@ -21,7 +21,7 @@ x86_64 for most clusters.`;
 export const POLICY_HINT = `Which family of update channels this plan uses.
 
 **Why it matters:**
-Stable is the guided default. EUS channels (4.20 and 4.22) allow a Control Plane Only update from 4.20 to 4.22, where worker pools update once at the end.
+Stable is the guided default. EUS channels (even-numbered minors) allow a Control Plane Only update from one EUS minor to the next, where worker pools update once at the end.
 
 **Caveats:**
 Fast receives releases earlier than stable. Those releases are fully supported but have had less time in the field, and a release that is only in fast cannot be staged for mirroring until it reaches stable.
@@ -46,10 +46,10 @@ export const CURRENT_CHANNEL_HINT = `The update channel the cluster is on now.
 The cluster's current release must be in this channel's graph for a route to be computed from it.
 
 **Example:**
-stable-4.20. Read it with: oc get clusterversion version -o jsonpath='{.spec.channel}'
+stable-4.y, the channel the cluster uses now. Read it with: oc get clusterversion version -o jsonpath='{.spec.channel}'
 
 **Caveats:**
-Only channels of the supported minors (4.20, 4.21, 4.22) are offered.`;
+Only channels of the supported minors are offered.`;
 
 export const CURRENT_RELEASE_HINT = `The exact release the cluster runs now.
 
@@ -57,7 +57,7 @@ export const CURRENT_RELEASE_HINT = `The exact release the cluster runs now.
 The route starts here; it is not mirrored again, because the cluster already runs it.
 
 **Example:**
-4.20.14. Read it with: oc get clusterversion version -o jsonpath='{.status.desired.version}'
+4.y.z. Read it with: oc get clusterversion version -o jsonpath='{.status.desired.version}'
 
 **Caveats:**
 Only releases of supported minors that are in the current channel's graph are listed.`;
@@ -71,7 +71,7 @@ Only releases reachable from the current one through recommended updates are off
 Releases reachable only through conditional updates appear only while “Review conditional updates” is on. Releases of unsupported minors are never offered.
 
 **Example:**
-4.22.22.`;
+4.y.z, the newest release you want to reach (within the supported minors).`;
 
 export const CHANNEL_STRATEGY_HINT = `How the cluster's channel changes during the update.
 
@@ -134,7 +134,7 @@ export const IMPORT_CHANNEL_HINT = `The channel this graph was requested for.
 A graph belongs to one channel and one architecture; it is stored and used under that channel.
 
 **Example:**
-stable-4.22 (the channel parameter of the curl command).
+stable-4.y (the channel parameter of the curl command).
 
 **Caveats:**
 Only channels of supported minors are accepted.`;
@@ -189,7 +189,7 @@ export const EXPLORE_SOURCE_HINT = `The exact release the cluster runs, from 4.1
 The route starts here. It is found only in Red Hat's update graph as it is today.
 
 **Format:**
-x.y.z, for example 4.12.30. Read it with: oc get clusterversion version -o jsonpath='{.status.desired.version}'
+x.y.z. Read it with: oc get clusterversion version -o jsonpath='{.status.desired.version}'
 
 **Caveats:**
 A release Red Hat no longer lists in any channel cannot be explored; Architect says so and suggests a next step.`;
@@ -197,7 +197,7 @@ A release Red Hat no longer lists in any channel cannot be explored; Architect s
 export const EXPLORE_TARGET_HINT = (newest) => `The release to explore up to.
 
 **Why it matters:**
-An older target (for example 4.18) lets you inspect the route without choosing a supported release.
+An older target lets you inspect the route without choosing a supported release.
 
 **Format:**
 x.y.z, up to ${newest}. Newer minors are not supported by this version of Architect.

@@ -61,13 +61,13 @@ export default function ExploreHistory({ plan, supportedMinors, highSide, onPlan
       <div className="field-grid upgrade-fields">
         <div className="field-control-stack">
           <FieldLabelWithInfo label="Release the cluster runs" hint={EXPLORE_SOURCE_HINT}>
-            <input id={`upgrade-explore-source-${plan.id}`} type="text" inputMode="decimal" autoComplete="off" spellCheck={false} placeholder="4.12.30" value={source} onChange={(e) => setSource(e.target.value)} />
+            <input id={`upgrade-explore-source-${plan.id}`} type="text" inputMode="decimal" autoComplete="off" spellCheck={false} placeholder="x.y.z (an older release)" value={source} onChange={(e) => setSource(e.target.value)} />
           </FieldLabelWithInfo>
           <div className="field-control-support" />
         </div>
         <div className="field-control-stack">
           <FieldLabelWithInfo label="Release to explore up to" hint={EXPLORE_TARGET_HINT(newest)}>
-            <input id={`upgrade-explore-target-${plan.id}`} type="text" inputMode="decimal" autoComplete="off" spellCheck={false} placeholder="4.18.10" value={target} onChange={(e) => setTarget(e.target.value)} />
+            <input id={`upgrade-explore-target-${plan.id}`} type="text" inputMode="decimal" autoComplete="off" spellCheck={false} placeholder="x.y.z" value={target} onChange={(e) => setTarget(e.target.value)} />
           </FieldLabelWithInfo>
           <div className="field-control-support" />
         </div>

@@ -19,7 +19,7 @@ const TOP = 40;
 
 const minorOf = (v) => v.split(".").slice(0, 2).join(".");
 
-export default function UpgradeGraphView({ graph, path = null, supportedMinors = ["4.20", "4.21", "4.22"] }) {
+export default function UpgradeGraphView({ graph, path = null, supportedMinors = [] }) {
   const [selected, setSelected] = useState(path?.path?.[path.path.length - 1] || null);
   const [view, setView] = useState({ x: 0, y: 0, scale: 1 });
   const [mode, setMode] = useState("graph");

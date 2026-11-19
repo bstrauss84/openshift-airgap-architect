@@ -317,7 +317,7 @@ export default function UpgradeShell({ onExit, onOpenMirroring = null }) {
                 <div className="step-header" ref={stepHeaderRef}>
                   <div className="step-header-main">
                     <h2>Upgrade</h2>
-                    <p className="subtle">Plan, prepare and hand off a disconnected OpenShift {slice?.supportedMinors?.join(" / ") || "4.20 / 4.21 / 4.22"} update. Architect never connects to or changes the cluster.</p>
+                    <p className="subtle">Plan, prepare and hand off a disconnected OpenShift {slice?.supportedMinors?.length ? slice.supportedMinors.join(" / ") : ""} update. Architect never connects to or changes the cluster.</p>
                   </div>
                 </div>
                 <div className="step-body">

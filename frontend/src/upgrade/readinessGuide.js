@@ -97,7 +97,7 @@ export function guideFor(id, plan) {
       { cmd: "oc get apirequestcounts -o jsonpath='{range .items[?(@.status.removedInRelease!=\"\")]}{.status.removedInRelease}{\"\\t\"}{.metadata.name}{\"\\n\"}{end}'", note: "APIs scheduled for removal, with the Kubernetes version that removes them" },
       { cmd: "oc get apirequestcounts <resource>.<version>.<group> -o jsonpath='{range .status.currentHour..byUser[*]}{..byVerb[*].verb}{\",\"}{.username}{\",\"}{.userAgent}{\"\\n\"}{end}' | sort -k 2 -t, -u | column -t -s, -NVERBS,USERNAME,USERAGENT", note: "who still calls one of them" }
     ],
-    note: "Red Hat's “Preparing to update” guides for 4.21 and 4.22 list no Kubernetes API removals; the check still reads APIRequestCount so a later change is not missed.",
+    note: "The check reads APIRequestCount for every API marked as removed in a later release, so a removal named in a minor's “Preparing to update” guide is never missed.",
     success: "No requests in the last 24 hours to an API removed by a release on the route. Clients that run less often than daily (monthly jobs) do not show up; check those separately.",
     failure: "Migrate each client to the replacement API, wait for the counts to drop, then collect the bundle again. The cluster may also ask for an administrator acknowledgement for the removal.",
     docs: prepareDocs(m)
