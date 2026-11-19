@@ -271,7 +271,8 @@ export default function ContentTab({ plan, onPlanChanged, onShowOperation = null
   const anySelected = views.some((v) => profiles[v.linkedProfileId]?.operators?.selected?.length);
   const totalSelected = new Set(views.flatMap((v) => (profiles[v.linkedProfileId]?.operators?.selected || []).map(opKey))).size;
   // Open by itself only when catalog data is missing; the pull secret is needed only to scan or check.
-  const needsCatalogPanel = !received && scansDone < scanPlan.length;
+  // Decided only once every minor's cache status is known (a still-loading status is not "missing").
+  const needsCatalogPanel = !received && statusLoaded.size >= stageMinors.length && scansDone < scanPlan.length;
   const openCatalogPanel = () => { setCatalogOpen(true); setTimeout(() => document.getElementById(`upgrade-route-scan-${plan.id}`)?.scrollIntoView?.({ behavior: "smooth", block: "start" }), 50); };
   const checkSelected = async () => {
     if (!checkCred.usable) { openCatalogPanel(); setError("Enter the plan's Red Hat pull secret first (Catalog data and pull secret)."); return; }
@@ -338,8 +339,8 @@ export default function ContentTab({ plan, onPlanChanged, onShowOperation = null
           </details>
 
           {!received ? (
-            <details id={`upgrade-catalog-panel-${plan.id}`} className="upgrade-content-panel" open={catalogOpen || needsCatalogPanel} onToggle={(e) => setCatalogOpen(e.currentTarget.open)}>
-              <summary>Catalog data and pull secret{scansDone === scanPlan.length && checkCred.usable ? " — ready" : ""}</summary>
+            <details id={`upgrade-catalog-panel-${plan.id}`} className="upgrade-content-panel" open={catalogOpen || needsCatalogPanel}>
+              <summary onClick={(e) => { e.preventDefault(); setCatalogOpen(!(catalogOpen || needsCatalogPanel)); }}>Catalog data and pull secret{scansDone === scanPlan.length && checkCred.usable ? " — ready" : ""}</summary>
               <RouteCatalogScan embedded plan={plan} scanPlan={scanPlan} credentialKey={credentialKey} scans={scans} setScans={setScans} onScanned={loadStatus} />
             </details>
           ) : null}
@@ -349,8 +350,8 @@ export default function ContentTab({ plan, onPlanChanged, onShowOperation = null
             onRemoveRoute={received ? null : removeRoute} emptyText="No operators chosen yet. Add them below (Quick Picks or the catalog list), or import a previous configuration." />
 
           {!received && browseProfile ? (
-            <details className="upgrade-content-panel" open={!anySelected || addOpen} onToggle={(e) => setAddOpen(e.currentTarget.open)}>
-              <summary>Add operators{anySelected ? "" : " (start here)"}</summary>
+            <details className="upgrade-content-panel" open={!anySelected || addOpen}>
+              <summary onClick={(e) => { e.preventDefault(); setAddOpen(!(!anySelected || addOpen)); }}>Add operators{anySelected ? "" : " (start here)"}</summary>
               <div className="upgrade-browse-from">
                 <label htmlFor={`upgrade-browse-stage-${plan.id}`} className="subtle">Browse the operator catalog of</label>{" "}
                 <select id={`upgrade-browse-stage-${plan.id}`} value={browseView.id} onChange={(e) => setBrowseStageId(e.target.value)}>

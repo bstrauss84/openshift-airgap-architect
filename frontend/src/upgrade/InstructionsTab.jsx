@@ -154,6 +154,8 @@ export default function InstructionsTab({ plan, onPlanChanged = () => {}, onGoTo
         </section>
         {m.hops.map((hop) => {
           const stage = stageFor(hop.to);
+          // One update at a time (first-time users): the next update not yet marked completed is expanded.
+          const nextIndex = m.hops.findIndex((h) => stageFor(h.to)?.clusterUpdated !== "attested");
           const [cstate, ctext] = contentStateText(stage?.content?.state);
           return (
             <section className="card upgrade-update" key={`${hop.from}-${hop.to}`} aria-labelledby={`upgrade-ins-hop-${plan.id}-${hop.index}`}>
@@ -169,7 +171,10 @@ export default function InstructionsTab({ plan, onPlanChanged = () => {}, onGoTo
                 <div className="upgrade-command"><pre>{readinessCommand(hop, m.hops.length, method, plan.strategy)}</pre></div>
                 <p className="subtle">It prints one of three results for <em>this</em> update, with the evidence for each check: <strong>Ready for the next update</strong> (based on the evidence collected), <strong>Not ready</strong> (what failed and what to fix), or <strong>Unable to confirm</strong> (for example no <code>oc</code> login or missing permission — not a problem with the cluster itself). Nothing has to be brought back. If you can bring a file back, add <code>--format both</code> and upload the JSON under “Before updating the cluster”.</p>
               </div>
-              <ol className="upgrade-steps">{hop.steps.map((s) => <Step key={s.title} step={s} />)}</ol>
+              <details className="upgrade-hop-steps" open={hop.index === (nextIndex < 0 ? 0 : nextIndex)}>
+                <summary>{hop.index === nextIndex ? "Steps for this update (next)" : stage?.clusterUpdated === "attested" ? "Steps for this update (you marked it completed)" : "Steps for this update"} · {hop.steps.length}</summary>
+                <ol className="upgrade-steps">{hop.steps.map((s) => <Step key={s.title} step={s} />)}</ol>
+              </details>
               <div className="actions">
                 <Button variant="secondary" className="mini" onClick={() => downloadText(`${fileBase}-update-${hop.index + 1}.md`, instructionsMarkdown(data, method, hop.index), "text/markdown")}>Download this update&apos;s steps</Button>
               </div>
