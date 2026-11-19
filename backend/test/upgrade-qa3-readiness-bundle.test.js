@@ -118,13 +118,18 @@ describe("the collector script", () => {
   test("contains only read-only oc calls", () => {
     // Executable lines only (comments and messages printed to the user are not commands).
     const code = fs.readFileSync(SCRIPT, "utf8").split("\n").filter((l) => !/^\s*#/.test(l) && !/\becho\b/.test(l)).join("\n");
-    const verbs = [...code.matchAll(/\boc\s+([a-z-]+)/g)].map((m) => m[1]);
+    // oc where bash can execute it: at the start of a line (optionally after `if` / `if !`) or inside $( ). Since the local report
+    // (v2.3.0 item 5) the script prints guidance such as "Run oc describe clusterversion version" for the
+    // administrator; such sentences are text, not commands. The harness's fake oc also refuses any
+    // verb but get/whoami at run time (upgrade-readiness-collector.test.js).
+    const verbs = [...code.matchAll(/^\s*(?:if\s+!?\s*)?oc\s+([a-z-]+)/gm), ...code.matchAll(/\$\(\s*oc\s+([a-z-]+)/g)].map((m) => m[1]);
     assert.ok(verbs.length >= 1 && verbs.every((v) => v === "get" || v === "whoami"), verbs.join(","));
     assert.doesNotMatch(code, /curl|wget|https?:\/\//, "never sends anything anywhere");
     // The resources read are exactly the argument lines after each collect filter: never Secrets.
-    const resources = [...code.matchAll(/^\s{2}([a-z][a-z.]+)(?:\s+[a-z-]+)*\s*(?:-A|-n\s+\S+)?\s*$/gm)].map((m) => m[1]).filter((w) => !["else", "fi", "then", "done"].includes(w));
+    const resources = [...code.matchAll(/^\s{2,4}([a-z][a-z.]+)(?:\s+[a-z-]+)*\s*(?:-A|-n\s+\S+)?\s*$/gm)].map((m) => m[1]).filter((w) => !["else", "fi", "then", "done", "esac"].includes(w));
     assert.deepEqual(resources, ["clusterversion", "clusteroperators", "machineconfigpools", "subscriptions.operators.coreos.com", "clusterserviceversions.operators.coreos.com", "apirequestcounts.apiserver.openshift.io", "configmap"].flatMap((r) => (r === "configmap" ? [] : [r])));
-    assert.deepEqual([...code.matchAll(/configmap ([a-z-]+) -n ([a-z-]+)/g)].map((m) => `${m[2]}/${m[1]}`), ["openshift-config-managed/admin-gates", "openshift-config/admin-acks"]);
+    // Only these two ConfigMaps are ever named (the local report's help text and evidence labels repeat them).
+    assert.deepEqual([...new Set([...code.matchAll(/configmap ([a-z-]+) -n ([a-z-]+)/g)].map((m) => `${m[2]}/${m[1]}`))], ["openshift-config-managed/admin-gates", "openshift-config/admin-acks"]);
   });
 
   test("is served as a download, unchanged", async () => {

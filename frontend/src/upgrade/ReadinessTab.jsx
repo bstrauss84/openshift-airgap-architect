@@ -215,7 +215,7 @@ export default function ReadinessTab({ plan, onPlanChanged, credentialKey = null
         {data.cpo ? <Banner variant={data.cpo.eligible ? "info" : "warning"}>{data.cpo.eligible ? "Control Plane Only prerequisites are verified or attested." : `Control Plane Only steps stay withheld until these are verified or attested: ${data.cpo.missing.join(", ")}.`}</Banner> : null}
         <div className="upgrade-bundle" ref={bundleRef} aria-labelledby={`upgrade-bundle-${plan.id}`} role="group">
           <h4 id={`upgrade-bundle-${plan.id}`}>Check my cluster&apos;s readiness</h4>
-          <p className="subtle">Architect never connects to your cluster. Instead, one read-only script collects what these checks need, and you upload the single file it writes.</p>
+          <p className="subtle">Architect never connects to your cluster. One read-only script, run on the disconnected side, checks the cluster for you. Each update below shows its exact command: the script prints <strong>Ready</strong>, <strong>Not ready</strong> or <strong>Unable to confirm</strong> for that update on the spot — nothing has to be brought back. If you can bring its file back, upload it here and these checks fill in.</p>
           <ol className="upgrade-bundle-steps">
             <li>
               <strong>Download the collector</strong>
@@ -230,10 +230,10 @@ export default function ReadinessTab({ plan, onPlanChanged, credentialKey = null
             <li>
               <strong>Run it where <code>oc</code> is logged in to the cluster</strong>
               <div className="upgrade-command"><pre>bash oaa-readiness-collector.sh</pre></div>
-              <p className="subtle">Needs <code>oc</code> (the cluster-reader role is enough) and <code>jq</code>. It writes <code>oaa-readiness-&lt;time&gt;.json</code>, readable only by you. Run it again right before each update.</p>
+              <p className="subtle">Needs <code>oc</code> (the cluster-reader role is enough) and <code>jq</code>. Without options it writes <code>oaa-readiness-&lt;time&gt;.json</code>, readable only by you. With an update's command (shown in each update below) it also prints that update&apos;s result. Run it again right before each update.</p>
             </li>
             <li>
-              <strong>Upload the file</strong>
+              <strong>Optional: upload the file</strong>
               <FileDropZone id={`upgrade-bundle-file-${plan.id}`} label="Readiness bundle (.json)" accept=".json,application/json" disabled={readOnly || busy} onFiles={uploadBundle}
                 help="Uploading replaces any evidence imported before, so every check reads one collection with one time. Nothing that is not used by a check is kept." />
             </li>

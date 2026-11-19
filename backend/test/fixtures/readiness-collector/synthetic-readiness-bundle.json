@@ -1,0 +1,283 @@
+{
+ "kind": "OAAReadinessBundle",
+ "apiVersion": "v1",
+ "collector": "oaa-readiness-collector/1 (SYNTHETIC SAMPLE for owner QA - not from a real cluster)",
+ "collectedAt": "2026-11-19T16:23:45Z",
+ "sections": {
+  "clusterversion": {
+   "kind": "ClusterVersion",
+   "spec": {
+    "channel": "stable-4.20",
+    "upstream": null
+   },
+   "status": {
+    "desired": {
+     "version": "4.20.8"
+    },
+    "history": [
+     {
+      "version": "4.20.8",
+      "state": "Completed",
+      "completionTime": "2026-11-01T00:00:00Z"
+     }
+    ],
+    "conditions": [
+     {
+      "type": "Available",
+      "status": "True",
+      "reason": "",
+      "message": ""
+     },
+     {
+      "type": "Failing",
+      "status": "False",
+      "reason": "",
+      "message": ""
+     },
+     {
+      "type": "Progressing",
+      "status": "False",
+      "reason": "",
+      "message": ""
+     },
+     {
+      "type": "Upgradeable",
+      "status": "True",
+      "reason": "",
+      "message": ""
+     }
+    ],
+    "conditionalUpdates": []
+   }
+  },
+  "clusteroperators": {
+   "kind": "List",
+   "items": [
+    {
+     "kind": "ClusterOperator",
+     "metadata": {
+      "name": "etcd"
+     },
+     "status": {
+      "conditions": [
+       {
+        "type": "Available",
+        "status": "True",
+        "reason": "",
+        "message": ""
+       },
+       {
+        "type": "Degraded",
+        "status": "False",
+        "reason": "",
+        "message": ""
+       },
+       {
+        "type": "Progressing",
+        "status": "False",
+        "reason": "",
+        "message": ""
+       }
+      ],
+      "versions": [
+       {
+        "name": "operator",
+        "version": "4.20.8"
+       }
+      ]
+     }
+    },
+    {
+     "kind": "ClusterOperator",
+     "metadata": {
+      "name": "olm"
+     },
+     "status": {
+      "conditions": [
+       {
+        "type": "Available",
+        "status": "True",
+        "reason": "",
+        "message": ""
+       },
+       {
+        "type": "Degraded",
+        "status": "False",
+        "reason": "",
+        "message": ""
+       },
+       {
+        "type": "Upgradeable",
+        "status": "False",
+        "reason": "IncompatibleOperatorsInstalled",
+        "message": "ClusterServiceVersions blocking minor version upgrades to 4.21.0 or higher: example-operator.v1.0.0"
+       }
+      ],
+      "versions": [
+       {
+        "name": "operator",
+        "version": "4.20.8"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  "mcp": {
+   "kind": "List",
+   "items": [
+    {
+     "kind": "MachineConfigPool",
+     "metadata": {
+      "name": "master"
+     },
+     "spec": {
+      "paused": false
+     },
+     "status": {
+      "conditions": [
+       {
+        "type": "Updated",
+        "status": "True",
+        "reason": "",
+        "message": ""
+       },
+       {
+        "type": "Degraded",
+        "status": "False",
+        "reason": "",
+        "message": ""
+       },
+       {
+        "type": "Updating",
+        "status": "False",
+        "reason": "",
+        "message": ""
+       }
+      ],
+      "machineCount": 3,
+      "updatedMachineCount": 3,
+      "degradedMachineCount": 0
+     }
+    },
+    {
+     "kind": "MachineConfigPool",
+     "metadata": {
+      "name": "worker"
+     },
+     "spec": {
+      "paused": false
+     },
+     "status": {
+      "conditions": [
+       {
+        "type": "Updated",
+        "status": "True",
+        "reason": "",
+        "message": ""
+       },
+       {
+        "type": "Degraded",
+        "status": "False",
+        "reason": "",
+        "message": ""
+       },
+       {
+        "type": "Updating",
+        "status": "False",
+        "reason": "",
+        "message": ""
+       }
+      ],
+      "machineCount": 3,
+      "updatedMachineCount": 3,
+      "degradedMachineCount": 0
+     }
+    }
+   ]
+  },
+  "subscriptions": {
+   "kind": "List",
+   "items": [
+    {
+     "kind": "Subscription",
+     "metadata": {
+      "name": "odf-operator",
+      "namespace": "openshift-storage"
+     },
+     "spec": {
+      "name": "odf-operator",
+      "channel": "stable-4.20",
+      "source": "redhat-operators",
+      "installPlanApproval": "Manual"
+     },
+     "status": {
+      "installedCSV": "odf-operator.v4.20.0",
+      "currentCSV": "odf-operator.v4.20.0",
+      "state": "AtLatestKnown"
+     }
+    },
+    {
+     "kind": "Subscription",
+     "metadata": {
+      "name": "example-operator",
+      "namespace": "example"
+     },
+     "spec": {
+      "name": "example-operator",
+      "channel": "stable",
+      "source": "redhat-operators"
+     },
+     "status": {
+      "installedCSV": "example-operator.v1.0.0",
+      "state": "AtLatestKnown"
+     }
+    }
+   ]
+  },
+  "csv": {
+   "kind": "List",
+   "items": [
+    {
+     "kind": "ClusterServiceVersion",
+     "metadata": {
+      "name": "odf-operator.v4.20.0",
+      "namespace": "openshift-storage"
+     },
+     "spec": {
+      "version": "4.20.0"
+     },
+     "status": {
+      "phase": "Succeeded"
+     },
+     "maxOpenShiftVersion": null
+    },
+    {
+     "kind": "ClusterServiceVersion",
+     "metadata": {
+      "name": "example-operator.v1.0.0",
+      "namespace": "example"
+     },
+     "spec": {
+      "version": "1.0.0"
+     },
+     "status": {
+      "phase": "Succeeded"
+     },
+     "maxOpenShiftVersion": "4.20"
+    }
+   ]
+  },
+  "apirequestcounts": {
+   "kind": "List",
+   "items": []
+  },
+  "admingates": {
+   "kind": "ConfigMap",
+   "data": {}
+  },
+  "adminacks": {
+   "error": "forbidden"
+  }
+ }
+}

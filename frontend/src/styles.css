@@ -8529,3 +8529,5 @@ body[data-theme="dark"] .upgrade-shell button:focus-visible { outline-color: #93
 .upgrade-carry-list > li, .upgrade-arrival-steps > li { margin-bottom: 10px; }
 .upgrade-carry-stages { list-style: none; padding-left: 0; margin: 8px 0; display: grid; gap: 8px; }
 .upgrade-carry-stages > li { border: 1px solid var(--border-color); border-radius: 8px; padding: 8px 10px; }
+.upgrade-hop-check { border: 1px dashed var(--state-attested); border-radius: 8px; padding: 8px 12px; margin: 8px 0 12px; }
+.upgrade-hop-check p { margin: 4px 0; }

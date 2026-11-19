@@ -54,6 +54,24 @@ function Step({ step }) {
 }
 
 /** Plain-text (Markdown) rendering of the chosen method, for download. */
+/**
+ * The collector command for ONE update (v2.3.0 item 5): run on the disconnected bastion, it prints
+ * "Ready / Not ready / Unable to confirm" for that update there — nothing has to be carried back.
+ * Every value matches the script's own validation (risk names outside it are left out, never passed).
+ */
+export const readinessCommand = (hop, hopCount, method, strategy) => {
+  const names = (hop.risks || []).map((r) => String(r.name || "")).filter((n) => /^[A-Za-z0-9._-]+$/.test(n));
+  const risks = hop.conditional ? (names.length ? names.join(",") : "none") : "none";
+  return [
+    "bash oaa-readiness-collector.sh",
+    `--from ${hop.from}`, `--target ${hop.to}`, `--stage ${hop.index + 1}/${hopCount}`,
+    /^[a-z]+-\d+\.\d+$/.test(hop.channel || "") ? `--channel ${hop.channel}` : null,
+    `--risks ${risks}`, `--method ${method === "web" ? "console" : method}`,
+    strategy === "cpo" ? "--strategy cpo" : null,
+    "--format text"
+  ].filter(Boolean).join(" ");
+};
+
 export const instructionsMarkdown = (data, method, onlyHop = null) => {
   const m = data.methods[method];
   const lines = [`# Update ${data.route.join(" → ")} — ${METHOD_LABEL[method]}`, "", "Instructions for an administrator to run. Architect never connects to, changes or updates the cluster.", "", ...(m.where ? [`**Where:** ${m.where}`, ""] : []), data.status.message, ""];
@@ -71,6 +89,7 @@ export const instructionsMarkdown = (data, method, onlyHop = null) => {
   for (const hop of m.hops) {
     if (onlyHop !== null && hop.index !== onlyHop) continue;
     lines.push("", `## Update ${hop.index + 1}: ${hop.from} → ${hop.to} (channel ${hop.channel})`, "");
+    lines.push("- **First: check the cluster right before this update** (read-only, where oc is logged in). It prints Ready / Not ready / Unable to confirm for this update:", "", "  ```", `  ${readinessCommand(hop, m.hops.length, method, data.strategy)}`, "  ```", "");
     hop.steps.forEach(step);
   }
   if (onlyHop === null && m.after.length) { lines.push("", "## After the last update", ""); m.after.forEach(step); }
@@ -145,6 +164,11 @@ export default function InstructionsTab({ plan, onPlanChanged = () => {}, onGoTo
                 <dt>Cluster evidence</dt>
                 <dd>{clusterVersion ? `Imported ClusterVersion shows ${clusterVersion}.` : "None imported."}</dd>
               </dl>
+              <div className="upgrade-hop-check" role="group" aria-label={`Check the cluster right before update ${hop.index + 1}`}>
+                <p><strong>First: check the cluster right before this update</strong> <span className="subtle">(on the disconnected side, where <code>oc</code> is logged in; read-only)</span></p>
+                <div className="upgrade-command"><pre>{readinessCommand(hop, m.hops.length, method, plan.strategy)}</pre></div>
+                <p className="subtle">It prints one of three results for <em>this</em> update, with the evidence for each check: <strong>Ready for the next update</strong> (based on the evidence collected), <strong>Not ready</strong> (what failed and what to fix), or <strong>Unable to confirm</strong> (for example no <code>oc</code> login or missing permission — not a problem with the cluster itself). Nothing has to be brought back. If you can bring a file back, add <code>--format both</code> and upload the JSON under “Before updating the cluster”.</p>
+              </div>
               <ol className="upgrade-steps">{hop.steps.map((s) => <Step key={s.title} step={s} />)}</ol>
               <div className="actions">
                 <Button variant="secondary" className="mini" onClick={() => downloadText(`${fileBase}-update-${hop.index + 1}.md`, instructionsMarkdown(data, method, hop.index), "text/markdown")}>Download this update&apos;s steps</Button>

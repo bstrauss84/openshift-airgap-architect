@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Fake oc for tests: serves sections of $FAKE_BUNDLE as raw `oc get -o json` output.
+# FAKE_OC_MODE: ok | notlogged | unreachable. A section {"error": X} is served as that failure.
+set -u
+mode="${FAKE_OC_MODE:-ok}"
+if [ "${1:-}" = "whoami" ]; then
+  case "$mode" in
+    notlogged) echo "error: You must be logged in to the server (Unauthorized) user=secretuser server=https://api.secret.example:6443" >&2; exit 1 ;;
+    unreachable) echo "Unable to connect to the server: dial tcp: lookup api.secret.example: no such host" >&2; exit 1 ;;
+    *) echo "fakeuser"; exit 0 ;;
+  esac
+fi
+[ "${1:-}" = "get" ] || { echo "fake oc: refusing non-get verb ${1:-}" >&2; exit 99; }
+case "$2" in
+  clusterversion) s=clusterversion ;; clusteroperators) s=clusteroperators ;; machineconfigpools) s=mcp ;;
+  subscriptions.operators.coreos.com) s=subscriptions ;; clusterserviceversions.operators.coreos.com) s=csv ;;
+  apirequestcounts.apiserver.openshift.io) s=apirequestcounts ;;
+  configmap) [ "$3" = "admin-gates" ] && s=admingates || s=adminacks ;;
+  *) echo "fake oc: unknown resource $2" >&2; exit 98 ;;
+esac
+err="$(jq -r --arg s "$s" '.sections[$s].error // empty' "$FAKE_BUNDLE")"
+case "$err" in
+  forbidden) echo "Error from server (Forbidden): $2 is forbidden: User \"secretuser\" cannot list" >&2; exit 1 ;;
+  not-found) echo "error: the server doesn't have a resource type \"$2\"" >&2; exit 1 ;;
+  failed) echo "Error from server (InternalError): an error on the server at https://api.secret.example" >&2; exit 1 ;;
+esac
+# Turn projected sections back into raw-looking objects (CSV maximum into olm.properties, acks as strings).
+jq --arg s "$s" '.sections[$s]
+  | if $s == "csv" then .items |= map(.metadata.annotations = {"olm.properties": ([{type: "olm.maxOpenShiftVersion", value: .maxOpenShiftVersion}] | map(select(.value != null)) | tojson)} | del(.maxOpenShiftVersion))
+    elif $s == "adminacks" then .data |= map_values(tostring)
+    elif $s == "clusterversion" and .spec.upstream == "configured" then .spec.upstream = "https://osus.secret.example/graph"
+    else . end' "$FAKE_BUNDLE"
