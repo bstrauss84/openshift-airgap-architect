@@ -115,12 +115,15 @@ describe("stage cells after every catalog is scanned (owner QA 3b)", () => {
     const s3 = within(box).getByRole("checkbox", { name: /Stage 3 · odf-operator ?: stable-4\.20 → stable-4\.22/ });
     expect(s2).toBeChecked();
     expect(s3).toBeChecked();
-    // (Stage 1's embedded Mirroring editor may record its own verified minor; stages 2 and 3 are untouched.)
-    const later = () => fake.updates.filter(([id]) => id !== "p-s1");
+    // Nothing changes a channel before Apply. (An embedded Mirroring editor — since the consolidation the
+    // route-wide picker, bound to the target stage — may record its own verified catalog minor; that write
+    // changes no channel and is not counted.)
+    const odfChannel = (b) => b?.operators?.selected?.find?.((o) => o.name === "odf-operator")?.defaultChannel;
+    const later = () => fake.updates.filter(([id, b]) => id !== "p-s1" && odfChannel(b) && odfChannel(b) !== "stable-4.20");
     expect(later()).toEqual([]);
     fireEvent.click(within(box).getByRole("button", { name: "Apply 2 channel change(s)" }));
     await waitFor(() => expect(later().length).toBe(2));
-    const byProfile = Object.fromEntries(later().map(([id, b]) => [id, b.operators.selected.find((o) => o.name === "odf-operator").defaultChannel]));
+    const byProfile = Object.fromEntries(later().map(([id, b]) => [id, odfChannel(b)]));
     expect(byProfile).toEqual({ "p-s2": "stable-4.21", "p-s3": "stable-4.22" });
   });
 

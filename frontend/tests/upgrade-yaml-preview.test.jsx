@@ -71,7 +71,7 @@ const drawer = () => screen.getByRole("region", { name: "YAML Preview" });
 const openContent = async () => {
   sessionStorage.setItem("oaa.upgrade.step.v2", "content");
   render(<UpgradeShell onExit={() => {}} />);
-  await screen.findByRole("heading", { name: "Content for each release on the route" });
+  await screen.findByRole("heading", { name: "Operators for this update" });
 };
 
 describe("Upgrade YAML preview", () => {
@@ -99,7 +99,8 @@ describe("Upgrade YAML preview", () => {
     await openContent();
     fireEvent.click(screen.getByRole("button", { name: "Show YAML" }));
     await waitFor(() => expect(drawer().textContent).toContain("# p-s1 v1"));
-    fireEvent.click(screen.getByRole("button", { name: /Choose operators for this stage/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Expand Stage 1 only: operators/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Choose operators for this stage only/ }));
     await waitFor(() => expect(drawer().textContent).toContain("# p-s1 v2"));
   });
 
@@ -150,7 +151,8 @@ describe("Upgrade YAML preview", () => {
     expect(dl).toBeDisabled();
     // The stage becomes valid (a profile change): the button enables itself.
     delete notReady["p-s1"];
-    fireEvent.click(screen.getByRole("button", { name: /Choose operators for this stage/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Expand Stage 1 only: operators/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Choose operators for this stage only/ }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Download it" })).toBeEnabled());
     expect(screen.getByText(/Ready: validated against the oc-mirror v2 schema/)).toBeInTheDocument();
   });

@@ -41,7 +41,7 @@ const ago = (when) => {
 };
 const TERMINAL = new Set(["completed", "completed_with_warnings", "failed", "cancelled", "error"]);
 
-export default function RouteCatalogScan({ plan, scanPlan, credentialKey, scans, setScans, onScanned, onCheckChannels = null, checkStatus = null, hasSelections = false }) {
+export default function RouteCatalogScan({ plan, scanPlan, credentialKey, scans, setScans, onScanned, onCheckChannels = null, checkStatus = null, hasSelections = false, embedded = false }) {
   const cred = useSourceCredential(credentialKey, "scan");
   const [error, setError] = useState("");
   const [auto, setAuto] = useState(() => autoScanAllowed.get(plan.id) === true);
@@ -153,10 +153,13 @@ export default function RouteCatalogScan({ plan, scanPlan, credentialKey, scans,
     return s === "running" || s === "queued" ? "PENDING" : s === "failed" || s === "timeout" ? "WARNING" : e.cached ? "VERIFIED" : "NOT_CHECKED";
   };
 
+  // Embedded (v2.3.0 consolidation): the Content step's "Catalog data and pull secret" panel; no card
+  // or heading of its own, and the channel check lives in the Content toolbar.
+  const Wrapper = embedded ? "div" : "section";
   return (
-    <section className="card upgrade-route-scan" aria-labelledby={`upgrade-route-scan-${plan.id}`}>
-      <h3 id={`upgrade-route-scan-${plan.id}`}>Catalogs for this route</h3>
-      <p className="subtle">The one place for this plan&apos;s operator catalogs and its Red Hat pull secret. Every stage uses what is scanned and checked here.</p>
+    <Wrapper className={embedded ? "upgrade-route-scan is-embedded" : "card upgrade-route-scan"} aria-labelledby={embedded ? undefined : `upgrade-route-scan-${plan.id}`} id={embedded ? `upgrade-route-scan-${plan.id}` : undefined} role={embedded ? "region" : undefined} aria-label={embedded ? "Catalog data and pull secret" : undefined}>
+      {embedded ? null : <h3 id={`upgrade-route-scan-${plan.id}`}>Catalogs for this route</h3>}
+      {embedded ? null : <p className="subtle">The one place for this plan&apos;s operator catalogs and its Red Hat pull secret. Every stage uses what is scanned and checked here.</p>}
       <details className="upgrade-scan-about">
         <summary>What each action does (and what it downloads)</summary>
         <ul>
@@ -211,6 +214,6 @@ export default function RouteCatalogScan({ plan, scanPlan, credentialKey, scans,
         : "Off: nothing is scanned unless you click Scan. Turn on to scan, once, catalogs of new stage minors that are not cached (this plan, this browser session). Scans download several hundred megabytes per minor."}>
         <Switch checked={auto} disabled={!cred.usable} onChange={(on) => { setAuto(on); if (on) autoScanAllowed.set(plan.id, true); else autoScanAllowed.delete(plan.id); }} aria-label="Scan new stage catalogs automatically" />
       </OptionRow>
-    </section>
+    </Wrapper>
   );
 }

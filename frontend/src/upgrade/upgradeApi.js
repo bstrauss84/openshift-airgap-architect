@@ -43,6 +43,8 @@ export const packageZipUrl = (id) => `${API_BASE}/api/upgrade/plans/${id}/packag
 export const saveMirrorSettings = (id, body) => post(`/api/upgrade/plans/${id}/mirror`, body);
 export const destinationCheck = (id, body) => post(`/api/upgrade/plans/${id}/sequence/destination-check`, body);
 export const copyStageOperators = (id, stageId, toStageIds) => post(`/api/upgrade/plans/${id}/stages/${stageId}/copy-operators`, toStageIds ? { toStageIds } : {});
+/** Route-wide operator selection: add (from the stage they were chosen in) or remove, on every stage. */
+export const syncRouteOperators = (id, body) => post(`/api/upgrade/plans/${id}/route-operators`, body);
 /** A stage profile's validated ImageSetConfiguration (the Mirroring preview route; read-only). */
 export const fetchStageConfig = (profileId) => post(`/api/mirroring/profiles/${encodeURIComponent(profileId)}/preview`, {});
 /** Exploration only (D-1): a route across older minors from the public graph; never changes a plan. */

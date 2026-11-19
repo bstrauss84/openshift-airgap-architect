@@ -207,7 +207,7 @@ describe("coordinated catalog scans", () => {
   it("nothing is scanned without an explicit action", async () => {
     setSourceCredential(planCredentialKey(plan.id), { secret: RH }, "scan");
     mount();
-    await screen.findByRole("heading", { name: "Catalogs for this route" });
+    await screen.findByRole("region", { name: "Catalog data and pull secret" });
     await act(() => new Promise((r) => setTimeout(r, 80)));
     expect(fake.scanPosts).toEqual([]);
   });
@@ -232,7 +232,7 @@ describe("coordinated catalog scans", () => {
     await waitFor(() => expect(screen.getByText(/Failed: 3 catalog\(s\) did not finish/)).toBeInTheDocument());
     await waitFor(() => expect(cells("kiali-ossm")[0].textContent).toMatch(/scan failed/));
     fake.failMinor = null;
-    const panel = screen.getByRole("heading", { name: "Catalogs for this route" }).closest("section");
+    const panel = screen.getByRole("region", { name: "Catalog data and pull secret" });
     const r420 = within(panel).getByText("OpenShift 4.20").closest("li");
     await waitFor(() => expect(within(r420).getByRole("button", { name: "Scan" })).toBeEnabled());
     fireEvent.click(within(r420).getByRole("button", { name: "Scan" }));
@@ -253,7 +253,7 @@ describe("coordinated catalog scans", () => {
   it("automatic scanning happens only after the user allows it for this plan", async () => {
     setSourceCredential(planCredentialKey(plan.id), { secret: RH }, "scan");
     mount();
-    await screen.findByRole("heading", { name: "Catalogs for this route" });
+    await screen.findByRole("region", { name: "Catalog data and pull secret" });
     expect(fake.scanPosts).toEqual([]);
     fireEvent.click(screen.getByRole("switch", { name: "Scan new stage catalogs automatically" }));
     await waitFor(() => expect(fake.scanPosts.map((b) => b.catalogMinor)).toEqual(["4.20", "4.22"]));

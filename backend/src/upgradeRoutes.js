@@ -94,6 +94,13 @@ export const upgradeMirrorSettingsSchema = z.object({
   catalogTag: z.enum(CATALOG_TAG_MODES).optional()
 }).strict();
 export const upgradeCopyOperatorsSchema = z.object({ toStageIds: z.array(z.string().regex(/^s\d{1,2}$/)).max(8).optional() }).strict();
+const routeOperatorRef = z.object({ name: z.string().min(1).max(200).regex(/^[a-z0-9][a-z0-9._-]*$/i), catalog: z.enum(["redhat", "certified", "community"]) }).strict();
+/** Route-wide operator selection (v2.3.0 consolidation): one choice applied to every stage, each from its own catalog. */
+export const upgradeRouteOperatorsSchema = z.object({
+  fromStageId: z.string().regex(/^s\d{1,2}$/).optional(),
+  add: z.array(routeOperatorRef).max(300).optional(),
+  remove: z.array(routeOperatorRef).max(300).optional()
+}).strict().refine((b) => (b.add?.length || 0) + (b.remove?.length || 0) > 0, { message: "Nothing to add or remove." }).refine((b) => !b.add?.length || b.fromStageId, { message: "Adding needs the stage the operators were chosen in (fromStageId)." });
 export const upgradeExploreSchema = z.object({ arch: z.enum(GRAPH_ARCHES), source: z.string().max(16), target: z.string().max(16) }).strict();
 export const upgradeActiveSchema = z.object({ planId: z.string().max(40).nullable() }).strict();
 const secretText = z.string().min(2).max(65536);
@@ -139,7 +146,7 @@ export const defaultPlanningChannel = (plan) => {
 };
 
 export function registerUpgradeRoutes(app, deps) {
-  const { validateBody, readUpgradeSlice, writeUpgradeSlice, isHighSide, describePlanExtras = () => ({}), onPlanDeleted = () => ({ ok: true, report: {} }), materializeStages = null, previewDeletion = () => ({}), previewSequence = null, startSequence = null, sequenceRunning = () => null, stageEvidence = () => ({ clusterResources: {}, signatureEvidence: {} }), buildArtifacts = null, applyIntentToStages = null, applyMirrorToStages = null, checkSequenceDestination = null, copyStageOperators = null } = deps;
+  const { validateBody, readUpgradeSlice, writeUpgradeSlice, isHighSide, describePlanExtras = () => ({}), onPlanDeleted = () => ({ ok: true, report: {} }), materializeStages = null, previewDeletion = () => ({}), previewSequence = null, startSequence = null, sequenceRunning = () => null, stageEvidence = () => ({ clusterResources: {}, signatureEvidence: {} }), buildArtifacts = null, applyIntentToStages = null, applyMirrorToStages = null, checkSequenceDestination = null, copyStageOperators = null, syncRouteOperators = null } = deps;
 
   const loadPlan = (req, res) => {
     const id = planIdParam(req, res);
@@ -234,6 +241,23 @@ export function registerUpgradeRoutes(app, deps) {
     if (!/^s\d{1,2}$/.test(req.params.stageId)) return res.status(400).json({ error: "Invalid stage id.", code: "STAGE_ID_INVALID" });
     if (!copyStageOperators) return res.status(501).json({ error: "Not available.", code: "NOT_AVAILABLE" });
     const out = copyStageOperators(loaded.plan, req.params.stageId, req.body.toStageIds);
+    if (!out.ok) return res.status(out.status).json(out.json);
+    res.json({ plan: describePlan(readUpgradeSlice().plans.find((p) => p.id === loaded.plan.id)), report: out.report });
+  });
+
+  /**
+   * Route-wide operator selection (v2.3.0 consolidation). Operators chosen once are added to every
+   * other stage from THAT stage's own catalog (its own channel, resolveStageChannel); removing takes
+   * an operator out of every stage. A stage-specific channel choice that already exists is never
+   * overwritten. Refused while any affected stage is running.
+   */
+  app.post("/api/upgrade/plans/:id/route-operators", validateBody(upgradeRouteOperatorsSchema), (req, res) => {
+    const loaded = loadPlan(req, res);
+    if (!loaded) return;
+    if (loaded.plan.kind === "received") return res.status(409).json({ error: "A received plan is read-only.", code: "PLAN_READ_ONLY" });
+    if (!syncRouteOperators) return res.status(501).json({ error: "Not available.", code: "NOT_AVAILABLE" });
+    if (stageRouteMismatch(loaded.plan)) return res.status(409).json({ error: "The stages were prepared for a different route. Prepare them again first.", code: "STAGES_STALE" });
+    const out = syncRouteOperators(loaded.plan, req.body);
     if (!out.ok) return res.status(out.status).json(out.json);
     res.json({ plan: describePlan(readUpgradeSlice().plans.find((p) => p.id === loaded.plan.id)), report: out.report });
   });

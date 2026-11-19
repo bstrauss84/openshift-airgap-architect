@@ -109,7 +109,10 @@ const useNarrow = (query = "(max-width: 900px)") => {
   return narrow;
 };
 
-const OperatorsSection = ({ profile, onProfileChanged, onProfilesChanged = null, onShowOperations = null, onShowOperation = null, credentialKey = null, catalogManagedBy = null }) => {
+// routeMode (v2.3.0 Upgrade consolidation, opt-in): this editor is the route-wide "Add operators" picker. The
+// Upgrade route matrix is the one selected list, so this section's own selected panel and its version
+// constraints (stage-specific settings) are not shown. Mirroring passes nothing and is unchanged.
+const OperatorsSection = ({ profile, onProfileChanged, onProfilesChanged = null, onShowOperations = null, onShowOperation = null, credentialKey = null, catalogManagedBy = null, routeMode = false }) => {
   // v2.3.0 D-2: an Upgrade plan passes its one credential context; Mirroring keeps the profile's own.
   const credKey = credentialKey || profile.id;
   const followsPlatform = profile.content.platform === true;
@@ -491,14 +494,14 @@ const OperatorsSection = ({ profile, onProfileChanged, onProfilesChanged = null,
         </div>
       ) : null}
 
-      <div className={`mirroring-operator-workspace${narrow ? " is-narrow" : ""}`}>
-        {narrow ? (
+      <div className={`mirroring-operator-workspace${narrow ? " is-narrow" : ""}${routeMode ? " is-route-mode" : ""}`}>
+        {narrow && !routeMode ? (
           <div className="mirroring-pane-switch" role="group" aria-label="Operators view">
             <Button variant="secondary" aria-pressed={pane === "browse"} onClick={() => setPane("browse")}>Browse</Button>
             <Button variant="secondary" aria-pressed={pane === "selected"} onClick={() => setPane("selected")}>Selected ({selected.length})</Button>
           </div>
         ) : null}
-        <div className="mirroring-operator-browse" hidden={narrow && pane !== "browse"}>
+        <div className="mirroring-operator-browse" hidden={!routeMode && narrow && pane !== "browse"}>
           {catalogMinor && !conflict && (hasCatalogs || cat.loadingCached) ? (
             <OperatorCatalogBrowser
               catalogs={cat.catalogs || { redhat: [], certified: [], community: [] }}
@@ -512,6 +515,7 @@ const OperatorsSection = ({ profile, onProfileChanged, onProfilesChanged = null,
             <p className="note subtle">{conflict ? "Resolve the catalog minor above first." : catalogMinor ? `Scan the catalogs (${catalogManagedBy ? catalogManagedBy.label : "Catalog discovery above"}) to browse the operators they contain.` : "Choose the catalog minor first."}</p>
           )}
         </div>
+        {routeMode ? null : (
         <div className="mirroring-operator-selected" hidden={narrow && pane !== "selected"}>
           <SelectedOperatorsPanel
             credentialKey={credKey}
@@ -526,10 +530,11 @@ const OperatorsSection = ({ profile, onProfileChanged, onProfilesChanged = null,
             catalogMinor={catalogMinor}
           />
         </div>
+        )}
         <p className="sr-only" role="status" aria-live="polite">{announce}</p>
       </div>
 
-      {selected.some(isOperatorResolved) && !conflict ? (
+      {selected.some(isOperatorResolved) && !conflict && !routeMode ? (
         <CollapsibleSection title="Advanced: version constraints (optional)" defaultCollapsed={true} wrapInCard={false}>
           <p className="note">Limit the operator versions mirrored from each default channel. Leave blank to mirror the channel as published.</p>
           <OperatorVersionConstraints selected={selected.filter(isOperatorResolved)} onChange={updateConstraint} />

@@ -26,7 +26,8 @@ import PresetImporter, { SOURCE_TO_KIND } from "./OperatorsTab.jsx";
 import OperatorMatrix from "./OperatorMatrix.jsx";
 import RouteCatalogScan from "./RouteCatalogScan.jsx";
 import { buildScanPlan, scannedAt } from "./routeCatalogs.js";
-import { prepareStages, saveOperatorIntent, copyStageOperators, fetchStageConfig, fetchCatalogStatus, fetchChannelEvidence } from "./upgradeApi.js";
+import { prepareStages, saveOperatorIntent, copyStageOperators, fetchStageConfig, fetchCatalogStatus, fetchChannelEvidence, syncRouteOperators } from "./upgradeApi.js";
+import SideBadge from "./SideBadge.jsx";
 
 export const checkTiming = { pollMs: 1500 };
 export const downloadText = (name, text, type = "application/yaml") => {
@@ -55,6 +56,9 @@ export default function ContentTab({ plan, onPlanChanged, onShowOperation = null
   const [statusLoaded, setStatusLoaded] = useState(() => new Set());
   const [channelEvidence, setChannelEvidence] = useState({});
   const [checkAll, setCheckAll] = useState(null);
+  const [catalogOpen, setCatalogOpen] = useState(false);
+  const [addOpen, setAddOpen] = useState(false);
+  const [browseStageId, setBrowseStageId] = useState(null);
   const checkCred = useSourceCredential(credentialKey, "check");
   const loadEvidence = useCallback(async () => {
     try {
@@ -197,6 +201,8 @@ export default function ContentTab({ plan, onPlanChanged, onShowOperation = null
   const shownView = (plan.stageViews || []).find((v) => v.id === selected) || null;
   const shownProfile = shownView?.linkedProfileId ? profiles[shownView.linkedProfileId] || null : null;
   const stagePreview = useProfilePreview(plan.kind === "received" ? null : shownProfile);
+  const profilesRef = useRef(profiles);
+  profilesRef.current = profiles;
 
   if (!plan.path) {
     return (
@@ -213,92 +219,187 @@ export default function ContentTab({ plan, onPlanChanged, onShowOperation = null
   const replaceProfile = (p) => { setProfiles((all) => ({ ...all, [p.id]: p })); seenRef.current?.([p]); };
   const stageIndex = views.findIndex((v) => v.id === selected);
 
+  // Route-wide editing (v2.3.0 consolidation): the picker edits one stage (the "browse" stage, the
+  // target minor by default); every add or remove is then applied to every other stage from that
+  // stage's own catalog. The route matrix is the one list of what is selected.
+  const browseView = views.find((v) => v.id === browseStageId) || views[views.length - 1] || null;
+  const browseProfile = browseView?.linkedProfileId ? profiles[browseView.linkedProfileId] || null : null;
+  const opKey = (o) => `${o.catalog || "redhat"}|${o.name}`;
+  const reportText = (report, verb) => report
+    .filter((x) => x.added?.length || x.removed?.length || x.notInCatalog?.length)
+    .map((x) => {
+      const parts = [];
+      if (x.added?.length) parts.push(`${x.added.length} added`);
+      if (x.removed?.length) parts.push(`${x.removed.length} removed`);
+      if (x.notInCatalog?.length) parts.push(`not in this stage's catalog: ${x.notInCatalog.join(", ")}`);
+      if (x.unconfirmed?.length) parts.push(`channel not confirmed yet: ${x.unconfirmed.join(", ")}`);
+      return `Stage ${x.stageId.slice(1)}: ${parts.join("; ")}`;
+    }).join(" · ") || `Nothing else to ${verb}.`;
+  const onRouteEdit = async (updated) => {
+    const prev = profilesRef.current[updated.id];
+    replaceProfile(updated);
+    if (!browseView || received) return;
+    const before = new Map((prev?.operators?.selected || []).map((o) => [opKey(o), o]));
+    const after = new Map((updated.operators?.selected || []).map((o) => [opKey(o), o]));
+    const add = [...after.values()].filter((o) => !before.has(opKey(o)) && o.catalogImage).map((o) => ({ name: o.name, catalog: o.catalog || "redhat" }));
+    const remove = [...before.values()].filter((o) => !after.has(opKey(o))).map((o) => ({ name: o.name, catalog: o.catalog || "redhat" }));
+    if (!add.length && !remove.length) return;
+    try {
+      const r = await syncRouteOperators(plan.id, { fromStageId: browseView.id, ...(add.length ? { add } : {}), ...(remove.length ? { remove } : {}) });
+      onPlanChanged(r.plan);
+      await loadProfiles();
+      setNotice(`Applied to every stage — ${reportText(r.report, "change")}`);
+    } catch (err) { setError(`The change was saved for stage ${browseView.id.slice(1)} only: ${String(err.message || err)}`); }
+  };
+  const removeRoute = async (row) => {
+    setError("");
+    try {
+      const r = await syncRouteOperators(plan.id, { remove: [{ name: row.name, catalog: row.catalog || "redhat" }] });
+      onPlanChanged(r.plan);
+      await loadProfiles();
+      setNotice(`${row.display} removed from every stage. Add it again from "Add operators" if that was a mistake.`);
+    } catch (err) { setError(String(err.message || err)); }
+  };
+  /** The one blocker Upgrade can fix for the user: an empty "Additional images" section left switched on. */
+  const fixEmptyImages = async (p) => {
+    try { replaceProfile(await updateProfile(p.id, { content: { ...p.content, additionalImages: false } })); onPlanChanged({ ...plan }); } catch (err) { setError(String(err.message || err)); }
+  };
+
+  const scanPlan = buildScanPlan(views, profiles, statusByMinor, statusLoaded);
+  const scansDone = scanPlan.filter((e) => e.cached).length;
+  const scanBusy = Object.values(scans).some((x) => x.state === "running" || x.state === "queued");
+  const anySelected = views.some((v) => profiles[v.linkedProfileId]?.operators?.selected?.length);
+  const totalSelected = new Set(views.flatMap((v) => (profiles[v.linkedProfileId]?.operators?.selected || []).map(opKey))).size;
+  // Open by itself only when catalog data is missing; the pull secret is needed only to scan or check.
+  const needsCatalogPanel = !received && scansDone < scanPlan.length;
+  const openCatalogPanel = () => { setCatalogOpen(true); setTimeout(() => document.getElementById(`upgrade-route-scan-${plan.id}`)?.scrollIntoView?.({ behavior: "smooth", block: "start" }), 50); };
+  const checkSelected = async () => {
+    if (!checkCred.usable) { openCatalogPanel(); setError("Enter the plan's Red Hat pull secret first (Catalog data and pull secret)."); return; }
+    await checkEveryStage();
+  };
+
   return (
     <div className="upgrade-content">
       {error ? <Banner variant="error">{error}</Banner> : null}
       {notice ? <Banner variant="info">{notice}</Banner> : null}
-      <section className="card" aria-labelledby={`upgrade-stages-${plan.id}`}>
-        <h3 id={`upgrade-stages-${plan.id}`}>Content for each release on the route</h3>
-        <p className="subtle">
-          Each release the cluster passes through ({plan.path.path.slice(1).join(", ")}) is one stage: its platform release and the operators you need from that minor&apos;s catalog.
-        </p>
-        {plan.stagesStale ? (
-          <Banner variant="warning">
-            <strong>These stages were prepared for a different route.</strong>{" "}
-            {plan.stagesMismatch?.reason === "route-cleared"
-              ? "The route was cleared by a change on Route; compute it again, then prepare the stages."
-              : <>Prepared: {plan.stagesMismatch?.have?.join(", ")}. The route now needs: {plan.stagesMismatch?.want?.join(", ")}{plan.stagesMismatch?.missing?.length ? ` (missing ${plan.stagesMismatch.missing.join(", ")})` : ""}{plan.stagesMismatch?.extra?.length ? ` (no longer needed: ${plan.stagesMismatch.extra.join(", ")})` : ""}.</>}
-            {" "}Mirroring is blocked until you prepare them again. Stages that stay keep their operators and mirrored data; a stage leaving the route becomes an ordinary Mirroring profile (nothing is deleted), and its operators are carried into the new stage of the same minor.
-          </Banner>
-        ) : null}
-        {(!plan.stages.length || plan.stagesStale) && !received ? (
-          <div className="actions">
-            <Button variant="primary" disabled={busy === "prepare"} onClick={prepare}>{busy === "prepare" ? "Preparing…" : plan.stages.length ? "Prepare the stages again" : `Prepare ${plan.path.path.length - 1} stage(s)`}</Button>
-          </div>
-        ) : null}
-      </section>
-
-      {views.length ? (
-        <nav className="upgrade-stage-bar" aria-label="Stages">
-          <div className="upgrade-stage-chips" role="group" aria-label="Stage shown below">
-            {views.map((s) => (
-              <button key={s.id} type="button" className={`upgrade-stage-chip${selected === s.id ? " selected" : ""}`} aria-pressed={selected === s.id} onClick={() => setSelected(s.id)}>
-                Stage {s.id.slice(1)} · {s.release}{s.operatorsSelected ? <span className="subtle"> · {s.operatorsSelected} operator{s.operatorsSelected === 1 ? "" : "s"}</span> : null}
-              </button>
-            ))}
-          </div>
-          <div className="upgrade-stage-bar-tools">
-            {!received ? (() => {
-              const sp = buildScanPlan(views, profiles, statusByMinor, statusLoaded);
-              const busyScan = Object.values(scans).some((x) => x.state === "running" || x.state === "queued");
-              const done = sp.filter((e) => e.cached).length;
-              return (
-                <Button variant="secondary" className="mini" onClick={() => document.getElementById(`upgrade-route-scan-${plan.id}`)?.scrollIntoView?.({ behavior: "smooth", block: "start" })}
-                  aria-label={`Catalogs: ${busyScan ? "scanning" : `${done} of ${sp.length} minors scanned`}. Go to the catalog scans.`}>
-                  {busyScan ? "Catalogs: scanning…" : `Catalogs: ${done}/${sp.length} scanned`}
-                </Button>
-              );
-            })() : null}
-            {!received ? <Button variant="secondary" className="mini" onClick={() => setImportOpen(true)}>Import previous configuration…</Button> : null}
-          </div>
-        </nav>
-      ) : null}
-
-      {views.length && !received ? (
-        <RouteCatalogScan plan={plan} scanPlan={buildScanPlan(views, profiles, statusByMinor, statusLoaded)} credentialKey={credentialKey} scans={scans} setScans={setScans} onScanned={loadStatus}
-          onCheckChannels={checkEveryStage} checkStatus={checkAll} hasSelections={views.some((v) => profiles[v.linkedProfileId]?.operators?.selected?.length)} />
+      {plan.stagesStale || !plan.stages.length ? (
+        <section className="card" aria-labelledby={`upgrade-stages-${plan.id}`}>
+          <h3 id={`upgrade-stages-${plan.id}`}>Content for each release on the route</h3>
+          <p className="subtle">
+            Each release the cluster passes through ({plan.path.path.slice(1).join(", ")}) is one stage: its platform release and the operators you need from that minor&apos;s catalog.
+          </p>
+          {plan.stagesStale ? (
+            <Banner variant="warning">
+              <strong>These stages were prepared for a different route.</strong>{" "}
+              {plan.stagesMismatch?.reason === "route-cleared"
+                ? "The route was cleared by a change on Route; compute it again, then prepare the stages."
+                : <>Prepared: {plan.stagesMismatch?.have?.join(", ")}. The route now needs: {plan.stagesMismatch?.want?.join(", ")}{plan.stagesMismatch?.missing?.length ? ` (missing ${plan.stagesMismatch.missing.join(", ")})` : ""}{plan.stagesMismatch?.extra?.length ? ` (no longer needed: ${plan.stagesMismatch.extra.join(", ")})` : ""}.</>}
+              {" "}Mirroring is blocked until you prepare them again. Stages that stay keep their operators and mirrored data; a stage leaving the route becomes an ordinary Mirroring profile (nothing is deleted), and its operators are carried into the new stage of the same minor.
+            </Banner>
+          ) : null}
+          {!received ? (
+            <div className="actions">
+              <Button variant="primary" disabled={busy === "prepare"} onClick={prepare}>{busy === "prepare" ? "Preparing…" : plan.stages.length ? "Prepare the stages again" : `Prepare ${plan.path.path.length - 1} stage(s)`}</Button>
+            </div>
+          ) : null}
+        </section>
       ) : null}
 
       {views.length ? (
         <section className="card" aria-labelledby={`upgrade-matrix-${plan.id}`}>
-          <h3 id={`upgrade-matrix-${plan.id}`}>Operators across the route</h3>
-          <OperatorMatrix plan={plan} views={views} profiles={profiles} readOnly={received} onSaveIntent={saveIntent} statusByMinor={statusByMinor} scans={scans} detailsFor={(op) => channelEvidence[`${op.catalogImage}|${op.name}`] || null} onApplyChannels={applyChannels}
-            onRecordInstalled={!received && plan.inventory?.operators?.length ? recordInstalled : null} clusterOperatorCount={plan.inventory?.operators?.length || 0} />
-          {!received && stageIndex >= 0 && stageIndex < views.length - 1 ? (
-            <div className="actions">
-              <Button variant="secondary" disabled={busy === "copy" || !profile?.operators?.selected?.length} onClick={() => copyLater(view.id)}>Copy stage {view.id.slice(1)}&apos;s operators to later stages</Button>
+          <div className="upgrade-card-head">
+            <h3 id={`upgrade-matrix-${plan.id}`}>Operators for this update</h3>
+            <SideBadge side="connected" />
+          </div>
+          <p className="subtle">
+            Choose each operator <strong>once</strong>. Architect adds it to every stage ({views.map((v) => v.release).join(", ")}) from that release&apos;s own catalog, so channels that follow OpenShift (for example OpenShift Data Foundation <code>stable-4.y</code>) follow each stage automatically. The table shows exactly what each stage will mirror.
+          </p>
+
+          <div className="upgrade-content-toolbar" role="region" aria-label="Catalog status and checks">
+            <div className="upgrade-content-toolbar-status" role="status">
+              <span><strong>{totalSelected}</strong> operator{totalSelected === 1 ? "" : "s"} selected</span>
+              <span>Catalog data: {scanBusy ? "scanning…" : `${scansDone} of ${scanPlan.length} OpenShift minors loaded`}</span>
+              <span>{checkAll ? checkAll.message : checkCred.usable ? "Red Hat pull secret: entered for this plan (memory only)" : "Red Hat pull secret: not entered"}</span>
             </div>
+            <div className="upgrade-content-toolbar-actions">
+              {!received ? <Button variant="primary" className="mini" disabled={Boolean(checkAll) || !anySelected} onClick={checkSelected}
+                title="Asks each stage's catalog whether every selected operator and channel exists. Downloads each catalog image once.">{checkAll ? "Checking…" : "Check selected operators"}</Button> : null}
+              {!received ? <Button variant="secondary" className="mini" aria-expanded={catalogOpen || needsCatalogPanel} aria-controls={`upgrade-catalog-panel-${plan.id}`} onClick={() => (catalogOpen ? setCatalogOpen(false) : openCatalogPanel())}>Catalog data and pull secret</Button> : null}
+              {!received ? <Button variant="secondary" className="mini" onClick={() => setImportOpen(true)}>Import previous configuration…</Button> : null}
+            </div>
+          </div>
+          <details className="upgrade-which-button">
+            <summary>Which button do I need?</summary>
+            <ul>
+              <li><strong>Catalog data</strong> (discover) — loads the list of operators Red Hat publishes for each OpenShift minor, so you can browse and pick them. Needed once per minor; several hundred MB each.</li>
+              <li><strong>Check selected operators</strong> (validate) — asks each stage&apos;s catalog whether the operators and channels you picked really exist there. Run it after choosing operators.</li>
+              <li><strong>Mirroring</strong> (copy the content) — happens on the next step, <em>Mirror</em>. Nothing on this step downloads operator images.</li>
+            </ul>
+          </details>
+
+          {!received ? (
+            <details id={`upgrade-catalog-panel-${plan.id}`} className="upgrade-content-panel" open={catalogOpen || needsCatalogPanel} onToggle={(e) => setCatalogOpen(e.currentTarget.open)}>
+              <summary>Catalog data and pull secret{scansDone === scanPlan.length && checkCred.usable ? " — ready" : ""}</summary>
+              <RouteCatalogScan embedded plan={plan} scanPlan={scanPlan} credentialKey={credentialKey} scans={scans} setScans={setScans} onScanned={loadStatus} />
+            </details>
           ) : null}
+
+          <OperatorMatrix plan={plan} views={views} profiles={profiles} readOnly={received} onSaveIntent={saveIntent} statusByMinor={statusByMinor} scans={scans} detailsFor={(op) => channelEvidence[`${op.catalogImage}|${op.name}`] || null} onApplyChannels={applyChannels}
+            onRecordInstalled={!received && plan.inventory?.operators?.length ? recordInstalled : null} clusterOperatorCount={plan.inventory?.operators?.length || 0}
+            onRemoveRoute={received ? null : removeRoute} emptyText="No operators chosen yet. Add them below (Quick Picks or the catalog list), or import a previous configuration." />
+
+          {!received && browseProfile ? (
+            <details className="upgrade-content-panel" open={!anySelected || addOpen} onToggle={(e) => setAddOpen(e.currentTarget.open)}>
+              <summary>Add operators{anySelected ? "" : " (start here)"}</summary>
+              <div className="upgrade-browse-from">
+                <label htmlFor={`upgrade-browse-stage-${plan.id}`} className="subtle">Browse the operator catalog of</label>{" "}
+                <select id={`upgrade-browse-stage-${plan.id}`} value={browseView.id} onChange={(e) => setBrowseStageId(e.target.value)}>
+                  {views.map((v, i) => <option key={v.id} value={v.id}>Stage {v.id.slice(1)} · OpenShift {v.minor}{i === views.length - 1 ? " (target — recommended)" : ""}</option>)}
+                </select>
+                <span className="subtle"> · Whatever you add or remove here is applied to every stage.</span>
+              </div>
+              {browseProfile.content?.operators ? (
+                <OperatorsSection routeMode key={`route-operators-${browseProfile.id}-${scannedAt(statusByMinor[browseView.minor]) || "none"}`} profile={browseProfile} onProfileChanged={onRouteEdit} onProfilesChanged={loadProfiles} onShowOperation={onShowOperation} credentialKey={credentialKey}
+                  catalogManagedBy={{ label: "Catalog data and pull secret", onOpen: openCatalogPanel }} />
+              ) : (
+                <div className="actions"><Button variant="primary" onClick={async () => replaceProfile(await updateProfile(browseProfile.id, { content: { platform: true, operators: true, additionalImages: Boolean(browseProfile.content?.additionalImages) } }))}>Start choosing operators</Button></div>
+              )}
+            </details>
+          ) : null}
+
           <details className="upgrade-op-sequencing">
             <summary>Do operators need updating at every minor?</summary>
-            <p>No. Before each minor update, every installed operator must <em>allow</em> the next minor; the others may stay where they are. Plan an operator into a stage when:</p>
+            <p>No. Before each minor update, every installed operator must <em>allow</em> the next minor; the others may stay where they are. Plan an operator into the stages when:</p>
             <ul>
-              <li>it declares a maximum OpenShift version below that stage&apos;s minor (OLM blocks the update — Readiness shows it from the evidence bundle);</li>
+              <li>it declares a maximum OpenShift version below a stage&apos;s minor (OLM blocks the update — the readiness checks before each update show it);</li>
               <li>its channel is named after an OpenShift version (for example OpenShift Data Foundation <code>stable-4.y</code>);</li>
               <li>its vendor ties it to the platform minor (for example OpenShift Virtualization and OpenShift Data Foundation, updated right after each platform minor).</li>
             </ul>
-            <p className="subtle">An operator without a declared maximum is not blocked, but that does not prove it is supported on the new minor — check its documentation. Mirrored catalogs contain channel heads only; if an installed version cannot reach the head in one update path, widen that operator&apos;s version range in the stage.</p>
+            <p className="subtle">An operator without a declared maximum is not blocked, but that does not prove it is supported on the new minor — check its documentation. Mirrored catalogs contain channel heads only; if an installed version cannot reach the head in one update path, widen that operator&apos;s version range for that stage (Stage files and settings, below).</p>
           </details>
         </section>
       ) : null}
 
-      {view ? (
+      {views.length ? (
         <section className="card" aria-labelledby={`upgrade-stage-detail-${plan.id}`}>
-          <h3 id={`upgrade-stage-detail-${plan.id}`}>Stage {view.id.slice(1)} · {view.release} <span className="subtle">· operator catalog {view.minor}</span></h3>
-          {!profile ? (
+          <div className="upgrade-card-head">
+            <h3 id={`upgrade-stage-detail-${plan.id}`}>Stage files and stage-only settings</h3>
+          </div>
+          <p className="subtle">Each stage is mirrored from its own file (ImageSetConfiguration). Preview or download it here. Only change a single stage when it genuinely differs.</p>
+          <nav className="upgrade-stage-bar" aria-label="Stages">
+            <div className="upgrade-stage-chips" role="group" aria-label="Stage shown below">
+              {views.map((s) => (
+                <button key={s.id} type="button" className={`upgrade-stage-chip${selected === s.id ? " selected" : ""}`} aria-pressed={selected === s.id} onClick={() => setSelected(s.id)}>
+                  Stage {s.id.slice(1)} · {s.release}{s.operatorsSelected ? <span className="subtle"> · {s.operatorsSelected} operator{s.operatorsSelected === 1 ? "" : "s"}</span> : null}{s.configBlockers?.length ? <span className="subtle"> · ⚠ not ready</span> : null}
+                </button>
+              ))}
+            </div>
+          </nav>
+          {view ? (!profile ? (
             <p className="subtle">{received ? "No transfer for this stage has been received on this server yet." : "Prepare the stages to create this stage's content."}</p>
           ) : (
             <>
+              <h4 className="upgrade-stage-title">Stage {view.id.slice(1)} · {view.release} <span className="subtle">· operator catalog {view.minor}</span></h4>
               <div className="actions">
                 <Button variant="secondary" onClick={() => (onPreviewStage ? onPreviewStage(view.id) : stageConfig(profile, view, "preview"))} disabled={!onPreviewStage && !onPreviewFiles}>Preview this stage&apos;s ImageSetConfiguration</Button>
                 <Button variant="secondary" disabled={!stagePreview.yaml || stagePreview.loading} aria-describedby={`upgrade-stage-dl-${plan.id}`}
@@ -306,18 +407,15 @@ export default function ContentTab({ plan, onPlanChanged, onShowOperation = null
                 <span id={`upgrade-stage-dl-${plan.id}`} className="subtle upgrade-dl-status" role="status">
                   {stagePreview.loading ? "Checking this stage's configuration…"
                     : stagePreview.yaml ? "Ready: validated against the oc-mirror v2 schema (the same file as in the Handoff package)."
-                    : stagePreview.notReady.length ? <>Not ready to download: {stagePreview.notReady.join(" ")} {!profile.content?.operators && !received ? "" : null}</>
+                    : stagePreview.notReady.length ? <>Not ready to download: {stagePreview.notReady.join(" ")}</>
                     : stagePreview.error ? `Not available: ${stagePreview.error}` : "Not ready to download yet."}
                 </span>
               </div>
-              {!received && !profile.content?.operators ? (
-                <div className="actions">
-                  <Button variant="primary" onClick={async () => replaceProfile(await updateProfile(profile.id, { content: { platform: true, operators: true, additionalImages: Boolean(profile.content?.additionalImages) } }))}>Choose operators for this stage ({view.minor} catalog)</Button>
+              {!received && profile.content?.additionalImages && !(profile.additionalImages || []).length ? (
+                <div className="note warning upgrade-stage-blocker" role="status">
+                  <span>This stage has <strong>Additional images</strong> switched on with no image in it, so it cannot be mirrored.</span>
+                  <Button variant="secondary" className="mini" onClick={() => fixEmptyImages(profile)}>Switch off the empty Additional images section</Button>
                 </div>
-              ) : null}
-              {!received && profile.content?.operators ? (
-                <OperatorsSection key={`operators-${profile.id}-${scannedAt(statusByMinor[view.minor]) || "none"}`} profile={profile} onProfileChanged={replaceProfile} onProfilesChanged={loadProfiles} onShowOperation={onShowOperation} credentialKey={credentialKey}
-                  catalogManagedBy={{ label: "Catalogs for this route", onOpen: () => document.getElementById(`upgrade-route-scan-${plan.id}`)?.scrollIntoView?.({ behavior: "smooth", block: "start" }) }} />
               ) : null}
               {!received ? (
                 <CollapsibleSection title="Additional images" subtitle={profile.additionalImages?.length ? `${profile.additionalImages.length} for this stage` : "None for this stage"} defaultCollapsed wrapInCard={false}>
@@ -335,8 +433,24 @@ export default function ContentTab({ plan, onPlanChanged, onShowOperation = null
                   )}
                 </CollapsibleSection>
               ) : null}
+              {!received ? (
+                <CollapsibleSection title={`Stage ${view.id.slice(1)} only: operators, channels and version constraints (advanced)`} subtitle="Changes here apply to this stage only" defaultCollapsed wrapInCard={false}>
+                  <p className="subtle">Use this only for a real exception — an operator needed in one release only, a different channel, or a version range. Everything else belongs in &quot;Operators for this update&quot; above.</p>
+                  {profile.content?.operators ? (
+                    <OperatorsSection key={`operators-${profile.id}-${scannedAt(statusByMinor[view.minor]) || "none"}`} profile={profile} onProfileChanged={replaceProfile} onProfilesChanged={loadProfiles} onShowOperation={onShowOperation} credentialKey={credentialKey}
+                      catalogManagedBy={{ label: "Catalog data and pull secret", onOpen: openCatalogPanel }} />
+                  ) : (
+                    <div className="actions"><Button variant="secondary" onClick={async () => replaceProfile(await updateProfile(profile.id, { content: { platform: true, operators: true, additionalImages: Boolean(profile.content?.additionalImages) } }))}>Choose operators for this stage only ({view.minor} catalog)</Button></div>
+                  )}
+                  {stageIndex >= 0 && stageIndex < views.length - 1 ? (
+                    <div className="actions">
+                      <Button variant="secondary" disabled={busy === "copy" || !profile?.operators?.selected?.length} onClick={() => copyLater(view.id)}>Copy stage {view.id.slice(1)}&apos;s operators to later stages</Button>
+                    </div>
+                  ) : null}
+                </CollapsibleSection>
+              ) : null}
             </>
-          )}
+          )) : null}
         </section>
       ) : null}
 

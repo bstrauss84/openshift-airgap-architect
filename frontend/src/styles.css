@@ -7778,6 +7778,7 @@ body[data-theme="dark"] .mirroring-options-grid input[type="date"] { color-schem
 /* R-UX06: catalog browser and Selected side by side; one pane at a time on narrow screens. */
 .mirroring-operator-workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 360px); gap: 16px; align-items: start; margin-top: 12px; }
 .mirroring-operator-workspace.is-narrow { grid-template-columns: minmax(0, 1fr); }
+.mirroring-operator-workspace.is-route-mode { grid-template-columns: minmax(0, 1fr); }
 .mirroring-operator-browse, .mirroring-operator-selected { min-width: 0; }
 .mirroring-pane-switch { display: flex; gap: 6px; }
 .mirroring-pane-switch button[aria-pressed="true"] { font-weight: 700; box-shadow: inset 0 -3px 0 #3b82f6; }
@@ -8498,3 +8499,21 @@ body[data-theme="dark"] .upgrade-shell button:focus-visible { outline-color: #93
 .upgrade-cond-risks { border-collapse: collapse; margin: 6px 0; font-size: 0.85rem; }
 .upgrade-cond-risks th, .upgrade-cond-risks td { padding: 4px 10px 4px 0; text-align: left; border-bottom: 1px solid var(--border-color); vertical-align: top; }
 .upgrade-cond-risks tbody th { font-weight: 600; word-break: break-word; }
+
+/* v2.3.0 consolidation: where an action happens (SideBadge) and the Content toolbar. Tokens only, so light and dark both work. */
+.upgrade-side { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--border-color); border-radius: 999px; padding: 1px 8px; font-size: 0.75rem; font-weight: 600; white-space: nowrap; vertical-align: middle; }
+.upgrade-side::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.upgrade-side[data-side="connected"] { border-color: var(--accent-path); color: var(--accent-path); }
+.upgrade-side[data-side="disconnected"] { border-color: var(--state-attested); color: var(--state-attested); }
+.upgrade-side[data-side="carry"] { border-color: var(--state-warning); color: var(--state-warning); border-style: dashed; }
+.upgrade-card-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.upgrade-card-head h3 { margin: 0; }
+.upgrade-content-toolbar { position: sticky; top: var(--upgrade-sticky-offset, 0px); z-index: 3; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px; margin: 12px 0; background: var(--card-bg-subtle, var(--card-bg)); border: 1px solid var(--border-color); border-radius: 8px; }
+.upgrade-content-toolbar-status { display: flex; flex-wrap: wrap; gap: 6px 12px; flex: 1 1 260px; min-width: 0; font-size: 0.9rem; }
+.upgrade-content-toolbar-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.upgrade-content-panel { border: 1px solid var(--border-color); border-radius: 8px; padding: 12px; margin: 0 0 12px; }
+.upgrade-content-panel > summary { cursor: pointer; font-weight: 600; }
+.upgrade-which-button ul { margin: 6px 0 0; padding-left: 20px; }
+.upgrade-stage-blocker { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.upgrade-mx-detail-actions { margin-top: 8px; }
+@media (max-width: 640px) { .upgrade-content-toolbar { position: static; } }

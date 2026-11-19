@@ -3,7 +3,7 @@
  * channel and stayed "channel not checked" after scans: a scan records only each package's default
  * channel. The Live catalog check's cached package listing (every channel and the default, per
  * catalog image) is now used per stage; suggestions come from that evidence and change nothing
- * until applied; "Check channels in every stage" runs the existing Live catalog check per stage.
+ * until applied; "Check selected operators" (Content toolbar) runs the existing Live catalog check per stage.
  */
 import React from "react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
@@ -112,13 +112,13 @@ describe("per-stage channel evidence", () => {
     expect(fake.updates.every(([id]) => id === "p-s2"), "no other stage is touched").toBe(true);
   });
 
-  it("“Check channels in every stage” runs each stage's Live catalog check in turn with the plan's credential", async () => {
+  it("“Check selected operators” runs each stage's Live catalog check in turn with the plan's credential", async () => {
     setSourceCredential(planCredentialKey(plan.id), { secret: JSON.stringify({ auths: { "registry.redhat.io": { auth: btoa(["u", "chan-canary"].join(":")) } } }) }, "check");
     mount();
-    fireEvent.click(await screen.findByRole("button", { name: "Check channels in every stage" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Check selected operators" }));
     await waitFor(() => expect(fake.verifies.map(([id]) => id)).toEqual(["p-s1", "p-s2", "p-s3"]));
     expect(fake.verifies[0][1]).toMatchObject({ rhAuthSource: "inline" });
     expect(fake.verifies[0][1].rhPullSecret).toMatch(/registry\.redhat\.io/);
-    await waitFor(() => expect(screen.getByRole("button", { name: "Check channels in every stage" })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Check selected operators" })).toBeEnabled());
   });
 });

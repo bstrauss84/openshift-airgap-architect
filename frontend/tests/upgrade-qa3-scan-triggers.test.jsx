@@ -78,7 +78,7 @@ describe("scans start only when they should", () => {
   it("automatic scanning waits for the cache status and never rescans cached minors", async () => {
     fake.statusDelay = 150;
     const first = render(<ContentTab plan={plan} onPlanChanged={() => {}} credentialKey={planCredentialKey(plan.id)} />);
-    await screen.findByRole("heading", { name: "Catalogs for this route" });
+    await screen.findByRole("region", { name: "Catalog data and pull secret" });
     enableAuto();
     await waitFor(() => expect(fake.scanPosts.map((b) => b.catalogMinor)).toEqual(["4.22"]));
     await settle(400);
@@ -86,7 +86,7 @@ describe("scans start only when they should", () => {
     // Navigating away and back (remount, auto still on): nothing is downloaded again.
     first.unmount();
     render(<ContentTab plan={plan} onPlanChanged={() => {}} credentialKey={planCredentialKey(plan.id)} />);
-    await screen.findByRole("heading", { name: "Catalogs for this route" });
+    await screen.findByRole("region", { name: "Catalog data and pull secret" });
     await settle(500);
     expect(fake.scanPosts.length).toBe(1);
   });
@@ -94,7 +94,7 @@ describe("scans start only when they should", () => {
   it("StrictMode's double effect does not start the same scan twice", async () => {
     fake.status = {};
     render(<React.StrictMode><ContentTab plan={plan} onPlanChanged={() => {}} credentialKey={planCredentialKey(plan.id)} /></React.StrictMode>);
-    await screen.findByRole("heading", { name: "Catalogs for this route" });
+    await screen.findByRole("region", { name: "Catalog data and pull secret" });
     enableAuto();
     await waitFor(() => expect(fake.scanPosts.length).toBe(3));
     await settle(400);
@@ -104,17 +104,17 @@ describe("scans start only when they should", () => {
   it("a failed minor is not retried automatically on later visits; Scan still works on request", async () => {
     fake.status = { "4.20": full(), "4.21": full() };
     const first = render(<ContentTab plan={plan} onPlanChanged={() => {}} credentialKey={planCredentialKey(plan.id)} />);
-    await screen.findByRole("heading", { name: "Catalogs for this route" });
+    await screen.findByRole("region", { name: "Catalog data and pull secret" });
     // The 4.22 scan fails: jobs never complete because they report failure.
     vi.mocked(apiFetch).mockImplementation(((orig) => (p, opts) => (/^\/api\/jobs\/j-4\.22/.test(p) ? Promise.resolve({ status: "failed", message: "boom" }) : orig(p, opts)))(vi.mocked(apiFetch).getMockImplementation()));
     enableAuto();
     await waitFor(() => expect(screen.getByText(/Failed:/)).toBeInTheDocument());
     first.unmount();
     render(<ContentTab plan={plan} onPlanChanged={() => {}} credentialKey={planCredentialKey(plan.id)} />);
-    await screen.findByRole("heading", { name: "Catalogs for this route" });
+    await screen.findByRole("region", { name: "Catalog data and pull secret" });
     await settle(400);
     expect(fake.scanPosts.length).toBe(1);
-    const panel = screen.getByRole("heading", { name: "Catalogs for this route" }).closest("section");
+    const panel = screen.getByRole("region", { name: "Catalog data and pull secret" });
     fireEvent.click(within(within(panel).getByText("OpenShift 4.22").closest("li")).getByRole("button", { name: "Scan" }));
     await waitFor(() => expect(fake.scanPosts.length).toBe(2));
   });
@@ -122,7 +122,7 @@ describe("scans start only when they should", () => {
   it("a partly scanned minor rescans only its missing catalogs", async () => {
     fake.status = { "4.20": full(), "4.21": full(), "4.22": { ...full(), community: { results: [], updatedAt: null } } };
     render(<ContentTab plan={plan} onPlanChanged={() => {}} credentialKey={planCredentialKey(plan.id)} />);
-    const panel = (await screen.findByRole("heading", { name: "Catalogs for this route" })).closest("section");
+    const panel = (await screen.findByRole("region", { name: "Catalog data and pull secret" }));
     await waitFor(() => expect(within(panel).getByText(/Partly scanned — Community missing/)).toBeInTheDocument());
     fireEvent.click(within(within(panel).getByText("OpenShift 4.22").closest("li")).getByRole("button", { name: "Scan missing" }));
     await waitFor(() => expect(fake.scanPosts[0]).toMatchObject({ catalogMinor: "4.22", catalogs: ["community"] }));

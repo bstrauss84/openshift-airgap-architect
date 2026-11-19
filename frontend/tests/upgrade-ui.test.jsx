@@ -318,14 +318,17 @@ describe("Import previous configuration (Content step)", () => {
     expect(within(dialog).getByText(/Drop files here/)).toBeInTheDocument();
   });
 
-  it("owner QA P8: the stage selector is one compact bar with catalog status and the import action", async () => {
+  it("owner QA P8 + consolidation: one toolbar with catalog status, the check and the import action; one compact stage bar", async () => {
     sessionStorage.setItem("oaa.upgrade.step.v2", "content");
     mock(STAGED());
     render(<UpgradeShell onExit={() => {}} />);
-    const bar = await screen.findByRole("navigation", { name: "Stages" });
+    const toolbar = await screen.findByRole("region", { name: "Catalog status and checks" });
+    expect(within(toolbar).getByText(/Catalog data: /)).toBeInTheDocument();
+    expect(within(toolbar).getByRole("button", { name: "Check selected operators" })).toBeInTheDocument();
+    expect(within(toolbar).getByRole("button", { name: "Catalog data and pull secret" })).toBeInTheDocument();
+    expect(within(toolbar).getByRole("button", { name: "Import previous configuration…" })).toBeInTheDocument();
+    const bar = screen.getByRole("navigation", { name: "Stages" });
     expect(within(bar).getByRole("button", { name: /^Stage 1 · 4\.20\.44/ })).toHaveAttribute("aria-pressed", "true");
-    expect(within(bar).getByRole("button", { name: /^Catalogs: .*Go to the catalog scans/ })).toBeInTheDocument();
-    expect(within(bar).getByRole("button", { name: "Import previous configuration…" })).toBeInTheDocument();
   });
 
   it("a compact action, not a whole page: reviewed per file, conflicts shown, accepted as unverified presets and added to stages", async () => {

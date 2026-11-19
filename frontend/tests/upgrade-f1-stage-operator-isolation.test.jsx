@@ -9,7 +9,7 @@
  */
 import React from "react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, cleanup, within } from "@testing-library/react";
 import { apiFetch } from "../src/api.js";
 import { _resetScanSessionsForTests } from "../src/mirroring/useProfileCatalogs.js";
 import { _resetSourceCredentialsForTests } from "../src/mirroring/sourceCredentialSession.js";
@@ -88,6 +88,15 @@ afterEach(cleanup);
 
 const stageButton = (n) => screen.getByRole("button", { name: new RegExp(`Stage ${n} · 4\\.21\\.`) });
 const settle = () => new Promise((r) => setTimeout(r, 450)); // > the 300 ms selection-save debounce
+// v2.3.0 consolidation: the per-stage editor is the collapsed "Stage N only: …" section (the route-wide
+// picker is a separate, route-mode editor). F1 is about that per-stage editor, so every edit here is
+// made inside it, scoped so the route picker's buttons are never used by accident.
+const stageOnlyBox = async () => {
+  const toggle = await screen.findByRole("button", { name: /^(Expand|Collapse) Stage \d+ only: operators/ });
+  if (toggle.getAttribute("aria-expanded") === "false") fireEvent.click(toggle);
+  return (await screen.findByRole("button", { name: /^Collapse Stage \d+ only: operators/ })).closest(".host-inventory-v2-gather-info");
+};
+const kialiInStage = async () => (await within(await stageOnlyBox()).findAllByRole("button", { name: /Kiali Operator Package: kiali-ossm/ }))[0];
 
 describe("F1: a stage's operator selection never leaks into another stage", () => {
   it("switching from stage 1 to stage 2 (same catalog minor) writes nothing of stage 1 into stage 2", async () => {
@@ -104,8 +113,7 @@ describe("F1: a stage's operator selection never leaks into another stage", () =
     render(<ContentStep plan={plan} highSide={false} onPlanChanged={() => {}} />);
     await waitFor(() => expect(screen.getAllByText("Web Terminal").length).toBeGreaterThan(0));
     fireEvent.click(stageButton(2));
-    const kiali = (await screen.findAllByRole("button", { name: /Kiali Operator Package: kiali-ossm/ }))[0];
-    fireEvent.click(kiali);
+    fireEvent.click(await kialiInStage());
     await settle();
     expect(fake.profiles["p-b"].operators.selected.map((o) => o.name)).toEqual(["kiali-ossm"]);
     // Stage 1 keeps exactly its own selection.
@@ -114,8 +122,7 @@ describe("F1: a stage's operator selection never leaks into another stage", () =
 
   it("an edit made just before switching is saved to the stage it was made on, never the next one", async () => {
     render(<ContentStep plan={plan} highSide={false} onPlanChanged={() => {}} />);
-    const kiali = (await screen.findAllByRole("button", { name: /Kiali Operator Package: kiali-ossm/ }))[0];
-    fireEvent.click(kiali); // pending (debounced) edit on stage 1
+    fireEvent.click(await kialiInStage()); // pending (debounced) edit on stage 1
     fireEvent.click(stageButton(2)); // switch before the debounce fires
     await settle();
     expect(fake.profiles["p-a"].operators.selected.map((o) => o.name).sort()).toEqual(["kiali-ossm", "web-terminal"]);
@@ -127,9 +134,11 @@ describe("F1: a stage's operator selection never leaks into another stage", () =
     const errors = vi.spyOn(console, "error").mockImplementation(() => {});
     render(<ContentStep plan={plan} highSide={false} onPlanChanged={() => {}} />);
     await waitFor(() => expect(screen.getAllByText("Web Terminal").length).toBeGreaterThan(0));
+    await stageOnlyBox();
     fireEvent.click(stageButton(2));
     await settle();
     expect(errors.mock.calls.map((c) => String(c[0])).filter((m) => /same key/.test(m))).toEqual([]);
+    // One per-stage selected list (the route picker shows none: the route table is the one list).
     expect(screen.getAllByRole("heading", { name: /^Selected \(/ })).toHaveLength(1);
     errors.mockRestore();
   });

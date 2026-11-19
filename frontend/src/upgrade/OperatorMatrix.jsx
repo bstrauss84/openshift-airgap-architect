@@ -26,7 +26,7 @@ const NOT_NOTED = "";
 /** preset-mirrored (imported files) is provenance, not a statement; retained was "installed, kept". */
 export const noteOf = (e) => (!e ? NOT_NOTED : e.category === "installed" || e.category === "retained" ? "installed" : e.category === "requested" ? "requested" : NOT_NOTED);
 
-export default function OperatorMatrix({ plan, views, profiles, readOnly, onSaveIntent, statusByMinor, scans, detailsFor = () => null, onApplyChannels = null, onRecordInstalled = null, clusterOperatorCount = 0 }) {
+export default function OperatorMatrix({ plan, views, profiles, readOnly, onSaveIntent, statusByMinor, scans, detailsFor = () => null, onApplyChannels = null, onRecordInstalled = null, clusterOperatorCount = 0, onRemoveRoute = null, emptyText = null }) {
   const [filter, setFilter] = useState("");
   const [noteFilter, setNoteFilter] = useState("all");
   const [notesOn, setNotesOn] = useState(false);
@@ -61,6 +61,11 @@ export default function OperatorMatrix({ plan, views, profiles, readOnly, onSave
   const shownKeys = new Set(shown.map((r) => r.key));
   const selected = [...picked].filter((k) => shownKeys.has(k)); // never includes rows the filter hides
   const toggle = (key) => setPicked((s) => { const n = new Set(s); if (n.has(key)) n.delete(key); else n.add(key); return n; });
+  // Route-wide selection: an operator in every stage is simply "in every stage" (not "copied from stage 1").
+  const rowProvenance = (r) => {
+    const p = provenanceOf([...r.sources]);
+    return r.cells.every(Boolean) ? [...p.filter((x) => !x.startsWith("copied from stage")), "in every stage"] : p;
+  };
   const toggleOpen = (key) => setOpen((s) => { const n = new Set(s); if (n.has(key)) n.delete(key); else n.add(key); return n; });
 
   // One evidence computation per cell, with the copied-from stage's catalog default (owner QA 3b).
@@ -103,7 +108,7 @@ export default function OperatorMatrix({ plan, views, profiles, readOnly, onSave
     setFeedback({ text: "Undone.", undo: null });
   };
 
-  if (!rows.length) return <p className="subtle">No operators chosen yet. Choose them for a stage below (Quick Picks, catalog browser), or import a previous configuration.</p>;
+  if (!rows.length) return <p className="subtle">{emptyText || "No operators chosen yet. Choose them for a stage below (Quick Picks, catalog browser), or import a previous configuration."}</p>;
   const notedCount = rows.filter((r) => noteFor(r) !== NOT_NOTED).length;
   const suggestions = [];
   rows.forEach((r) => r.cells.forEach((op, i) => {
@@ -202,7 +207,7 @@ export default function OperatorMatrix({ plan, views, profiles, readOnly, onSave
                         {notesOn && !readOnly ? <input type="checkbox" className="upgrade-matrix-pick" aria-label={`Select ${r.display}`} checked={picked.has(r.key)} onChange={() => toggle(r.key)} /> : <span aria-hidden="true" />}
                         <span className="upgrade-mx-name">{r.display}<span className="subtle"> ({r.catalog})</span></span>
                         <span aria-hidden="true" />
-                        <span className="subtle upgrade-matrix-why" title={provenanceOf([...r.sources]).join(" · ")}>{provenanceOf([...r.sources]).join(" · ")}</span>
+                        <span className="subtle upgrade-matrix-why" title={rowProvenance(r).join(" · ")}>{rowProvenance(r).join(" · ")}</span>
                         <span aria-hidden="true" />
                         <span><Button variant="tertiary" className="mini upgrade-mx-details" aria-expanded={isOpen} aria-controls={detailId} aria-label={`${isOpen ? "Hide" : "Show"} details for ${r.display}`} onClick={() => toggleOpen(r.key)}>{isOpen ? "Hide details" : "Details"}</Button></span>
                       </div>
@@ -221,7 +226,7 @@ export default function OperatorMatrix({ plan, views, profiles, readOnly, onSave
                       const ev = evs[i];
                       const third = ev.catalogDefault && ev.catalogDefault !== ev.selected
                         ? <>Catalog default: <code>{ev.catalogDefault}</code> ({ev.defaultFrom})</>
-                        : ev.copiedFrom ? `copied from stage ${ev.copiedFrom.slice(1)}` : " ";
+                        : ev.copiedFrom && ev.state !== "VERIFIED" ? `copied from stage ${ev.copiedFrom.slice(1)}` : " ";
                       return (
                         <td key={views[i].id} className="upgrade-matrix-cell" data-state={ev.state}>
                           <div className="upgrade-cell">
@@ -241,7 +246,7 @@ export default function OperatorMatrix({ plan, views, profiles, readOnly, onSave
                     <tr className="upgrade-mx-detail" id={detailId}>
                       <td colSpan={cols}>
                         <dl className="upgrade-mx-detail-list">
-                          <dt>Why it is in the stages</dt><dd>{provenanceOf([...r.sources]).join(" · ")}</dd>
+                          <dt>Why it is in the stages</dt><dd>{rowProvenance(r).join(" · ")}</dd>
                           {e ? <><dt>Note</dt><dd>{noteFor(r) ? NOTE_LABEL[noteFor(r)] : "Not noted"}{fromEvidence(r) ? " — from the cluster evidence (readiness bundle)" : e.confidence === "imported-preset" ? " — from an imported configuration file (unverified)" : ""}</dd></> : null}
                           {r.cells.map((op, i) => (op ? (
                             <React.Fragment key={views[i].id}>
@@ -250,6 +255,11 @@ export default function OperatorMatrix({ plan, views, profiles, readOnly, onSave
                             </React.Fragment>
                           ) : null))}
                         </dl>
+                        {onRemoveRoute && !readOnly ? (
+                          <div className="actions upgrade-mx-detail-actions">
+                            <Button variant="secondary" className="mini" onClick={() => onRemoveRoute(r)}>Remove {r.display} from every stage</Button>
+                          </div>
+                        ) : null}
                       </td>
                     </tr>
                   ) : null}

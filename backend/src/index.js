@@ -6441,6 +6441,56 @@ const copyUpgradeStageOperators = (plan, fromStageId, toStageIds) => {
   return { ok: true, report };
 };
 
+/**
+ * Route-wide operator selection (v2.3.0 consolidation): the user chooses operators ONCE. Added ones
+ * go into every other stage from that stage's own catalog (resolveStageChannel, as copy does);
+ * removed ones leave every stage. Existing per-stage choices (a deliberately different channel,
+ * version constraints) are kept: an operator already in a stage is never re-added or changed.
+ */
+const syncUpgradeRouteOperators = (plan, { fromStageId = null, add = [], remove = [] }) => {
+  const slice = readMirroringSlice();
+  const owned = plan.stages.map((s) => ({ stage: s, profile: slice.profiles[s.profileId] })).filter((x) => x.profile && x.profile.ownedBy?.planId === plan.id);
+  if (!owned.length) return { ok: false, status: 409, json: { error: "Prepare the stages first.", code: "STAGES_MISSING" } };
+  for (const x of owned) {
+    if (mirroringProfileRunning(x.profile.id)) return { ok: false, status: 409, json: { error: `Stage ${x.stage.id.slice(1)} is running; try again when it has finished.`, code: "STAGE_RUNNING" } };
+  }
+  const from = fromStageId ? owned.find((x) => x.stage.id === fromStageId) : null;
+  if (fromStageId && !from) return { ok: false, status: 404, json: { error: "No such stage in this plan.", code: "STAGE_NOT_FOUND" } };
+  const same = (a, b) => a.name === b.name && (a.catalog || "redhat") === (b.catalog || "redhat");
+  const report = [];
+  for (const { stage, profile } of owned) {
+    let selected = [...profile.operators.selected];
+    const removed = [];
+    for (const r of remove) {
+      const before = selected.length;
+      selected = selected.filter((o) => !same(o, r));
+      if (selected.length !== before) removed.push(r.name);
+    }
+    const added = [];
+    const notInCatalog = [];
+    const unconfirmed = [];
+    if (from && stage.id !== from.stage.id) {
+      for (const a of add) {
+        const src = from.profile.operators.selected.find((o) => same(o, a));
+        if (!src || typeof src.catalogImage !== "string" || !/:v\d+\.\d+$/.test(src.catalogImage)) continue;
+        if (selected.some((o) => same(o, a))) continue;
+        const catalogImage = src.catalogImage.replace(/:v\d+\.\d+$/, `:v${stage.minor}`);
+        const r = resolveStageChannel({ name: src.name, kind: src.catalog, channel: src.defaultChannel || null, fromMinor: from.stage.minor || from.profile.operators?.catalogMinor, toMinor: stage.minor });
+        if (r.how === "not-in-catalog") { notInCatalog.push(src.name); continue; }
+        selected.push({ id: `${catalogImage}::${src.name}`, name: src.name, catalog: src.catalog, catalogImage, defaultChannel: r.channel, ...(src.displayName ? { displayName: src.displayName } : {}), sources: [`upgrade:copied-from-${from.stage.id}`] });
+        added.push(src.name);
+        if (r.how !== "target-default" && r.how !== "same-minor") unconfirmed.push(src.name);
+      }
+    }
+    if (added.length || removed.length) {
+      slice.profiles[profile.id] = normalizeProfile({ ...profile, content: { ...profile.content, operators: selected.length ? true : profile.content.operators }, operators: { ...profile.operators, catalogMinor: stage.minor, catalogMinorSource: "platform", selected }, updatedAt: Date.now() }, profile.id);
+    }
+    report.push({ stageId: stage.id, added, removed, notInCatalog, unconfirmed });
+  }
+  writeMirroringSlice(slice);
+  return { ok: true, report };
+};
+
 const upgradeApi = registerUpgradeRoutes(app, {
   validateBody,
   readUpgradeSlice,
@@ -6457,6 +6507,7 @@ const upgradeApi = registerUpgradeRoutes(app, {
   applyIntentToStages: applyUpgradeIntentToStages,
   applyMirrorToStages: applyUpgradeMirrorToStages,
   copyStageOperators: copyUpgradeStageOperators,
+  syncRouteOperators: syncUpgradeRouteOperators,
   sequenceRunning: (planId) => { const id = runningUpgradeSequences.get(planId); return id && !isTerminalJobStatus(getJob(id)?.status) ? id : null; },
   previewDeletion: (plan) => {
     const owned = Object.values(readMirroringSlice().profiles).filter((p) => p.ownedBy?.planId === plan.id);
