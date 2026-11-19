@@ -159,6 +159,7 @@ const recordRun = (profileId, configYaml) => {
   return id;
 };
 import crypto from "node:crypto";
+import { execFileSync } from "node:child_process";
 const require_sha = (t) => crypto.createHash("sha256").update(t).digest("hex");
 
 describe("owner audit: a stage that changed after mirroring is never shown as mirrored", () => {
@@ -224,6 +225,16 @@ describe("owner audit: artifacts and the Handoff package use the same gate as a 
     assert.equal(pkg.content.stages[1].imagesetConfig, null, "the package never carries a file a run would refuse");
     const view = (await planView(plan.id)).stageViews[1];
     assert.ok(view.configBlockers?.some((b) => /additional image/i.test(b.message)), JSON.stringify(view.configBlockers));
+    // The zip says which stage file is missing and why, and carries the read-only collector (walkthrough K5.2).
+    const zip = await fetch(`${baseUrl}/api/upgrade/plans/${plan.id}/package.zip`);
+    assert.equal(zip.status, 200);
+    const bytes = Buffer.from(await zip.arrayBuffer());
+    const zipFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "oaa-audit-zip-")), "p.zip");
+    fs.writeFileSync(zipFile, bytes);
+    const names = execFileSync("unzip", ["-Z1", zipFile], { encoding: "utf8" }).split("\n").filter(Boolean).map((n) => n.replace(/^oaa-upgrade-[^/]+\//, ""));
+    assert.ok(names.includes("stages/NOT_READY.txt"), names.join(","));
+    assert.ok(names.includes("readiness/oaa-readiness-collector.sh"), names.join(","));
+    assert.equal(names.some((n) => n.startsWith(`stages/stage-2-`)), false, "the refused stage file is left out");
 
     // Switching the empty section off makes the stage ready again, and every surface agrees byte for byte.
     assert.equal((await api("POST", `/api/mirroring/profiles/${s2.profileId}`, { content: { ...p.content, additionalImages: false } })).status, 200);

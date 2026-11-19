@@ -12,6 +12,7 @@
 import "./configureFetchProxy.js";
 import express from "express";
 import { installAccessControl, kubernetesLoopbackWarning, detectContainerRuntime } from "./accessControl.js";
+import { COLLECTOR_SCRIPT } from "./upgradeInventory.js";
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
@@ -6217,6 +6218,13 @@ app.get("/api/upgrade/plans/:id/package.zip", (req, res) => {
   if (!plan) return res.status(404).json({ error: "No such upgrade plan.", code: "PLAN_NOT_FOUND" });
   if (!plan.path) return res.status(409).json({ error: "Compute the update route first.", code: "PATH_REQUIRED" });
   const inputs = upgradePackageInputs(plan);
+  // A stage whose file a run would refuse is left out — and the package says so (owner walkthrough K5.2).
+  const genProfiles = readMirroringSlice().profiles;
+  const notReadyStages = inputs.stages.filter((st) => !st.imagesetConfig).map((st) => {
+    const prof = stageProfileFor(plan, st, genProfiles);
+    const g = prof && plan.kind !== "received" ? upgradeStageGeneration(prof) : null;
+    return { id: st.id, release: st.release, reason: g?.blockers?.length ? g.blockers.map((b) => b.message).join(" ") : "no stage profile on this server" };
+  });
   const doc = buildPackageDocument({ plan, ...inputs, architect: { version: readAppVersion(), gitSha: (process.env.APP_GIT_SHA || "unknown").trim() } });
   const files = [];
   const add = (name, content) => files.push({ name, content: typeof content === "string" ? content : JSON.stringify(content, null, 2) });
@@ -6235,11 +6243,16 @@ app.get("/api/upgrade/plans/:id/package.zip", (req, res) => {
     "They do not prove who wrote them; the package is not signed. Recommendations are 'as of' the graph time above.",
     "",
     "Contents: instructions/ (OSUS, CLI, web), stages/ (validated ImageSetConfigurations), templates/,",
-    "readiness.json, tools/ACQUIRE_TOOLS.md. No credentials, cluster IDs or kubeconfigs are included.",
+    "readiness.json, readiness/oaa-readiness-collector.sh (read-only; prints Ready / Not ready / Unable to",
+    "confirm for one update on the disconnected side), tools/ACQUIRE_TOOLS.md. No credentials, cluster IDs or",
+    "kubeconfigs are included.",
+    ...(notReadyStages.length ? ["", "NOT INCLUDED — stage files that a run would refuse as they stand (see stages/NOT_READY.txt):", ...notReadyStages.map((x) => `  stage ${x.id.slice(1)} (${x.release}): ${x.reason}`)] : []),
     ""
   ].join("\n"));
   if (inputs.instructions?.ok) for (const m of ["osus", "cli", "web"]) add(`instructions/${m}.md`, instructionsMarkdown(inputs.instructions, m));
   for (const st of inputs.stages) if (st.imagesetConfig) add(`stages/stage-${st.id.slice(1)}-${st.release}/imageset-config.yaml`, st.imagesetConfig);
+  if (notReadyStages.length) add("stages/NOT_READY.txt", ["These stages have no ImageSetConfiguration in this package, because a run would refuse it as it stands:", "", ...notReadyStages.map((x) => `stage ${x.id.slice(1)} (${x.release}): ${x.reason}`), "", "Fix them on Content in Architect, then download the package again.", ""].join("\n"));
+  add("readiness/oaa-readiness-collector.sh", COLLECTOR_SCRIPT);
   for (const f of buildUpgradeArtifacts(plan).files.filter((x) => x.label === "TEMPLATE")) add(`templates/${f.name}`, f.content);
   add("readiness.json", exportableReadiness(inputs.readiness));
   const t = inputs.tools;
