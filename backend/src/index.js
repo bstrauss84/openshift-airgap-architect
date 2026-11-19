@@ -11,7 +11,7 @@
  */
 import "./configureFetchProxy.js";
 import express from "express";
-import { installAccessControl, kubernetesLoopbackWarning } from "./accessControl.js";
+import { installAccessControl, kubernetesLoopbackWarning, detectContainerRuntime } from "./accessControl.js";
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
@@ -119,7 +119,7 @@ import { verifyArchiveSet, parseMapping, verifyDestination, probeManifests } fro
 import { openVerifiedCatalog } from "./verifiedCatalog.js";
 import { parseRegistryAuth, combineRegistryAuths, authFileDocument, RegistryAuthError } from "./registryAuth.js";
 import { operationOf, linkOperations, sanitizedLog, contentSummaryOf, runOutcome, readRunErrorFile, snapshotErrorFiles } from "./mirroringOperations.js";
-import { storageConfig, checkStorageBase, profileStorage, newProfileStorageBase, knownBases, isInside, storageChoiceLocked, locationProblem, mountedCandidates } from "./mirroringStorage.js";
+import { storageConfig, checkStorageBase, profileStorage, newProfileStorageBase, knownBases, isInside, storageChoiceLocked, locationProblem, mountedCandidates, containerLocalWarning } from "./mirroringStorage.js";
 import {
   runListOperators,
   parsePackageListing,
@@ -5313,7 +5313,7 @@ app.get("/api/mirroring/storage", (req, res) => {
     const paths = profilePaths(storeOf(profile), profile.id);
     const busy = mirroringProfileRunning(profile.id) || transferJobRunning(profile.id);
     const locked = busy ? "Something is running for this profile." : storageChoiceLocked(profile, paths.root);
-    out.profile = { ...view, ok: !problem, problem, freeBytes: check?.freeBytes ?? null, totalBytes: check?.totalBytes ?? null, uid: check?.uid ?? null, gid: check?.gid ?? null, paths, choiceLocked: locked || null };
+    out.profile = { ...view, ok: !problem, problem, warning: containerLocalWarning(view.base, { inContainer: detectContainerRuntime().inContainer }), freeBytes: check?.freeBytes ?? null, totalBytes: check?.totalBytes ?? null, uid: check?.uid ?? null, gid: check?.gid ?? null, paths, choiceLocked: locked || null };
   }
   res.json(out);
 });

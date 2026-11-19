@@ -828,6 +828,7 @@ export function StorageSummary({ profile, idPrefix, onProfileChanged }) {
             </div>
           ) : null}
           {!p.ok ? <div className="note warning" role="alert"><strong>Runs are blocked.</strong> {p.problem}</div> : null}
+          {p.ok && p.warning ? <div className="note warning" role="status"><strong>Not on a mounted volume.</strong> {p.warning}</div> : null}
           {p.ok ? (
             <p className={`mirroring-storage-free ${p.freeBytes != null && p.freeBytes < 10 * 1024 ** 3 ? "note warning" : "subtle"}`}>
               {p.base}: {gib(p.freeBytes)} free of {gib(p.totalBytes)}{p.freeBytes != null && p.freeBytes < 10 * 1024 ** 3 ? " — low: a mirror can need hundreds of GiB, and oc-mirror fails part-way when the disk fills." : "."}

@@ -183,3 +183,25 @@ export const newProfileStorageBase = (cfg) => (cfg.source === "env" ? cfg.base :
 
 /** True when `dir` (canonical) is inside `base` (canonical). */
 export const isInside = (dir, base) => dir === base || dir.startsWith(`${base}${path.sep}`);
+
+/**
+ * Is a location on a volume mounted into this container, or on the container's own root filesystem?
+ * (v2.3.0 owner item 8: an arbitrary path is never assumed to be on the host.) Reads
+ * /proc/self/mountinfo: the mount whose mount point is the longest prefix of the path. Only in a
+ * container does "on the root filesystem" mean the files stay inside the container (its writable
+ * layer) and disappear when it is recreated; on a host the root filesystem is the host. Pure when
+ * `mountinfo` is given. Returns null when it cannot tell (no procfs).
+ */
+export const containerLocalWarning = (location, { inContainer, mountinfo } = {}) => {
+  if (!inContainer || typeof location !== "string" || !location.startsWith("/")) return null;
+  let text = mountinfo;
+  if (text == null) { try { text = fs.readFileSync("/proc/self/mountinfo", "utf8"); } catch { return null; } }
+  const mounts = String(text).split("\n").map((l) => l.split(" ")).filter((f) => f.length > 9).map((f) => {
+    const sep = f.indexOf("-");
+    return { point: f[4].replace(/\\040/g, " "), fstype: sep > 0 ? f[sep + 1] : "" };
+  });
+  const p = path.resolve(location);
+  const best = mounts.filter((m) => p === m.point || p.startsWith(m.point === "/" ? "/" : `${m.point}/`)).sort((a, b) => b.point.length - a.point.length)[0];
+  if (!best || best.point !== "/") return null;
+  return `${p} is inside the container's own filesystem, not on a mounted volume: anything written there fills the container's storage and is lost when the container is recreated. Mount a host folder there (for example -v /data/mirror:${p}:Z, or the OAA_MIRROR_STORAGE_ROOT override in docker-compose.yml) and choose it.`;
+};
