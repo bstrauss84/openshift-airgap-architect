@@ -56,7 +56,7 @@ function Step({ step }) {
 /** Plain-text (Markdown) rendering of the chosen method, for download. */
 export const instructionsMarkdown = (data, method, onlyHop = null) => {
   const m = data.methods[method];
-  const lines = [`# Update ${data.route.join(" → ")} — ${METHOD_LABEL[method]}`, "", "Instructions for an administrator to run. Architect never connects to, changes or updates the cluster.", "", data.status.message, ""];
+  const lines = [`# Update ${data.route.join(" → ")} — ${METHOD_LABEL[method]}`, "", "Instructions for an administrator to run. Architect never connects to, changes or updates the cluster.", "", ...(m.where ? [`**Where:** ${m.where}`, ""] : []), data.status.message, ""];
   const step = (s) => {
     lines.push(`- **${s.title}**${s.kind === "template" ? " (template)" : ""}`);
     if (s.body) lines.push(`  ${s.body}`);
@@ -129,6 +129,7 @@ export default function InstructionsTab({ plan, onPlanChanged = () => {}, onGoTo
         <section className="card">
           <h4>Before the first update{method === "osus" ? " (including one-time OpenShift Update Service setup)" : ""}</h4>
           <p className="subtle">{m.note}</p>
+          {m.where ? <p className="note upgrade-where"><strong>Where:</strong> {m.where}</p> : null}
           {m.cpo ? <Banner variant={m.cpo.state === "included" ? "info" : "warning"}>{m.cpo.message}</Banner> : null}
           <ol className="upgrade-steps">{m.setup.map((s) => <Step key={s.title} step={s} />)}{m.before.map((s) => <Step key={s.title} step={s} />)}</ol>
         </section>

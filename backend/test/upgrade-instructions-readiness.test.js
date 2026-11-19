@@ -21,7 +21,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const fixtureText = (name) => JSON.stringify(JSON.parse(fs.readFileSync(path.join(here, "fixtures", "upgrade-graph", `${name}.json`), "utf8")).body);
 const SECRET = JSON.stringify({ auths: { "registry.redhat.io": { auth: Buffer.from("u:p").toString("base64") } } });
 const DEST = JSON.stringify({ auths: { "mirror.example.invalid:8443": { auth: Buffer.from("d:p").toString("base64") } } });
-const FORBIDDEN = ["--force", "--allow-upgrade-with-warnings", "--allow-not-recommended", "upgrade accept"];
+const FORBIDDEN = ["--force", "--allow-upgrade-with-warnings", "--allow-not-recommended", "upgrade accept", "recommend --accept"];
 
 let server;
 let baseUrl;
@@ -135,7 +135,10 @@ describe("instructions", () => {
       assert.equal(hop.conditional, true);
       const cmds = hop.steps.flatMap((s) => s.commands || []).map((x) => x.text);
       assert.equal(cmds.some((t) => /oc adm upgrade --to|--to-image/.test(t)), false, m);
-      assert.ok(cmds.includes(`oc adm upgrade recommend --version ${c.to}`));
+      // The read-only evaluation needs the update service (owner audit, item 10): OSUS gets the command;
+      // the CLI method says the risks must be reviewed by hand; the console names its own view.
+      if (m === "osus") assert.ok(cmds.includes(`oc adm upgrade recommend --version ${c.to}`));
+      else assert.match(hop.steps.find((s) => s.kind === "risk").body, m === "cli" ? /no conditional-update data/ : /Include versions with known issues/);
       assert.ok(hop.steps.find((s) => s.kind === "risk").risks.length > 0);
     }
     const readiness = (await api("GET", `/api/upgrade/plans/${p.id}/readiness`)).json;
@@ -148,7 +151,8 @@ describe("instructions", () => {
     const plan = await stagedPlan({ channelPolicy: "eus", strategy: "cpo" });
     let ins = (await api("GET", `/api/upgrade/plans/${plan.id}/instructions`)).json;
     assert.equal(ins.methods.osus.cpo.state, "withheld");
-    assert.deepEqual(ins.methods.osus.before, []);
+    // Only the MachineHealthCheck pause (owner audit) remains before the updates; no pool is paused.
+    assert.deepEqual(ins.methods.osus.before.map((s) => s.title), ["Pause every MachineHealthCheck"]);
     assert.equal(allCommands(ins).includes("\"paused\":true"), false);
     const mcp = { kind: "List", items: [
       { kind: "MachineConfigPool", metadata: { name: "master" }, spec: { paused: false }, status: { conditions: [{ type: "Updated", status: "True" }, { type: "Degraded", status: "False" }] } },
