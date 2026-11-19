@@ -11,6 +11,24 @@ Recorded under CLAUDE.md rule 11 (no invented IDs; highest allocated `DOC-` is *
 RFC rev 2 and final authorization (2026-11-06); contract and user guide in `docs/UPGRADE_WORKFLOW.md`. VERSION is still
 2.2.1. Not tagged, not published. Status is `done_pending_verification` unless stated; owner UX acceptance pending.
 
+- **Owner consolidation pass (2026-11-19), unnumbered — `done_pending_verification`; owner acceptance pending.** Five
+  chronological steps, route-wide operator selection, readiness where it matters (with a per-update local report from
+  the collector), files and transfers on Mirror and Carry across, and update instructions checked against openshift-docs.
+  Functional fixes: stale archive detected (`content-changed`), one generation gate for every stage file, package
+  names left-out stages and carries the collector, container-local storage warning, the 15 copy-guard findings, and
+  one Control Plane Only rule. Independent browser walkthrough: 43 PASS / 1 MANUAL. Evidence in
+  `~/oaa-investigations/v230/consolidation/`. Open items from this pass (each needs an owner decision or ID):
+  - Global primary and destructive button colours fail WCAG AA text contrast (3.68:1 and 3.76:1 light; 2.98:1 and
+    3.05:1 dark). This is cross-workflow: suggested `#2563eb` / `#dc2626` with white text. Not changed without owner
+    approval.
+  - The storage error wording says "in the container" on non-containerized deployments (low).
+  - Optional disconnected-side cluster integration: RFC draft at
+    `~/oaa-investigations/v230/consolidation/RFC_DISCONNECTED_SIDE_CLUSTER_INTEGRATION.md` (no implementation; ID to
+    be allocated).
+  - The readiness server rules could adopt the collector's stricter outcomes: progressing operators or rolling pools
+    = not ready, and stale evidence = unable to confirm (proposal §1.4).
+  - Carried from v2.2.2: the v2.2.2 R9 NAS archive is deferred by the owner to the next checkpoint
+    (`~/oaa-investigations/v222/release-run/r9-archive-v222.sh`).
 - **PHX-029 Upgrade card — implemented (`done_pending_verification`).** Standalone Upgrade workflow: graph client
   (`backend/src/updateGraph.js`, one fixed host, validated, cached with provenance), deterministic solver
   (`shared/upgradePath.js`), stages as Upgrade-owned Mirroring profiles with one pinned release per ImageSetConfiguration

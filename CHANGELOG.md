@@ -9,6 +9,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 > Detailed notes: [docs/releases/v2.3.0.md](docs/releases/v2.3.0.md)
 
+### Changed (owner consolidation pass, 2026-11-19)
+- **Five chronological Upgrade steps:** Route, Content, Mirror, Carry across, Update the cluster. Each says where it
+  happens (connected side / carry across / disconnected side). Readiness is no longer a step: "Before mirroring" opens
+  Mirror, "Before updating the cluster" opens Update the cluster. Handoff became Carry across, before the updates.
+- **Content:** operators are chosen once for the whole route, through Mirroring's editor in route mode; each stage
+  takes them from its own catalog. The route table is the one selected list, and can remove an operator from every
+  stage. One toolbar holds the catalog status, **Check selected operators**, catalog data and pull secret, import and
+  "Which button do I need?". The per-stage editor is a collapsed, stage-only advanced section.
+- **Mirror:** each stage shows its archive folder, files, sizes, what to carry, the `sha256sum -c` check and the next
+  action. The run review states the preflight and offers advanced run options (parallel images and layers, retries,
+  timeout). A stage's storage location can be chosen before its first run. Mirroring's Prepare transfer shows the same
+  "what to carry" panel.
+- **Update the cluster:** checked against openshift-docs 4.20–4.22. Every method says where to run it.
+  MachineHealthChecks are paused and resumed, registry trust is added to the existing ConfigMap, and the OSUS setup
+  has the global pull secret step and InstallPlan approval. The CLI method skips `updateService.yaml`. Each update
+  ends with a completion check. The web console tab now has real console steps.
+- **Readiness on the disconnected side:** the read-only collector prints Ready / Not ready / Unable to confirm for one
+  update on the bastion (`--from/--target`), so no file has to come back. Each update shows its exact command;
+  without options the collector behaves exactly as before.
+
+### Fixed (owner consolidation pass, 2026-11-19)
+- **A stage that changed after it was mirrored no longer counts as mirrored.** Example: the owner's platform-only stage
+  1 archive, mirrored 8 minutes before 18 operators were added. The stage now shows what the old archive lacks.
+- **One gate for every stage file.** The artifacts list and Handoff package no longer label a stage "validated" when a
+  run would refuse it. The package names any stage it leaves out, and now carries the readiness collector.
+- Removing the last additional image switches the empty section off instead of blocking the stage.
+- In a container, a storage location that is not on a mounted volume is flagged; files there are lost when the
+  container is recreated.
+- The 15 Versioned Copy Guard findings are resolved. Control Plane Only eligibility is now one rule in
+  `shared/upgradePath.js`, instead of hard-coded minors in three places.
+
 ### Added
 - **Upgrade workflow** (landing page → Upgrade): plan a supported disconnected update of OpenShift 4.20/4.21/4.22 from the
   OpenShift update graph (recommended edges only; conditional updates only in a deliberate review; one minor per update;

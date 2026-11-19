@@ -30,15 +30,30 @@ A **plan** is one cluster update. Choose **Upgrade** on the landing page, then
 never changes another plan, a Mirroring profile or the Install workflow. The
 plan header has **Rename** and **Delete plan…**.
 
-Six numbered steps, each answering one question; a glyph shows where each stands
-(✓ done · ● needs attention · ◐ in progress · ○ not started):
+Five numbered steps in the order the work happens (v2.3.0 consolidation, owner
+items 5–8 and 12); a glyph shows where each stands (✓ done · ● needs attention ·
+◐ in progress · ○ not started), and a one-line intro under the route strip says
+what the step is for and **where it happens** (Connected side · Carry across ·
+Disconnected side):
 
-1. **Route** — where am I going, and by which updates?
-2. **Content** — what will be mirrored for each release?
-3. **Readiness** — can I mirror, and can I update the cluster?
-4. **Mirror & transfer** — get the content into the disconnected registry.
-5. **Update the cluster** — how an administrator carries out each update.
-6. **Handoff** — what is done, what is left, and the download.
+1. **Route** (connected side) — where am I going, and by which updates?
+2. **Content** (connected side) — which operators come along? Chosen **once** for
+   the whole route; each stage takes them from its own minor's catalog.
+3. **Mirror** (connected side; Disk to mirror on the disconnected side) — opens
+   with the "Before mirroring" checks; each stage row shows where its files are,
+   what to carry and the next action.
+4. **Carry across** — the plan package and each stage's transfer folder, with the
+   checksum command and the disconnected-side steps in order. It comes **before**
+   the updates because everything must be on the disconnected side first.
+5. **Update the cluster** (disconnected side) — opens with "Before updating the
+   cluster"; each update shows its own read-only readiness command (Ready / Not
+   ready / Unable to confirm, printed on the bastion), its steps, a completion
+   check and "I have completed this update".
+
+Readiness is no longer a step of its own: its checks are shown where they matter
+(A3). Steps saved by earlier versions open their new home (Readiness → Update the
+cluster, Handoff → Carry across). Sections A3–A6 below keep their detailed
+content; their headings name the old steps where they describe the same checks.
 
 The step row and a compact **route strip** (route, content in the registry,
 cluster updates recorded) stay visible while you scroll. Choosing a step brings
