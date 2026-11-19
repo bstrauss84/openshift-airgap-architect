@@ -78,7 +78,7 @@ import { trackTempArtifact, untrackTempArtifact, releaseAllTempArtifacts, listTe
 import { SERVER_OWNED_SLICES, stripServerOwnedSlices, withServerOwnedSlices, workflowOfJobMetadata, planInstallReset } from "./workflowSlices.js";
 import { normalizeUpgradeSlice, emptyUpgradeSlice, unknownUpgradeSchema, planCatalogTag } from "./upgradeState.js";
 import { registerUpgradeRoutes, upgradeImportSchema } from "./upgradeRoutes.js";
-import { stageRouteMismatch, stageSpecs, stageContentStatus, PROFILE_ARCH, stageProfileFor } from "./upgradeStages.js";
+import { stageRouteMismatch, stageSpecs, stageContentStatus, summarizeConfigChange, PROFILE_ARCH, stageProfileFor } from "./upgradeStages.js";
 import { buildPackageDocument, verifyPackageDocument, PackageError, toolAcquisition, instructionsMarkdown, exportableReadiness } from "./upgradePackage.js";
 import { evaluateReadiness } from "./upgradeReadiness.js";
 import { buildInstructions } from "./upgradeInstructions.js";
@@ -5751,10 +5751,57 @@ const materializeUpgradeStages = (plan) => {
   return { ok: true, stages, report: { created, reused: stages.filter((s) => !created.includes(s.profileId)).map((s) => s.profileId), released, carried } };
 };
 
+/**
+ * A stage's ImageSetConfiguration exactly as a run would generate it — the SAME gate as the run
+ * (structure, supported version, generationReadiness) and the same generator. Every Upgrade
+ * surface (stage status, artifacts, Handoff package) uses this, so none of them can call a stage
+ * "validated" that a run would refuse (owner audit, item 9).
+ * @returns {{ yaml: string|null, sha256: string|null, blockers: { path?: string, message: string }[] }}
+ */
+const upgradeStageGeneration = (profile) => {
+  if (!profile) return { yaml: null, sha256: null, blockers: [{ message: "This stage has no Mirroring profile." }] };
+  const structural = validateProfileStructure(profile);
+  if (structural.length) return { yaml: null, sha256: null, blockers: structural.map((d) => ({ path: d.path, message: d.message || String(d) })) };
+  const vErr = findUnsupportedProfileVersion(profile);
+  if (vErr) return { yaml: null, sha256: null, blockers: [{ path: vErr.path, message: String(vErr.message || "Unsupported OpenShift version.") }] };
+  const blockers = generationReadiness(profile);
+  if (blockers.length) return { yaml: null, sha256: null, blockers };
+  try {
+    const pr = projectProfileForGeneration(profile);
+    const yaml = buildCheckedImageSetConfig(pr.state, pr.options);
+    return { yaml, sha256: sha256Hex(yaml), blockers: [] };
+  } catch (err) {
+    return { yaml: null, sha256: null, blockers: [{ message: String(err?.message || err).slice(0, 500) }] };
+  }
+};
+
+/** The configuration a run recorded, read only from inside that profile's own storage. */
+const readRunConfig = (profile, job) => {
+  const file = job?.meta?.configPath;
+  if (typeof file !== "string" || path.basename(file) !== "imageset-config.yaml") return null;
+  const root = path.resolve(profilePaths(storeOf(profile), profile.id).root);
+  const resolved = path.resolve(file);
+  if (!resolved.startsWith(root + path.sep)) return null;
+  try {
+    const st = fs.statSync(resolved);
+    if (!st.isFile() || st.size > 1024 * 1024) return null;
+    return fs.readFileSync(resolved, "utf8");
+  } catch { return null; }
+};
+
 const upgradeStageViews = (plan) => {
   const profiles = readMirroringSlice().profiles;
   return plan.stages.map((stage) => {
     const profile = stageProfileFor(plan, stage, profiles);
+    const jobs = profile ? profileJobs(profile) : [];
+    // A received plan's content is the transfer exactly as received; it is never regenerated.
+    const gen = profile && plan.kind !== "received" ? upgradeStageGeneration(profile) : null;
+    let content = stageContentStatus({ profile, jobs, current: gen?.sha256 ? { sha256: gen.sha256 } : null });
+    if (content.state === "content-changed") {
+      const job = jobs.find((j) => j.id === content.contentChanged.jobId);
+      const mirrored = readRunConfig(profile, job);
+      content = { ...content, contentChanged: { ...content.contentChanged, change: mirrored ? summarizeConfigChange(mirrored, gen.yaml) : null } };
+    }
     return {
       ...stage,
       linkedProfileId: profile?.id || null,
@@ -5762,7 +5809,9 @@ const upgradeStageViews = (plan) => {
       owned: plan.kind !== "received" && Boolean(profile),
       received: plan.kind === "received" && Boolean(profile),
       operatorsSelected: profile ? profile.operators.selected.length : 0,
-      content: stageContentStatus({ profile, jobs: profile ? profileJobs(profile) : [] })
+      // Why this stage cannot be mirrored yet, in the same words a run would use (null = ready).
+      configBlockers: gen && gen.blockers.length ? gen.blockers : null,
+      content
     };
   });
 };
@@ -6048,12 +6097,12 @@ const buildUpgradeArtifacts = (plan) => {
   for (const stage of plan.stages) {
     const profile = profiles[stage.profileId];
     if (!profile || profile.ownedBy?.planId !== plan.id) continue;
-    try {
-      const pr = projectProfileForGeneration(profile);
-      const generated = buildCheckedImageSetConfig(pr.state, pr.options);
-      files.push({ name: `stage-${stage.id.slice(1)}-${stage.release}-imageset-config.yaml`, label: "VALIDATED", stageId: stage.id, description: `Stage ${stage.id.slice(1)}: one pinned release (${stage.release}) from stable-${stage.minor}${profile.content.operators ? `, operators from the ${profile.operators.catalogMinor} catalog` : ""}. Checked against the oc-mirror v2 schema.`, content: generated });
-    } catch (err) {
-      files.push({ name: `stage-${stage.id.slice(1)}-${stage.release}-imageset-config.yaml`, label: "NOT_READY", stageId: stage.id, description: String(err?.message || err).slice(0, 500), content: "" });
+    // The same gate as a run: a stage a run would refuse is NOT_READY here too (owner audit).
+    const gen = upgradeStageGeneration(profile);
+    if (gen.yaml) {
+      files.push({ name: `stage-${stage.id.slice(1)}-${stage.release}-imageset-config.yaml`, label: "VALIDATED", stageId: stage.id, description: `Stage ${stage.id.slice(1)}: one pinned release (${stage.release}) from stable-${stage.minor}${profile.content.operators ? `, operators from the ${profile.operators.catalogMinor} catalog` : ""}. Checked against the oc-mirror v2 schema.`, content: gen.yaml });
+    } else {
+      files.push({ name: `stage-${stage.id.slice(1)}-${stage.release}-imageset-config.yaml`, label: "NOT_READY", stageId: stage.id, description: `Not ready: ${gen.blockers.map((b) => b.message).join(" ")}`.slice(0, 500), content: "" });
     }
   }
   const reg = (upgradeStageEvidence(plan).registry || "<mirror-registry>/<path>").replace(/^[a-z]+:\/\//i, "").replace(/\/+$/, "");
@@ -6098,7 +6147,7 @@ const upgradePackageInputs = (plan) => {
     const profile = stageProfileFor(plan, stage, profiles);
     let imagesetConfig = null;
     if (profile && plan.kind !== "received") {
-      try { const pr = projectProfileForGeneration(profile); imagesetConfig = buildCheckedImageSetConfig(pr.state, pr.options); } catch { imagesetConfig = null; }
+      imagesetConfig = upgradeStageGeneration(profile).yaml;
       for (const j of profileJobs(profile)) if (j.meta.tool?.sha256) recordedTool = recordedToolIdentity(j.meta.tool);
     }
     return { ...stage, imagesetConfig, transfers: (profile?.transfers || []).map((t) => ({ planId: t.planId, cycleKind: t.cycleKind || null, preparedAt: t.preparedAt || null })) };

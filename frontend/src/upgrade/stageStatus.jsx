@@ -20,6 +20,7 @@ export const CONTENT_STATE_TEXT = {
   "transfer-received": ["PENDING", "⇢ received — next: disk to mirror"],
   "in-registry-unverified": ["WARNING", "⚠ in the registry, not confirmed by a destination check"],
   "registry-verified": ["VERIFIED", "✓ in the registry, every image confirmed"],
+  "content-changed": ["WARNING", "⚠ changed since it was mirrored — mirror this stage again"],
   "profile-missing": ["BLOCKED", "✕ no stage profile (prepare the stages, or receive this stage's transfer)"]
 };
 

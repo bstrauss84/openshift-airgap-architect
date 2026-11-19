@@ -230,6 +230,11 @@ export function evaluateReadiness(plan, { pathStatus = "none", stageViews = [], 
     if (st === "registry-verified") checks.push(check(`content-${s.id}`, "VERIFIED", title, "Mirrored into the destination registry and every mapped image confirmed present there."));
     else if (st === "in-registry-unverified") checks.push(check(`content-${s.id}`, "WARNING", title, "Mirrored into the registry, but not confirmed by a destination check. Run it again with the destination check, or verify manually."));
     else if (st === "profile-missing") checks.push(check(`content-${s.id}`, "BLOCKED", title, "This stage has no Mirroring profile. Prepare the stages again (or receive this stage's transfer)."));
+    else if (st === "content-changed") {
+      const ch = s.content.contentChanged?.change;
+      const lacks = ch?.notMirrored?.length ? ` The mirrored content lacks ${ch.notMirrored.length} operator(s) selected now.` : "";
+      checks.push(check(`content-${s.id}`, "PENDING", title, `To do: this stage changed after it was mirrored, so the mirrored content is not this stage's content any more.${lacks} Mirror the stage again.`));
+    }
     else checks.push(check(`content-${s.id}`, "PENDING", title, st === "mirrored-to-disk" || st === "transfer-prepared" ? "To do: mirrored to disk; not yet loaded into the disconnected registry." : st === "transfer-received" ? "To do: received; load it into the registry with disk to mirror." : "To do: not mirrored yet."));
     if (sig && sig.exists === false) checks.push(check(`signatures-${s.id}`, "BLOCKED", `Stage ${s.id.slice(1)} release signatures`, "The run produced no signature-configmap in cluster-resources (oc-mirror only warns when it cannot). Without it, the cluster cannot verify the release."));
     else if (sig && sig.exists) checks.push(check(`signatures-${s.id}`, "VERIFIED", `Stage ${s.id.slice(1)} release signatures`, `signature-configmap found at ${sig.path}.`));

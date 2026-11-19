@@ -322,7 +322,14 @@ export default function ContentTab({ plan, onPlanChanged, onShowOperation = null
               {!received ? (
                 <CollapsibleSection title="Additional images" subtitle={profile.additionalImages?.length ? `${profile.additionalImages.length} for this stage` : "None for this stage"} defaultCollapsed wrapInCard={false}>
                   {profile.content?.additionalImages ? (
-                    <AdditionalImagesEditor key={`images-${profile.id}`} profile={profile} onProfileChanged={replaceProfile} />
+                    <AdditionalImagesEditor key={`images-${profile.id}`} profile={profile} onProfileChanged={async (p) => {
+                      // Removing the last image switches the section off: an empty section would block the stage
+                      // ("Add at least one additional image") with nothing the user meant to mirror (owner audit).
+                      if (p.content?.additionalImages && !(p.additionalImages || []).length) {
+                        try { replaceProfile(await updateProfile(p.id, { content: { ...p.content, additionalImages: false } })); return; } catch { /* keep the editor's copy */ }
+                      }
+                      replaceProfile(p);
+                    }} />
                   ) : (
                     <div className="actions"><Button variant="secondary" onClick={async () => replaceProfile(await updateProfile(profile.id, { content: { ...profile.content, platform: true, additionalImages: true } }))}>Add additional images to this stage</Button></div>
                   )}

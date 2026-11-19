@@ -22,6 +22,7 @@
  *
  * Developed with AI assistance from Claude (Anthropic).
  */
+import yaml from "js-yaml";
 import { getMinorVersion, compareVersions } from "../../shared/versionUtils.js";
 
 /** Graph API architecture → the profile's (blueprint-style) architecture name. */
@@ -44,11 +45,65 @@ export const stageSpecs = (plan) => {
   return specs.map((s, i) => ({ ...s, id: `s${i + 1}`, graph: i === 0 }));
 };
 
+/** Package names (`catalogTag/name`) and platform release of an ImageSetConfiguration, or null when unreadable. */
+const configShape = (text) => {
+  let doc;
+  try { doc = yaml.load(String(text || "")); } catch { return null; }
+  const m = doc?.mirror;
+  if (!m || typeof m !== "object") return null;
+  const ch = Array.isArray(m.platform?.channels) ? m.platform.channels : [];
+  const packages = [];
+  for (const cat of Array.isArray(m.operators) ? m.operators : []) {
+    const tag = String(cat?.catalog || "").split("/").pop();
+    for (const p of Array.isArray(cat?.packages) ? cat.packages : []) {
+      const chans = (Array.isArray(p?.channels) ? p.channels : []).map((c) => c?.name).filter(Boolean).join(",");
+      packages.push({ key: `${tag}/${p?.name}`, name: String(p?.name || ""), channels: chans });
+    }
+  }
+  return {
+    platform: ch.map((c) => `${c.name}:${c.minVersion || ""}-${c.maxVersion || ""}`).join(";"),
+    packages,
+    additionalImages: (Array.isArray(m.additionalImages) ? m.additionalImages : []).map((i) => i?.name).filter(Boolean)
+  };
+};
+
 /**
- * Where a stage's content stands, from evidence only (profile records and
- * job results). Cluster progress is never inferred from mirroring.
+ * What the mirrored configuration lacks or has extra, compared with the stage's configuration now
+ * (v2.3.0 owner audit, item 9). Only the two files are compared; archive size proves nothing.
  */
-export const stageContentStatus = ({ profile, jobs }) => {
+export const summarizeConfigChange = (mirroredYaml, currentYaml) => {
+  const a = configShape(mirroredYaml);
+  const b = configShape(currentYaml);
+  if (!a || !b) return null;
+  const aKeys = new Map(a.packages.map((p) => [p.key, p]));
+  const bKeys = new Map(b.packages.map((p) => [p.key, p]));
+  const aImgs = new Set(a.additionalImages);
+  const bImgs = new Set(b.additionalImages);
+  return {
+    platformChanged: a.platform !== b.platform,
+    operatorsMirrored: a.packages.length,
+    operatorsNow: b.packages.length,
+    notMirrored: b.packages.filter((p) => !aKeys.has(p.key)).map((p) => p.name),
+    noLongerSelected: a.packages.filter((p) => !bKeys.has(p.key)).map((p) => p.name),
+    channelChanged: b.packages.filter((p) => aKeys.has(p.key) && aKeys.get(p.key).channels !== p.channels).map((p) => p.name),
+    imagesNotMirrored: b.additionalImages.filter((i) => !aImgs.has(i)),
+    imagesNoLongerSelected: a.additionalImages.filter((i) => !bImgs.has(i))
+  };
+};
+
+const finishedOf = (j) => Number(j.meta?.finishedAt || j.finishedAt || j.updatedAt || 0);
+
+/**
+ * Where a stage's content stands, from evidence only (profile records and job results). Cluster
+ * progress is never inferred from mirroring.
+ *
+ * `current` is the stage's configuration as it would be generated NOW ({ sha256 }, or null when
+ * it cannot be generated). Content produced from a different configuration is not this stage's
+ * content any more: the stage changed after it was mirrored (owner audit: a platform-only archive
+ * kept counting as stage 1's content after 18 operators were added). That is "content-changed",
+ * naming the latest run and, when known, what the archive lacks (`change`).
+ */
+export const stageContentStatus = ({ profile, jobs, current = null, change = null }) => {
   if (!profile) return { state: "profile-missing", evidence: [] };
   const evidence = [];
   const ok = (j) => ["completed", "completed_with_warnings"].includes(j.status);
@@ -64,6 +119,24 @@ export const stageContentStatus = ({ profile, jobs }) => {
   if (verified.length) evidence.push({ kind: "registry-verified", jobId: verified[verified.length - 1].id, scope: verified[verified.length - 1].meta.verification.scope || null });
   if ((profile.received || []).length) evidence.push({ kind: "transfer-received", count: profile.received.length });
   const running = jobs.some((j) => j.status === "running");
+  const produced = [...m2d, ...m2m, ...d2m].sort((x, y) => finishedOf(x) - finishedOf(y));
+  const latest = produced[produced.length - 1] || null;
+  const latestSha = latest?.meta?.plan?.configSha256 || null;
+  if (!running && latest && current?.sha256 && latestSha && latestSha !== current.sha256) {
+    return {
+      state: "content-changed",
+      evidence,
+      contentChanged: {
+        jobId: latest.id,
+        mode: latest.meta.mode,
+        mirroredAt: finishedOf(latest) || null,
+        mirroredConfigSha256: latestSha,
+        currentConfigSha256: current.sha256,
+        archiveDir: latest.meta.mode === "mirrorToDisk" ? latest.meta.archiveDir || null : null,
+        change
+      }
+    };
+  }
   const state = running ? "running"
     : verified.length ? "registry-verified"
       : m2m.length || d2m.length ? "in-registry-unverified"
