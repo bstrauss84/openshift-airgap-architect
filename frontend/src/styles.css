@@ -8519,10 +8519,10 @@ body[data-theme="dark"] .upgrade-shell button:focus-visible { outline-color: #93
 @media (max-width: 640px) { .upgrade-content-toolbar { position: static; } }
 .upgrade-step-intro { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 4px 0 12px; font-size: 0.92rem; }
 .upgrade-stage-files { margin-top: 8px; display: grid; gap: 8px; }
-.upgrade-files-box { border: 1px solid var(--border-color); border-left: 4px solid var(--accent-path); border-radius: 8px; padding: 10px 12px; background: var(--card-bg-subtle, transparent); }
-.upgrade-files-box p { margin: 4px 0; }
-.upgrade-path { margin: 6px 0; padding: 6px 8px; overflow-x: auto; white-space: pre; background: var(--code-bg); color: var(--code-color); border-radius: 6px; font-size: 0.85rem; }
-.upgrade-files-list { margin: 4px 0; padding-left: 20px; }
+.upgrade-files-box, .oaa-files-box { border: 1px solid var(--border-color); border-left: 4px solid var(--accent-path); border-radius: 8px; padding: 10px 12px; background: var(--card-bg-subtle, transparent); }
+.upgrade-files-box p, .oaa-files-box p { margin: 4px 0; }
+.upgrade-path, .oaa-path { margin: 6px 0; padding: 6px 8px; overflow-x: auto; white-space: pre; background: var(--code-bg); color: var(--code-color); border-radius: 6px; font-size: 0.85rem; }
+.upgrade-files-list, .oaa-files-list { margin: 4px 0; padding-left: 20px; }
 .upgrade-run-options-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px 12px; margin-top: 8px; }
 .upgrade-run-option { display: flex; flex-direction: column; gap: 4px; font-size: 0.9rem; }
 .upgrade-storage-where > summary { cursor: pointer; }

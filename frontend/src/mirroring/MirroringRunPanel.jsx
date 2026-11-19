@@ -17,6 +17,7 @@
  *
  * Developed with AI assistance from Claude (Anthropic).
  */
+import TransferFilesBox from "./TransferFilesBox.jsx";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Button from "../components/Button.jsx";
 import Banner from "../components/Banner.jsx";
@@ -635,9 +636,13 @@ The latest transfer is chosen by default. Load transfers in the order they were 
                 {(() => {
                   const t = profile.transfers?.find((x) => x.jobId === latestRealM2d.jobId);
                   if (!t) return <span>Mirror to disk of {formatTime(latestRealM2d.startedAt || latestRealM2d.createdAt)} ({STATUS_TEXT[latestRealM2d.status] || latestRealM2d.status}) is ready to prepare.</span>;
-                  return t.offlineReady === false
-                    ? <span><strong>Transfer ready — not offline-ready</strong> in <code>{t.transferDir || profile.paths?.archivePath}</code>: oc-mirror could not pin every catalog. Prefer a new mirror to disk.</span>
-                    : <span><strong>Transfer ready{t.cycleKind === "full" ? " (full)" : t.cycleKind === "delta" ? " (changes since the previous transfer)" : ""}</strong> in <code>{t.transferDir || profile.paths?.archivePath}</code>. Next: copy mirror_*.tar, SHA256SUMS and oaa-transfer/ to your drive or share and receive them on the disconnected side — in the order they were made.</span>;
+                  // v2.3.0 owner item 8: the folder, its files and the arrival check, not one line of running text.
+                  return (
+                    <TransferFilesBox dir={t.transferDir || profile.paths?.archivePath} archives={t.archives || []} preparedAt={t.preparedAt || null}
+                      title={t.offlineReady === false ? "Transfer ready — not offline-ready." : `Transfer ready${t.cycleKind === "full" ? " (full)" : t.cycleKind === "delta" ? " (changes since the previous transfer)" : ""}.`}
+                      warning={t.offlineReady === false ? "oc-mirror could not pin every catalog to a digest. Prefer a new mirror to disk." : null}
+                      next={<>Then receive it on the disconnected side (Receive transfer){t.cycleKind === "delta" ? ", after every earlier transfer, in the order they were made" : ""}.</>} />
+                  );
                 })()}
                 <Button variant="secondary" className="mini" onClick={() => startPrepare(latestRealM2d.jobId)} disabled={preparing || running}>
                   {preparing ? "Preparing…" : profile.transfers?.some((t) => t.jobId === latestRealM2d.jobId) ? "Prepare again" : "Prepare transfer"}

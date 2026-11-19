@@ -199,7 +199,7 @@ describe("run card: the air-gap steps and receiving on the same server", () => {
     const onShowOperation = vi.fn();
     render(<MirroringRunPanel profile={planned({ transfers: [{ jobId: "j1", planId: PLAN, archives: [], offlineReady: true }] })} onProfileChanged={vi.fn()} onProfilesChanged={vi.fn()} onShowOperation={onShowOperation} />);
     const prepare = (await screen.findByRole("heading", { name: "Prepare the transfer" })).closest("section");
-    await waitFor(() => expect(within(prepare).getByText(/receive them on the disconnected side/)).toBeInTheDocument());
+    await waitFor(() => expect(within(prepare).getByText(/receive it on the disconnected side/)).toBeInTheDocument());
     expect(within(prepare).getByRole("button", { name: "Prepare again" })).toBeInTheDocument();
     expect(within(prepare).queryByRole("button", { name: /Receive/ })).toBeNull();
     // The per-profile activity card is gone (R-UX08): history and details are in Operations.

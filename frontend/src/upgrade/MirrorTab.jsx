@@ -40,6 +40,7 @@ import { StageProgress, contentStateText } from "./stageStatus.jsx";
 import ReadinessTab from "./ReadinessTab.jsx";
 import SideBadge from "./SideBadge.jsx";
 import { StorageSummary } from "../mirroring/MirroringRunPanel.jsx";
+import TransferFilesBox, { fmtBytes } from "../mirroring/TransferFilesBox.jsx";
 import { OC_MIRROR_CLI_LIMITS, isWithinCliLimit } from "../../../shared/ocMirrorCliLimits.js";
 
 export const METHODS = [
@@ -48,7 +49,7 @@ export const METHODS = [
   ["diskToMirror", "Disk to mirror", "Disconnected side", "Load stage archives that were carried across into your mirror registry. The second half of Mirror to disk."]
 ];
 
-export const fmtBytes = (n) => (n == null ? "" : n >= 1024 ** 3 ? `${(n / 1024 ** 3).toFixed(1)} GiB` : n >= 1024 ** 2 ? `${Math.round(n / 1024 ** 2)} MiB` : `${n} bytes`);
+export { fmtBytes };
 const when = (ms) => (ms ? new Date(ms).toLocaleString() : "");
 
 /**
@@ -72,16 +73,9 @@ export function StageFiles({ plan, view, profile, onOpenRun, onProfileChanged, m
         </div>
       ) : null}
       {t && !cc ? (
-        <div className="upgrade-files-box" role="group" aria-label={`Stage ${view.id.slice(1)} files to carry across`}>
-          <p><strong>Ready to carry across.</strong> <SideBadge side="carry" /> Copy this whole folder (prepared {when(t.preparedAt)}):</p>
-          <pre className="upgrade-path"><code>{t.dir}</code></pre>
-          <ul className="upgrade-files-list">
-            {t.archives.map((a) => <li key={a.file}><code>{a.file}</code> · {fmtBytes(a.bytes)}</li>)}
-            <li><code>SHA256SUMS</code> · the checksum of every file</li>
-            <li><code>oaa-transfer/</code> · this stage&apos;s ImageSetConfiguration, plan and a README</li>
-          </ul>
-          <p className="subtle">On arrival, check it is complete: <code>cd &lt;folder&gt; &amp;&amp; sha256sum -c SHA256SUMS</code> (every line must say OK). Then, on the disconnected side: Mirror → <em>Receive a stage transfer…</em> → <em>Disk to mirror</em>.</p>
-        </div>
+        <TransferFilesBox dir={t.dir} archives={t.archives} preparedAt={t.preparedAt} badge={<SideBadge side="carry" />}
+          warning={t.offlineReady === false ? "Not offline-ready: oc-mirror could not pin every catalog to a digest. Prefer mirroring this stage again." : null}
+          next={<>Then, on the disconnected side: Mirror → <em>Receive a stage transfer…</em> → <em>Disk to mirror</em>.</>} />
       ) : m && !cc ? (
         <div className="upgrade-files-box" role="group" aria-label={`Stage ${view.id.slice(1)} archive files`}>
           <p><strong>Mirrored to disk</strong>{m.finishedAt ? ` on ${when(m.finishedAt)}` : ""}, on this server:</p>
