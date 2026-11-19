@@ -26,6 +26,7 @@ import MirrorTab from "./MirrorTab.jsx";
 import InstructionsTab from "./InstructionsTab.jsx";
 import ReadinessTab from "./ReadinessTab.jsx";
 import ReviewTab from "./ReviewTab.jsx";
+import SideBadge from "./SideBadge.jsx";
 // Same sticky-tab mechanism as Mirroring: measured header height + reveal on deliberate tab change.
 import { revealTabStart } from "../mirroring/ProfileWorkspace.jsx";
 import { setActiveProfile, fetchMirroring } from "../mirroring/mirroringApi.js";
@@ -35,15 +36,30 @@ import { fetchUpgrade, createPlan, setActivePlan, deletionPreview, deletePlan, i
 import { readUpgradeReturn, clearUpgradeReturn, rememberUpgradeReturn } from "./upgradeReturn.js";
 
 const TAB_KEY = "oaa.upgrade.step.v2";
+// v2.3.0 consolidation (owner item 6): five steps in the order the work happens. Connected side: Route,
+// Content, Mirror. Then the files are carried across the air gap. Disconnected side: Update the cluster,
+// one update at a time, each with its own readiness checks. Readiness is no longer a step of its own:
+// "before mirroring" checks open the Mirror step, cluster checks open Update the cluster.
 export const STEPS = [
   ["route", "Route"],
   ["content", "Content"],
-  ["readiness", "Readiness"],
-  ["mirror", "Mirror & transfer"],
-  ["update", "Update the cluster"],
-  ["handoff", "Handoff"]
+  ["mirror", "Mirror"],
+  ["carry", "Carry across"],
+  ["update", "Update the cluster"]
 ];
-const readTab = () => { try { const t = sessionStorage.getItem(TAB_KEY); return STEPS.some(([k]) => k === t) ? t : "route"; } catch { return "route"; } };
+/** Where each step happens (SideBadge). */
+export const STEP_SIDE = { route: "connected", content: "connected", mirror: "connected", carry: "carry", update: "disconnected" };
+/** One sentence per step: what happens here (first-time users, owner item 12). */
+export const STEP_INTRO = {
+  route: "Choose the release the cluster runs today and the release you want. Architect finds the supported updates in between.",
+  content: "Choose the operators to bring along. Each release on the route is one stage of content, mirrored from its own catalog.",
+  mirror: "Copy each stage's content: to disk on this server (then carry it across), or straight into your mirror registry.",
+  carry: "Take everything the disconnected side needs: the plan package, and each stage's transfer folder with its checksums.",
+  update: "Inside the disconnected network, one update at a time: check the cluster, update it, confirm it finished. Architect never touches the cluster."
+};
+// Steps saved by earlier versions open their new home.
+const MOVED = { readiness: "update", handoff: "carry" };
+const readTab = () => { try { const t = sessionStorage.getItem(TAB_KEY); const k = MOVED[t] || t; return STEPS.some(([s]) => s === k) ? k : "route"; } catch { return "route"; } };
 
 /** Where each step stands, from the plan (no network): ✓ done · ● needs attention · ○ not started. */
 export const stepState = (plan, key) => {
@@ -53,6 +69,7 @@ export const stepState = (plan, key) => {
     case "route": return plan.path ? (plan.pathStatus === "graph-changed" || plan.pathStatus === "graph-missing" ? "attention" : "done") : "todo";
     case "content": return plan.stagesStale ? "attention" : plan.stages.length ? "done" : "todo";
     case "mirror": return !views.length ? "todo" : views.every((v) => v.content?.state === "registry-verified") ? "done" : views.some((v) => v.content?.state === "profile-missing" || v.content?.state === "in-registry-unverified") ? "attention" : views.some((v) => v.content?.state && v.content.state !== "planned") ? "progress" : "todo";
+    case "carry": return !views.length ? "todo" : views.every((v) => ["transfer-received", "in-registry-unverified", "registry-verified"].includes(v.content?.state)) ? "done" : views.some((v) => ["transfer-prepared", "transfer-received", "in-registry-unverified", "registry-verified"].includes(v.content?.state)) ? "progress" : "todo";
     case "update": return !plan.path ? "todo" : views.length && views.every((v) => v.clusterUpdated === "attested") ? "done" : views.some((v) => v.clusterUpdated === "attested") ? "progress" : "todo";
     default: return "none";
   }
@@ -374,14 +391,19 @@ export default function UpgradeShell({ onExit, onOpenMirroring = null }) {
                               })}
                             </div>
                             <RouteStrip plan={plan} />
+                            <p className="upgrade-step-intro" aria-live="polite"><SideBadge side={STEP_SIDE[tab]} /> <span>{STEP_INTRO[tab]}</span></p>
                             {STEPS.map(([k]) => (
                               <div key={k} role="tabpanel" id={`upgrade-tabpanel-${k}`} aria-labelledby={`upgrade-tab-${k}`} hidden={tab !== k} className="mirroring-tabpanel">
                                 {k === "route" ? <PathTab key={plan.id} plan={plan} supportedMinors={slice.supportedMinors} highSide={slice.highSide} onPlanChanged={onPlanChanged} /> : null}
                                 {k === "content" ? <ContentTab key={plan.id} plan={plan} onPlanChanged={onPlanChanged} onShowOperation={showOperation} credentialKey={credentialKey} onPreviewStage={showStageYaml} onStageShown={stageShown} onProfilesSeen={profilesSeen} onGoToStep={activateTab} /> : null}
-                                {k === "readiness" && tab === k ? <ReadinessTab key={plan.id} plan={plan} onPlanChanged={onPlanChanged} credentialKey={credentialKey} onGoToStep={activateTab} /> : null}
                                 {k === "mirror" ? <MirrorTab key={plan.id} plan={plan} highSide={slice.highSide} onPlanChanged={onPlanChanged} credentialKey={credentialKey} onShowOperation={showOperation} onOpenStageInMirroring={onOpenMirroring ? (view) => openInMirroring(view) : null} initialStageId={focusStage} onGoToStep={activateTab} onProfilesSeen={profilesSeen} /> : null}
-                                {k === "update" && tab === k ? <InstructionsTab key={plan.id} plan={plan} onPlanChanged={onPlanChanged} onGoToStep={activateTab} /> : null}
-                                {k === "handoff" && tab === k ? <ReviewTab key={plan.id} plan={plan} onPreviewArtifacts={showFiles} onGoToStep={activateTab} /> : null}
+                                {k === "carry" && tab === k ? <ReviewTab key={plan.id} plan={plan} onPreviewArtifacts={showFiles} onGoToStep={activateTab} /> : null}
+                                {k === "update" && tab === k ? (
+                                  <>
+                                    <ReadinessTab key={`ready-${plan.id}`} part="cluster" plan={plan} onPlanChanged={onPlanChanged} credentialKey={credentialKey} onGoToStep={activateTab} />
+                                    <InstructionsTab key={plan.id} plan={plan} onPlanChanged={onPlanChanged} onGoToStep={activateTab} />
+                                  </>
+                                ) : null}
                               </div>
                             ))}
                           </>

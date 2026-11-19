@@ -8,7 +8,7 @@
  * credential context (D-2) supplies the Red Hat pull secret. "Import previous configuration"
  * suggests operators from earlier ImageSetConfigurations; it never proves what is installed.
  *
- * Mirroring the stages is a later step (Mirror & transfer); nothing here runs oc-mirror.
+ * Mirroring the stages is a later step (Mirror); nothing here runs oc-mirror.
  *
  * Developed with AI assistance from Claude (Anthropic).
  */

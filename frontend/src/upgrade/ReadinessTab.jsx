@@ -28,7 +28,7 @@ import { fetchReadiness, importInventory, importBundle, clearInventory, attest, 
 
 export const STATE_TEXT = { VERIFIED: "✓ Verified", BLOCKED: "✕ Blocked", WARNING: "⚠ Warning", ATTESTED: "✎ Your statement", NOT_CHECKED: "? Not checked", PENDING: "○ To do" };
 const KIND_LABEL = { clusterversion: "ClusterVersion", subscription: "Operator subscriptions", csv: "Operator versions (CSV)", mcp: "Machine config pools" };
-const STEP_LABEL = { route: "Route", content: "Content", mirror: "Mirror & transfer" };
+const STEP_LABEL = { route: "Route", content: "Content", mirror: "Mirror", carry: "Carry across", update: "Update the cluster" };
 const SECTION_LABEL = { clusterversion: "ClusterVersion", clusteroperators: "Cluster operators", mcp: "Machine config pools", subscriptions: "Operator subscriptions", csv: "Operator versions", apirequestcounts: "API usage", admingates: "Acknowledgement gates", adminacks: "Acknowledgements given" };
 const SECTION_TEXT = { imported: "✓", unavailable: "not readable", missing: "missing", invalid: "invalid" };
 /** What the collector runs — all read-only `oc get` (shown before anyone downloads it). */
@@ -102,7 +102,9 @@ function CheckRow({ c, onAction, onAttest, attestText, readOnly, plan }) {
   );
 }
 
-export default function ReadinessTab({ plan, onPlanChanged, credentialKey = null, onGoToStep = null }) {
+// part (v2.3.0 consolidation, owner item 5): readiness is shown where it matters — "mirror" (before mirroring,
+// at the top of the Mirror step) or "cluster" (before each update, on Update the cluster). Default: both.
+export default function ReadinessTab({ plan, onPlanChanged, credentialKey = null, onGoToStep = null, part = "both" }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
   const [importKind, setImportKind] = useState(null);
@@ -186,13 +188,15 @@ export default function ReadinessTab({ plan, onPlanChanged, credentialKey = null
       ? { id: "x-dest", state: "VERIFIED", title: "Registry credentials", detail: destCred.anonymous ? "Anonymous access, as you chose." : "Entered for this plan in this browser tab (never saved)." }
       : { id: "x-dest", state: "PENDING", title: "Registry credentials", detail: "To do: enter them once for this plan, or choose anonymous access.", action: { kind: "step", step: "mirror" } }
   ].filter(Boolean);
-  const routeChecks = data.checks.filter((c) => c.group === "route");
-  const clusterChecks = data.checks.filter((c) => c.group !== "route");
+  const allChecks = Array.isArray(data.checks) ? data.checks : [];
+  const routeChecks = allChecks.filter((c) => c.group === "route");
+  const clusterChecks = allChecks.filter((c) => c.group !== "route");
   const todo = local.filter((c) => c.state === "PENDING").length + routeChecks.filter((c) => c.state === "BLOCKED" || c.state === "PENDING").length;
-  const s = data.summary;
+  const s = data.summary || {};
   return (
     <div className="upgrade-readiness">
       {error ? <Banner variant="error">{error}</Banner> : null}
+      {part !== "cluster" ? (
       <section className="card" aria-labelledby={`upgrade-ready-mirror-${plan.id}`}>
         <h3 id={`upgrade-ready-mirror-${plan.id}`}>Before mirroring</h3>
         <p className="subtle" role="status">{todo ? `${todo} thing(s) to do before the stages can be mirrored.` : "Ready to mirror. Each job still runs its own preflight (storage, tools, registry trust) right before it starts."}</p>
@@ -200,6 +204,8 @@ export default function ReadinessTab({ plan, onPlanChanged, credentialKey = null
           {[...local, ...routeChecks].map((c) => <CheckRow key={c.id} c={c} plan={plan} onAction={onAction} onAttest={toggle} attestText={data.attestable?.[c.id]} readOnly={readOnly} />)}
         </ul>
       </section>
+      ) : null}
+      {part !== "mirror" ? (
       <section className="card" aria-labelledby={`upgrade-ready-cluster-${plan.id}`}>
         <h3 id={`upgrade-ready-cluster-${plan.id}`}>Before updating the cluster</h3>
         <p className="subtle" role="status">
@@ -261,6 +267,7 @@ export default function ReadinessTab({ plan, onPlanChanged, credentialKey = null
           {clusterChecks.map((c) => <CheckRow key={c.id} c={c} plan={plan} onAction={onAction} onAttest={toggle} attestText={data.attestable?.[c.id]} readOnly={readOnly} />)}
         </ul>
       </section>
+      ) : null}
 
       <Modal isOpen={Boolean(importKind)} onClose={() => setImportKind(null)} ariaLabelledBy={`upgrade-inv-${plan.id}`}>
         <h3 id={`upgrade-inv-${plan.id}`}>Import cluster evidence</h3>

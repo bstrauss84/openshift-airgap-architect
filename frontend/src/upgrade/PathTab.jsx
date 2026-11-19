@@ -341,7 +341,7 @@ export default function PathTab({ plan, supportedMinors, highSide, onPlanChanged
           <h3 id={`upgrade-route-${plan.id}`}>
             {plan.pathStatus === "current" ? "Recommended route" : plan.pathStatus === "graph-changed" ? "Route (the graph has changed since — compute it again)" : "Recommended route (as of its graph)"}
           </h3>
-          {plan.path.conditional ? <Banner variant="warning">This route uses conditional updates. See the risks below and on the Readiness tab.</Banner> : null}
+          {plan.path.conditional ? <Banner variant="warning">This route uses conditional updates. See the risks below; they are repeated with the update they affect on Update the cluster.</Banner> : null}
           <UpgradeTimeline path={plan.path} selectedIndex={selectedHop} onSelect={setSelectedHop} nodeInfo={plan.planningChannel ? graphs[key(plan.planningChannel)]?.normalized?.nodes : null} />
           {selectedHop != null ? <HopDetail hop={plan.path.hops[selectedHop]} index={selectedHop} /> : null}
           {plan.graph ? <Freshness graph={plan.graph} label="Graph" compact /> : null}

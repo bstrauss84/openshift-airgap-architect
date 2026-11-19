@@ -4,7 +4,7 @@
  * Version-specific instructions for an ADMINISTRATOR to run — Architect never connects to,
  * changes or updates the cluster. OpenShift Update Service (recommended), CLI without OSUS, or
  * the web console, grouped by update, each citing the documentation of the minor it updates into.
- * The registry comes from the plan (entered once on Mirror & transfer); nothing is asked again.
+ * The registry comes from the plan (entered once on Mirror); nothing is asked again.
  * Conditional updates get no executable update command.
  *
  * Three different things are never shown as one another, per update:

@@ -27,7 +27,10 @@ export const CONTENT_STATE_TEXT = {
 export const contentStateText = (state) => (CONTENT_STATE_TEXT[state] || ["NOT_CHECKED", state || "unknown"]);
 
 export function StageProgress({ view, compact = false }) {
-  const kinds = new Set((view.content?.evidence || []).map((e) => e.kind));
+  // Content from an earlier configuration is not this stage's content: its progress starts over
+  // (the "changed since it was mirrored" warning names the old run).
+  const stale = view.content?.state === "content-changed";
+  const kinds = new Set(stale ? [] : (view.content?.evidence || []).map((e) => e.kind));
   const direct = kinds.has("mirrored-to-registry");
   const steps = [
     { id: "disk", label: "Mirrored to disk", done: kinds.has("mirrored-to-disk"), skip: direct && !kinds.has("mirrored-to-disk") },

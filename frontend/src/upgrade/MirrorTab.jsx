@@ -1,5 +1,5 @@
 /**
- * OpenShift Airgap Architect - Upgrade › 4 Mirror & transfer (v2.3.0 UX correction).
+ * OpenShift Airgap Architect - Upgrade › 3 Mirror (v2.3.0 consolidation; formerly 4 Mirror & transfer).
  *
  * Gets each stage's content into the disconnected registry, with Mirroring's own engine:
  *  - ONE setup card: method, mirror registry, catalog-tag choice and the plan's credentials
@@ -37,12 +37,69 @@ import { normalizeRegistryReference } from "../../../shared/registryReference.js
 import { SEQ_REGISTRY_HINT, SEQ_SOURCE_HINT } from "./upgradeCopy.js";
 import { previewSequence, startSequence, destinationCheck, saveMirrorSettings } from "./upgradeApi.js";
 import { StageProgress, contentStateText } from "./stageStatus.jsx";
+import ReadinessTab from "./ReadinessTab.jsx";
+import SideBadge from "./SideBadge.jsx";
+import { StorageSummary } from "../mirroring/MirroringRunPanel.jsx";
+import { OC_MIRROR_CLI_LIMITS, isWithinCliLimit } from "../../../shared/ocMirrorCliLimits.js";
 
 export const METHODS = [
-  ["mirrorToDisk", "Mirror to disk", "Connected side", "Download each stage into archive files on this server, then carry them across the air gap."],
-  ["mirrorToMirror", "Mirror to mirror", "Reaches both sides", "Copy each stage straight into your registry. No archives, no transfer."],
-  ["diskToMirror", "Disk to mirror", "Disconnected side", "Load each received stage transfer into your registry."]
+  ["mirrorToDisk", "Mirror to disk", "Connected side", "Download each stage into archive files on this server, then carry them across the air gap. Most disconnected sites use this."],
+  ["mirrorToMirror", "Mirror to mirror", "A machine that reaches both", "Copy each stage straight into your mirror registry. No archives, nothing to carry. Only when one machine can reach the internet and the registry."],
+  ["diskToMirror", "Disk to mirror", "Disconnected side", "Load stage archives that were carried across into your mirror registry. The second half of Mirror to disk."]
 ];
+
+export const fmtBytes = (n) => (n == null ? "" : n >= 1024 ** 3 ? `${(n / 1024 ** 3).toFixed(1)} GiB` : n >= 1024 ** 2 ? `${Math.round(n / 1024 ** 2)} MiB` : `${n} bytes`);
+const when = (ms) => (ms ? new Date(ms).toLocaleString() : "");
+
+/**
+ * Where a stage's files are, and what to do with them next (owner item 8) — on the stage row, not
+ * behind Details: the archive folder, what to carry, how to check it on arrival, and a stale-content
+ * warning when the stage changed after it was mirrored.
+ */
+export function StageFiles({ plan, view, profile, onOpenRun, onProfileChanged, method }) {
+  const out = view.output;
+  const cc = view.content?.state === "content-changed" ? view.content.contentChanged : null;
+  const t = out?.transfer;
+  const m = out?.mirrored;
+  const lacks = cc?.change?.notMirrored || [];
+  return (
+    <div className="upgrade-stage-files">
+      {cc ? (
+        <div className="note warning" role="status">
+          <strong>This stage changed after it was mirrored{cc.mirroredAt ? ` (${when(cc.mirroredAt)})` : ""}.</strong>{" "}
+          {lacks.length ? <>The existing archive does not contain {lacks.length} operator{lacks.length === 1 ? "" : "s"} selected now ({lacks.slice(0, 6).join(", ")}{lacks.length > 6 ? `, and ${lacks.length - 6} more` : ""}). </> : "Its existing content no longer matches the stage. "}
+          {cc.archiveDir ? <>Old archive: <code>{cc.archiveDir}</code>. </> : null}Mirror this stage again before carrying it across; the old files are kept until you remove them.
+        </div>
+      ) : null}
+      {t && !cc ? (
+        <div className="upgrade-files-box" role="group" aria-label={`Stage ${view.id.slice(1)} files to carry across`}>
+          <p><strong>Ready to carry across.</strong> <SideBadge side="carry" /> Copy this whole folder (prepared {when(t.preparedAt)}):</p>
+          <pre className="upgrade-path"><code>{t.dir}</code></pre>
+          <ul className="upgrade-files-list">
+            {t.archives.map((a) => <li key={a.file}><code>{a.file}</code> · {fmtBytes(a.bytes)}</li>)}
+            <li><code>SHA256SUMS</code> · the checksum of every file</li>
+            <li><code>oaa-transfer/</code> · this stage&apos;s ImageSetConfiguration, plan and a README</li>
+          </ul>
+          <p className="subtle">On arrival, check it is complete: <code>cd &lt;folder&gt; &amp;&amp; sha256sum -c SHA256SUMS</code> (every line must say OK). Then, on the disconnected side: Mirror → <em>Receive a stage transfer…</em> → <em>Disk to mirror</em>.</p>
+        </div>
+      ) : m && !cc ? (
+        <div className="upgrade-files-box" role="group" aria-label={`Stage ${view.id.slice(1)} archive files`}>
+          <p><strong>Mirrored to disk</strong>{m.finishedAt ? ` on ${when(m.finishedAt)}` : ""}, on this server:</p>
+          <pre className="upgrade-path"><code>{m.dir}</code></pre>
+          <ul className="upgrade-files-list">{m.files.map((f) => <li key={f.file}><code>{f.file}</code> · {fmtBytes(f.bytes)}</li>)}</ul>
+          <p className="subtle"><strong>Next:</strong> prepare the transfer. It adds <code>SHA256SUMS</code> and the stage&apos;s plan files so the disconnected side can verify every byte.</p>
+          {onOpenRun ? <div className="actions"><Button variant="secondary" className="mini" onClick={onOpenRun}>Prepare the transfer…</Button></div> : null}
+        </div>
+      ) : null}
+      {!out && !cc && profile && method === "mirrorToDisk" && plan.kind !== "received" ? (
+        <details className="upgrade-storage-where">
+          <summary>Where this stage&apos;s archives will be written</summary>
+          <StorageSummary profile={profile} idPrefix={`upgrade-storage-${plan.id}-${view.id}`} onProfileChanged={onProfileChanged} />
+        </details>
+      ) : null}
+    </div>
+  );
+}
 const METHOD_NAME = Object.fromEntries(METHODS.map(([k, l]) => [k, l]));
 const JOB_STATE = { pending: "waiting", running: "running", "mirrored-to-disk": "✓ mirrored to disk", "registry-verified": "✓ in the registry, verified", "preflight-blocked": "✕ preflight blocked", refused: "✕ refused", failed: "✕ failed", stopped: "■ stopped", "not-run": "not run", "registry-unverified": "✕ not verified in the registry" };
 
@@ -50,7 +107,18 @@ const JOB_STATE = { pending: "waiting", running: "running", "mirrored-to-disk": 
 export function MirrorJobsDialog({ plan, review, sourceReady, destReady, destAnonymous, busy, error, onCancel, onConfirm }) {
   const [acks, setAcks] = useState({});
   const [showPaths, setShowPaths] = useState(false);
-  useEffect(() => { setAcks({}); setShowPaths(false); }, [review?.preview?.token]);
+  const [opts, setOpts] = useState({ parallelImages: "", parallelLayers: "", retryTimes: "", imageTimeout: "" });
+  useEffect(() => { setAcks({}); setShowPaths(false); setOpts({ parallelImages: "", parallelLayers: "", retryTimes: "", imageTimeout: "" }); }, [review?.preview?.token]);
+  // Advanced run options for these jobs (owner item 7): blank = oc-mirror's own default. Validated here and again on the server.
+  const optErrors = [];
+  const advanced = {};
+  for (const k of ["parallelImages", "parallelLayers"]) {
+    if (opts[k] === "") continue;
+    const n = Number(opts[k]);
+    if (!isWithinCliLimit(k, n)) optErrors.push(`${k === "parallelImages" ? "Parallel images" : "Parallel layers"}: a whole number from ${OC_MIRROR_CLI_LIMITS[k].min} to ${OC_MIRROR_CLI_LIMITS[k].max}.`); else advanced[k] = n;
+  }
+  if (opts.retryTimes !== "") { const n = Number(opts.retryTimes); if (!Number.isInteger(n) || n < 0 || n > 10) optErrors.push("Retries: a whole number from 0 to 10."); else advanced.retryTimes = n; }
+  if (opts.imageTimeout !== "") { if (!/^\d{1,4}(s|m|h)$/.test(opts.imageTimeout.trim())) optErrors.push("Image timeout: a duration such as 10m, 600s or 1h."); else advanced.imageTimeout = opts.imageTimeout.trim(); }
   if (!review) return null;
   const { preview, catalogs = [] } = review;
   const m2m = preview.mode === "mirrorToMirror";
@@ -96,6 +164,21 @@ export function MirrorJobsDialog({ plan, review, sourceReady, destReady, destAno
           </ul>
         </div>
       ) : null}
+      <h4>Before each job starts: preflight</h4>
+      <p className="modal-copy">Architect checks, right before each job: the oc-mirror tool, free space where the {m2m ? "workspace" : "archives"} go, the Red Hat pull secret{m2m ? ", and that your registry answers and is trusted" : ""}. If a check fails, that job does not start and nothing is downloaded{n > 1 ? "; later stages are not started either" : ""}. The reason is shown on the stage.</p>
+      <details className="upgrade-run-options">
+        <summary>Run options for {n === 1 ? "this job" : "these jobs"} (advanced, optional)</summary>
+        <p className="subtle">Leave blank to use oc-mirror&apos;s defaults (parallel images {OC_MIRROR_CLI_LIMITS.parallelImages.default}, parallel layers {OC_MIRROR_CLI_LIMITS.parallelLayers.default}). Slow or unreliable links: fewer parallel downloads and more retries. A stage&apos;s own saved options are under <em>Run history, logs and options</em>.</p>
+        <div className="upgrade-run-options-grid">
+          {[["parallelImages", "Parallel images", `${OC_MIRROR_CLI_LIMITS.parallelImages.min}–${OC_MIRROR_CLI_LIMITS.parallelImages.max}`], ["parallelLayers", "Parallel layers", `${OC_MIRROR_CLI_LIMITS.parallelLayers.min}–${OC_MIRROR_CLI_LIMITS.parallelLayers.max}`], ["retryTimes", "Retries per image", "0–10"], ["imageTimeout", "Image timeout", "e.g. 10m"]].map(([k, label, ph]) => (
+            <label key={k} className="upgrade-run-option">
+              <span>{label}</span>
+              <input type="text" inputMode={k === "imageTimeout" ? "text" : "numeric"} value={opts[k]} placeholder={ph} onChange={(e) => setOpts((o) => ({ ...o, [k]: e.target.value }))} />
+            </label>
+          ))}
+        </div>
+        {optErrors.length ? <p className="field-error" role="alert">{optErrors.join(" ")}</p> : null}
+      </details>
       <h4>Credentials used</h4>
       <ul className="modal-copy">
         <li>Red Hat pull secret: {sourceReady ? "entered for this plan" : "not entered — the preflight will stop the first job"}. Held in server memory for these jobs only; never saved.</li>
@@ -107,7 +190,7 @@ export function MirrorJobsDialog({ plan, review, sourceReady, destReady, destAno
       <p className="modal-copy">Your cluster is not updated or contacted. {m2m ? "Content placed in the registry is not activated in any cluster. " : ""}Other plans and Mirroring profiles are not changed.</p>
       <div className="actions">
         <Button variant="secondary" onClick={onCancel}>Cancel</Button>
-        <Button variant="primary" disabled={busy || problems.length > 0 || !allAcked} onClick={() => onConfirm(replaceable.map((c) => c.destination))}>
+        <Button variant="primary" disabled={busy || problems.length > 0 || !allAcked || optErrors.length > 0} onClick={() => onConfirm(replaceable.map((c) => c.destination), Object.keys(advanced).length ? advanced : null)}>
           {busy ? "Starting…" : `Start ${n} ${verb} job${n === 1 ? "" : "s"}`}
         </Button>
       </div>
@@ -194,7 +277,7 @@ export default function MirrorTab({ plan, highSide, onPlanChanged, credentialKey
       setError(String(err.message || err));
     }
   };
-  const start = async (acknowledgedOverwrites) => {
+  const start = async (acknowledgedOverwrites, advanced = null) => {
     setBusy(true);
     setReviewError("");
     try {
@@ -203,7 +286,8 @@ export default function MirrorTab({ plan, highSide, onPlanChanged, credentialKey
         ...sourceCred.body,
         ...(method === "mirrorToMirror" ? destCred.body : {}),
         previewToken: review.preview.token,
-        ...(acknowledgedOverwrites.length ? { acknowledgedOverwrites } : {})
+        ...(acknowledgedOverwrites.length ? { acknowledgedOverwrites } : {}),
+        ...(advanced ? { advanced } : {})
       });
       setJobId(r.jobId);
       setReview(null);
@@ -236,8 +320,13 @@ export default function MirrorTab({ plan, highSide, onPlanChanged, credentialKey
   return (
     <div className="upgrade-mirror">
       {error ? <Banner variant="error">{error}</Banner> : null}
+      {!received ? <ReadinessTab part="mirror" plan={plan} onPlanChanged={onPlanChanged} credentialKey={credentialKey} onGoToStep={onGoToStep} /> : null}
       <section className="card" aria-labelledby={`upgrade-setup-${plan.id}`}>
-        <h3 id={`upgrade-setup-${plan.id}`}>How content gets to the disconnected side</h3>
+        <div className="upgrade-card-head">
+          <h3 id={`upgrade-setup-${plan.id}`}>How the content moves</h3>
+          <SideBadge side={method === "diskToMirror" ? "disconnected" : "connected"} />
+        </div>
+        <p className="subtle">Choose <strong>one</strong> way. These are alternatives, not steps: Mirror to disk is followed by Disk to mirror on the other side; Mirror to mirror does both at once.</p>
         <div className="upgrade-method-cards" role="radiogroup" aria-label="Mirroring method for this plan">
           {METHODS.filter(([k]) => !received || k === "diskToMirror").map(([k, label, side, desc]) => (
             <button key={k} type="button" role="radio" aria-checked={method === k} className={`select-card upgrade-method-card${method === k ? " selected" : ""}`} disabled={running} onClick={() => method !== k && saveSettings({ method: k })}>
@@ -306,11 +395,14 @@ export default function MirrorTab({ plan, highSide, onPlanChanged, credentialKey
                     <span className="upgrade-badge" data-state={state}>{text}</span>
                     <div className="upgrade-stage-row-actions">
                       {canRunAll ? <Button variant="secondary" disabled={running} onClick={() => openReview([v.id])}>Mirror this stage…</Button> : null}
-                      <Button variant="secondary" aria-expanded={details === v.id} aria-controls={`upgrade-stage-details-${plan.id}`} onClick={() => setDetails((d) => (d === v.id ? null : v.id))}>{details === v.id ? "Hide details" : "Details"}</Button>
+                      <Button variant="secondary" aria-expanded={details === v.id} aria-controls={`upgrade-stage-details-${plan.id}`} onClick={() => setDetails((d) => (d === v.id ? null : v.id))}>{details === v.id ? "Hide run history" : "Run history, logs and options"}</Button>
                       {onOpenStageInMirroring && v.linkedProfileId ? <Button variant="secondary" onClick={() => onOpenStageInMirroring(v)}>Open in Mirroring ↗</Button> : null}
                     </div>
                   </div>
                   <StageProgress view={v} compact />
+                  {v.configBlockers?.length && !received ? <p className="note warning" role="status">Not ready to mirror: {v.configBlockers.map((b) => b.message).join(" ")} {onGoToStep ? <Button variant="secondary" className="mini" onClick={() => onGoToStep("content")}>Fix on Content</Button> : null}</p> : null}
+                  <StageFiles plan={plan} view={v} profile={p} method={method} onProfileChanged={(np) => { setProfiles((all) => ({ ...all, [np.id]: np })); seenRef.current?.([np]); onPlanChanged(null); }}
+                    onOpenRun={() => { setDetails(v.id); setTimeout(() => document.getElementById(`upgrade-stage-details-${plan.id}`)?.scrollIntoView?.({ behavior: "smooth", block: "start" }), 50); }} />
                 </li>
               );
             })}
@@ -319,7 +411,7 @@ export default function MirrorTab({ plan, highSide, onPlanChanged, credentialKey
         <div className="actions">
           {canRunAll && views.length > 1 ? <Button variant="primary" disabled={running} onClick={() => openReview(null)}>Mirror all {views.length} stages {method === "mirrorToMirror" ? "to the registry" : "to disk"}…</Button> : null}
           {running ? <Button variant="destructive" onClick={() => stopJob(jobId)}>Stop</Button> : null}
-          <Button variant="secondary" onClick={() => setReceiveOpen(true)}>Receive a stage transfer…</Button>
+          <Button variant="secondary" onClick={() => setReceiveOpen(true)}>Receive a stage transfer… <span className="subtle">(disconnected side)</span></Button>
         </div>
         {method === "diskToMirror" ? <p className="subtle">Disk to mirror loads one received transfer at a time: open a stage&apos;s details, then run its preflight and disk to mirror.</p> : null}
         {meta?.stages ? (

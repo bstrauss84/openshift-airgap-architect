@@ -5798,6 +5798,21 @@ const readRunConfig = (profile, job) => {
   } catch { return null; }
 };
 
+/** The latest mirror-to-disk archive set and the latest prepared transfer of a stage, from records only. */
+const stageOutput = (profile, jobs) => {
+  if (!profile) return null;
+  const ok = (j) => ["completed", "completed_with_warnings"].includes(j.status);
+  const m2d = jobs.filter((j) => j.type === "oc-mirror-run" && !j.meta.dryRun && j.meta.mode === "mirrorToDisk" && ok(j));
+  const last = m2d[m2d.length - 1] || null;
+  const set = last?.meta?.archiveSet;
+  const t = (profile.transfers || [])[profile.transfers.length - 1] || null;
+  if (!set && !t) return null;
+  return {
+    mirrored: set?.dir ? { jobId: last.id, finishedAt: last.meta.finishedAt || null, dir: set.dir, files: (set.files || []).map((f) => ({ file: f.file, bytes: f.bytes })) } : null,
+    transfer: t ? { planId: t.planId, preparedAt: t.preparedAt || null, dir: t.transferDir || null, offlineReady: Boolean(t.offlineReady), archives: (t.archives || []).map((a) => ({ file: a.file, bytes: a.bytes, sha256: a.sha256 })) } : null
+  };
+};
+
 const upgradeStageViews = (plan) => {
   const profiles = readMirroringSlice().profiles;
   return plan.stages.map((stage) => {
@@ -5822,6 +5837,8 @@ const upgradeStageViews = (plan) => {
       operatorsSelected: profile ? profile.operators.selected.length : 0,
       // Why this stage cannot be mirrored yet, in the same words a run would use (null = ready).
       configBlockers: gen && gen.blockers.length ? gen.blockers : null,
+      // Where the stage's files are (owner item 8): shown on Mirror and Carry across, not behind Details.
+      output: stageOutput(profile, jobs),
       content
     };
   });

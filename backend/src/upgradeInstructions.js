@@ -78,7 +78,7 @@ export function buildInstructions(plan, { readiness, registry = "", clusterResou
         open.filter((c) => c.state === "BLOCKED").length ? `${open.filter((c) => c.state === "BLOCKED").length} blocked` : null,
         open.filter((c) => c.state === "PENDING").length ? `${open.filter((c) => c.state === "PENDING").length} still to do in Architect` : null,
         open.filter((c) => c.state === "NOT_CHECKED").length ? `${open.filter((c) => c.state === "NOT_CHECKED").length} not checked yet` : null
-      ].filter(Boolean).join(", ")} on the Readiness step. Each step lists what must be confirmed before you run it.`,
+      ].filter(Boolean).join(", ")} in the readiness checks (Mirror, and "Before updating the cluster" above the updates). Each step lists what must be confirmed before you run it.`,
     clusterReadiness: readiness?.summary?.clusterReadiness || "not verified (no cluster evidence)"
   };
   const stageFor = (release) => plan.stages.find((s) => s.release === release) || null;

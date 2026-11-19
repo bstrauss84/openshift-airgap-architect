@@ -735,7 +735,7 @@ function SinceField({ profile, attempted, onSave, idPrefix }) {
  * server's user can use it, and how much room is left. Read from the server;
  * nothing here changes storage.
  */
-function StorageSummary({ profile, idPrefix, onProfileChanged }) {
+export function StorageSummary({ profile, idPrefix, onProfileChanged }) {
   const [info, setInfo] = useState(null);
   const [error, setError] = useState("");
   const [choiceError, setChoiceError] = useState("");

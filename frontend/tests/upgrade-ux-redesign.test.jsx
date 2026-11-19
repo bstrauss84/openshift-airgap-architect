@@ -74,7 +74,7 @@ describe("the reviewed confirmation (replaces “Running work that will be stopp
     fireEvent.click(within(d).getByRole("button", { name: "Show paths" }));
     expect(within(d).getByText("/data/oc-mirror/profiles/p-s2/archives")).toBeInTheDocument();
     fireEvent.click(within(d).getByRole("button", { name: "Start 3 mirror-to-disk jobs" }));
-    expect(onConfirm).toHaveBeenCalledWith([]);
+    expect(onConfirm).toHaveBeenCalledWith([], null);
   });
 
   it("one stage reads as one job", () => {
@@ -102,16 +102,16 @@ describe("the reviewed confirmation (replaces “Running work that will be stopp
     fireEvent.click(boxes[1]);
     expect(start).toBeEnabled();
     fireEvent.click(start);
-    expect(onConfirm).toHaveBeenCalledWith([catalogs[0].destination, catalogs[1].destination]);
+    expect(onConfirm).toHaveBeenCalledWith([catalogs[0].destination, catalogs[1].destination], null);
   });
 });
 
-describe("Mirror & transfer", () => {
+describe("Mirror", () => {
   const key = planCredentialKey("u-uxplan00001");
   it("one credential field for the plan; “Mirror this stage” sends that stage only, “Mirror all” sends every stage", async () => {
     mockApi({ "/sequence/preview": (b) => previewFor(b.mode, b.stageIds || ["s1", "s2", "s3"]) });
     render(<MirrorTab plan={plan()} highSide={false} onPlanChanged={() => {}} credentialKey={key} />);
-    expect(await screen.findByRole("heading", { name: "How content gets to the disconnected side" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "How the content moves" })).toBeInTheDocument();
     expect(screen.getAllByText(/Paste, drag and drop, or upload a Red Hat pull secret/)).toHaveLength(1);
     const row2 = screen.getByText("Stage 2 · 4.21.40").closest("li");
     fireEvent.click(within(row2).getByRole("button", { name: "Mirror this stage…" }));
@@ -239,10 +239,10 @@ describe("Open in Mirroring and back", () => {
       return Promise.resolve({});
     });
     render(<UpgradeShell onExit={() => {}} onOpenMirroring={() => {}} />);
-    const tab = await screen.findByRole("tab", { name: /Mirror & transfer/ });
+    const tab = await screen.findByRole("tab", { name: /^Mirror/ });
     expect(tab).toHaveAttribute("aria-selected", "true");
     const panel = document.getElementById("upgrade-tabpanel-mirror");
-    expect(within(within(panel).getByText("Stage 2 · 4.21.40").closest("li")).getByRole("button", { name: "Hide details" })).toHaveAttribute("aria-expanded", "true");
+    expect(within(within(panel).getByText("Stage 2 · 4.21.40").closest("li")).getByRole("button", { name: "Hide run history" })).toHaveAttribute("aria-expanded", "true");
     expect(readUpgradeReturn()).toBeNull();
   });
 
@@ -255,7 +255,7 @@ describe("Open in Mirroring and back", () => {
     });
     sessionStorage.setItem("oaa.upgrade.step.v2", "mirror");
     render(<UpgradeShell onExit={() => {}} onOpenMirroring={opened} />);
-    await screen.findByRole("tab", { name: /Mirror & transfer/ });
+    await screen.findByRole("tab", { name: /^Mirror/ });
     const row = (await within(document.getElementById("upgrade-tabpanel-mirror")).findByText("Stage 3 · 4.22.22")).closest("li");
     fireEvent.click(within(row).getByRole("button", { name: "Open in Mirroring ↗" }));
     await waitFor(() => expect(opened).toHaveBeenCalled());

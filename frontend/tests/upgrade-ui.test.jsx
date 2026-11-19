@@ -221,9 +221,12 @@ describe("Instructions and readiness", () => {
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByLabelText("What you are importing", { selector: "select" })).toHaveValue("clusterversion");
     expect(within(dialog).getByText("oc get clusterversion version -o json")).toBeInTheDocument();
-    // Before mirroring vs before updating the cluster are separate questions.
-    expect(screen.getByRole("heading", { name: "Before mirroring" })).toBeInTheDocument();
+    // Before mirroring vs before updating the cluster are separate questions, asked where they matter
+    // (v2.3.0 consolidation): cluster checks open Update the cluster; "Before mirroring" opens Mirror.
     expect(screen.getByRole("heading", { name: "Before updating the cluster" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Before mirroring" })).toBeNull();
+    fireEvent.click(screen.getByRole("tab", { name: /^Mirror/ }));
+    expect(await screen.findByRole("heading", { name: "Before mirroring" })).toBeInTheDocument();
   });
 });
 
@@ -266,18 +269,18 @@ describe("sticky tabs and tab-change scrolling (correction pass)", () => {
     const anchor = tabs.previousElementSibling;
     expect(anchor.classList.contains("mirroring-tabs-anchor")).toBe(true);
     expect(container.querySelector(".upgrade-shell").style.getPropertyValue("--mirroring-header-h")).toMatch(/px$/);
-    expect(within(tabs).getAllByRole("tab").map((t) => t.querySelector("span:nth-child(2)").textContent)).toEqual(["Route", "Content", "Readiness", "Mirror & transfer", "Update the cluster", "Handoff"]);
+    expect(within(tabs).getAllByRole("tab").map((t) => t.querySelector("span:nth-child(2)").textContent)).toEqual(["Route", "Content", "Mirror", "Carry across", "Update the cluster"]);
     const main = document.getElementById("upgrade-main");
     Object.defineProperty(main, "scrollHeight", { value: 5000, configurable: true });
     Object.defineProperty(main, "clientHeight", { value: 800, configurable: true });
     main.scrollTop = 1200;
     anchor.getBoundingClientRect = () => ({ top: -700, bottom: -700, left: 0, right: 0, width: 0, height: 0 });
     main.getBoundingClientRect = () => ({ top: 0, bottom: 800, left: 0, right: 0, width: 0, height: 800 });
-    fireEvent.click(within(tabs).getByRole("tab", { name: /Readiness/ }));
+    fireEvent.click(within(tabs).getByRole("tab", { name: /^Mirror/ }));
     expect(main.scrollTop).toBe(500);
     // Keyboard activation reveals too; panels stay mounted (entered state is kept).
     main.scrollTop = 1200;
-    fireEvent.keyDown(within(tabs).getByRole("tab", { name: /Readiness/ }), { key: "ArrowLeft" });
+    fireEvent.keyDown(within(tabs).getByRole("tab", { name: /^Mirror/ }), { key: "ArrowLeft" });
     expect(within(tabs).getByRole("tab", { name: /Content/ })).toHaveAttribute("aria-selected", "true");
     expect(main.scrollTop).toBe(500);
     expect(document.getElementById("upgrade-tabpanel-route").hidden).toBe(true);
