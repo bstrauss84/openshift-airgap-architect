@@ -189,6 +189,24 @@ describe("owner audit: a stage that changed after mirroring is never shown as mi
   });
 });
 
+describe("owner audit: the stale archive is still detected while the stage is blocked", () => {
+  test("operators added AND an empty Additional images section (the owner's stage 1) → content-changed against the draft", async () => {
+    const plan = await stagedPlan();
+    const s1 = plan.stages[0];
+    const before = await profileOf(s1.profileId);
+    const pv = await api("POST", `/api/mirroring/profiles/${s1.profileId}/preview`, {});
+    recordRun(s1.profileId, pv.json.imagesetConfig);
+    const img = `registry.redhat.io/redhat/redhat-operator-index:v${s1.minor}`;
+    const sel = [{ id: `${img}::kiali-ossm`, name: "kiali-ossm", catalog: "redhat", catalogImage: img, defaultChannel: "stable" }];
+    assert.equal((await api("POST", `/api/mirroring/profiles/${s1.profileId}`, { content: { ...before.content, operators: true, additionalImages: true }, operators: { selected: sel } })).status, 200);
+    const v = (await planView(plan.id)).stageViews[0];
+    assert.ok(v.configBlockers?.length, "the stage is blocked");
+    assert.equal(v.content.state, "content-changed");
+    assert.equal(v.content.contentChanged.comparedWithDraft, true);
+    assert.deepEqual(v.content.contentChanged.change.notMirrored, ["kiali-ossm"]);
+  });
+});
+
 describe("owner audit: artifacts and the Handoff package use the same gate as a run", () => {
   test("Additional images on with no image: NOT_READY everywhere, with the run's own reason", async () => {
     const plan = await stagedPlan();

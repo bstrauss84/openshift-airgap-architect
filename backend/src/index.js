@@ -5765,7 +5765,16 @@ const upgradeStageGeneration = (profile) => {
   const vErr = findUnsupportedProfileVersion(profile);
   if (vErr) return { yaml: null, sha256: null, blockers: [{ path: vErr.path, message: String(vErr.message || "Unsupported OpenShift version.") }] };
   const blockers = generationReadiness(profile);
-  if (blockers.length) return { yaml: null, sha256: null, blockers };
+  if (blockers.length) {
+    // Not runnable as it stands. The draft (blocked sections left out, exactly as preview-draft
+    // shows it) still says what the stage's content is, so a stale archive is still detected.
+    let draftYaml = null;
+    try {
+      const view = draftProfileView(profile);
+      if (view.profile) { const pr = projectProfileForGeneration(view.profile); draftYaml = buildCheckedImageSetConfig(pr.state, pr.options); }
+    } catch { draftYaml = null; }
+    return { yaml: null, sha256: null, blockers, draftYaml, draftSha256: draftYaml ? sha256Hex(draftYaml) : null };
+  }
   try {
     const pr = projectProfileForGeneration(profile);
     const yaml = buildCheckedImageSetConfig(pr.state, pr.options);
@@ -5796,11 +5805,13 @@ const upgradeStageViews = (plan) => {
     const jobs = profile ? profileJobs(profile) : [];
     // A received plan's content is the transfer exactly as received; it is never regenerated.
     const gen = profile && plan.kind !== "received" ? upgradeStageGeneration(profile) : null;
-    let content = stageContentStatus({ profile, jobs, current: gen?.sha256 ? { sha256: gen.sha256 } : null });
+    const currentYaml = gen ? gen.yaml || gen.draftYaml || null : null;
+    const currentSha = gen ? gen.sha256 || gen.draftSha256 || null : null;
+    let content = stageContentStatus({ profile, jobs, current: currentSha ? { sha256: currentSha } : null });
     if (content.state === "content-changed") {
       const job = jobs.find((j) => j.id === content.contentChanged.jobId);
       const mirrored = readRunConfig(profile, job);
-      content = { ...content, contentChanged: { ...content.contentChanged, change: mirrored ? summarizeConfigChange(mirrored, gen.yaml) : null } };
+      content = { ...content, contentChanged: { ...content.contentChanged, change: mirrored ? summarizeConfigChange(mirrored, currentYaml) : null, comparedWithDraft: !gen.yaml } };
     }
     return {
       ...stage,
