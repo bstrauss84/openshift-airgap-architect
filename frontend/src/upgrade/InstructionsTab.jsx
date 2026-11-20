@@ -146,7 +146,7 @@ export default function InstructionsTab({ plan, onPlanChanged = () => {}, onGoTo
             {" "}<span className="subtle">(listed under “Before updating the cluster” below)</span>
           </p>
         ) : null}
-        {data.status.state !== "ready-to-proceed" ? <Banner variant="warning">{data.status.message}</Banner> : null}
+        {!allDone && nextIndex === 0 && (setupCount || m.before.length) ? <p className="subtle">First time: do <strong>Set up once</strong>{m.before.length ? <> and <strong>Before the first update</strong></> : null} (below) before update 1.</p> : null}
         <div className="upgrade-method-switch" role="radiogroup" aria-label="Update method">
           {METHOD_KEYS.map((k) => (
             <button key={k} type="button" role="radio" aria-checked={method === k} className={`upgrade-method-option${method === k ? " selected" : ""}`} onClick={() => setMethod(k)}
@@ -162,12 +162,12 @@ export default function InstructionsTab({ plan, onPlanChanged = () => {}, onGoTo
       </section>
 
       {setupCount ? (
-        <CollapsibleSection title={method === "osus" ? "Set up once: OpenShift Update Service" : "Set up once"} subtitle={`${setupCount} step${setupCount === 1 ? "" : "s"}, done once before the first update — not repeated for each update.`} defaultCollapsed={nextIndex > 0 || allDone}>
+        <CollapsibleSection title={`${method === "osus" ? "Set up once: OpenShift Update Service" : "Set up once"} (${setupCount} step${setupCount === 1 ? "" : "s"})`} subtitle="Done once, before the first update — not repeated for each update." defaultCollapsed>
           <ol className="upgrade-steps upgrade-setup-once">{m.setup.map((st) => <Step key={st.title} step={st} />)}</ol>
         </CollapsibleSection>
       ) : null}
       {m.before.length ? (
-        <CollapsibleSection title="Before the first update" subtitle={`${m.before.length} step${m.before.length === 1 ? "" : "s"}`} defaultCollapsed={nextIndex > 0 || allDone}>
+        <CollapsibleSection title={`Before the first update (${m.before.length} step${m.before.length === 1 ? "" : "s"})`} subtitle="For example pausing MachineHealthChecks; done once." defaultCollapsed>
           <ol className="upgrade-steps">{m.before.map((st) => <Step key={st.title} step={st} />)}</ol>
         </CollapsibleSection>
       ) : null}

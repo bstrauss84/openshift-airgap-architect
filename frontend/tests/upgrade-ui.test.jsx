@@ -225,9 +225,12 @@ describe("Instructions and readiness", () => {
     // R06: one optional copy (the transfer already carries the instructions), not a download per update.
     expect(screen.getAllByRole("button", { name: /^Download/ })).toHaveLength(1);
     expect(screen.getByRole("button", { name: "Download a copy" })).toBeInTheDocument();
-    expect(screen.getByText(/This procedure is conditional/)).toBeInTheDocument();
+    // The blocker counts lead ("Before you start"); the long status sentence is not repeated as a banner.
+    expect(screen.getByText(/Before you start:/)).toBeInTheDocument();
+    expect(screen.queryByText(/This procedure is conditional/)).toBeNull();
+    expect(screen.getByText(/First time: do/)).toBeInTheDocument();
     // R04: one-time setup is its own collapsible section (open while the first update is next).
-    expect(screen.getByRole("button", { name: /Set up once: OpenShift Update Service/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Expand Set up once: OpenShift Update Service \(1 step\)/ })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("radio", { name: "CLI without OSUS" }));
     expect(screen.getByText(/--to-image r\/openshift\/release-images@sha256:/)).toBeInTheDocument();
     // Documentation provenance labels moved out of the task text (into the link's title).

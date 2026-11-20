@@ -222,9 +222,12 @@ export default function ReadinessTab({ plan, onPlanChanged, credentialKey = null
   const routeChecks = allChecks.filter((c) => c.group === "route");
   const clusterChecks = allChecks.filter((c) => c.group !== "route");
   // R01/R02: what needs action first; the rest one click away.
-  const ACT = new Set(["BLOCKED", "WARNING", "PENDING", "NOT_CHECKED"]);
+  const ACT = new Set(["BLOCKED", "WARNING", "PENDING"]);
   const actionable = clusterChecks.filter((c) => ACT.has(c.state));
-  const rest = clusterChecks.filter((c) => !ACT.has(c.state));
+  // Checks with no evidence here: the per-update readiness command checks most of them on the bastion; the ones only
+  // a person can confirm are attestable. Grouped, not one card each (E2E 2026-11-20: ~10 cards with upload buttons).
+  const unchecked = clusterChecks.filter((c) => c.state === "NOT_CHECKED");
+  const rest = clusterChecks.filter((c) => !ACT.has(c.state) && c.state !== "NOT_CHECKED");
   const mirrorAll = [...local, ...routeChecks];
   const mirrorTodo = mirrorAll.filter((c) => c.state === "BLOCKED" || c.state === "PENDING");
   const mirrorRest = mirrorAll.filter((c) => !(c.state === "BLOCKED" || c.state === "PENDING"));
@@ -263,7 +266,15 @@ export default function ReadinessTab({ plan, onPlanChanged, credentialKey = null
         <ul className="upgrade-check-list">
           {actionable.map((c) => <CheckRow part={part} key={c.id} c={c} plan={plan} onAction={onAction} onAttest={toggle} attestText={data.attestable?.[c.id]} readOnly={readOnly} />)}
         </ul>
-        {!actionable.length ? <p className="subtle">Nothing needs action right now.</p> : null}
+        {!actionable.length ? <p className="subtle">Nothing is blocked or waiting on you right now.</p> : null}
+        {unchecked.length ? (
+          <details className="upgrade-checks-unchecked">
+            <summary>Not checked here ({unchecked.length}) — the readiness command of each update checks these on the bastion; a few need your statement</summary>
+            <ul className="upgrade-check-list">
+              {unchecked.map((c) => <CheckRow part={part} key={c.id} c={c} plan={plan} onAction={onAction} onAttest={toggle} attestText={data.attestable?.[c.id]} readOnly={readOnly} />)}
+            </ul>
+          </details>
+        ) : null}
         {rest.length ? (
           <details className="upgrade-checks-rest">
             <summary>The other {rest.length} check{rest.length === 1 ? "" : "s"} (verified, your statements, not applicable)</summary>
