@@ -195,6 +195,8 @@ export const normalizePlan = (p) => {
         .filter(([k]) => /^[a-z0-9-]{1,48}$/.test(k)).slice(0, 64)
         .map(([k, v]) => [k, { at: iso(v?.at), note: str(v?.note, 500) }]))
     },
+    // The latest "Prepare offline transfer" job for this plan (v2.3.0 P02); the folder itself is in its metadata.
+    lastOfflineTransferJobId: typeof p?.lastOfflineTransferJobId === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(p.lastOfflineTransferJobId) ? p.lastOfflineTransferJobId : null,
     origin: p?.origin && typeof p.origin === "object" ? { planId: str(p.origin.planId, 40), packageSha256: typeof p.origin.packageSha256 === "string" && /^[a-f0-9]{64}$/.test(p.origin.packageSha256) ? p.origin.packageSha256 : null, importedAt: iso(p.origin.importedAt) } : null
   };
 };

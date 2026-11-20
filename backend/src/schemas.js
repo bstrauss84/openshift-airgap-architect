@@ -632,3 +632,8 @@ export const mirroringStorageChoiceSchema = z.object({
 export const mirroringReceiveSchema = z.object({
   transferDir: z.string().min(1).max(4096),
 }).strict();
+
+/** POST /api/upgrade/plans/:id/offline-transfer (v2.3.0 P02): copying archives across filesystems needs explicit consent. */
+export const upgradeOfflineTransferSchema = z.object({ allowCopy: z.boolean().optional() }).strict();
+/** POST /api/upgrade/offline-transfer/receive (v2.3.0 P04): a folder on the server; never an upload. */
+export const upgradeOfflineReceiveSchema = z.object({ dir: z.string().min(1).max(4096) }).strict();

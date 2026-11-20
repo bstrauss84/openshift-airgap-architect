@@ -80,7 +80,8 @@ import { SERVER_OWNED_SLICES, stripServerOwnedSlices, withServerOwnedSlices, wor
 import { normalizeUpgradeSlice, emptyUpgradeSlice, unknownUpgradeSchema, planCatalogTag } from "./upgradeState.js";
 import { registerUpgradeRoutes, upgradeImportSchema } from "./upgradeRoutes.js";
 import { stageRouteMismatch, stageSpecs, stageContentStatus, summarizeConfigChange, PROFILE_ARCH, stageProfileFor } from "./upgradeStages.js";
-import { buildPackageDocument, verifyPackageDocument, PackageError, toolAcquisition, instructionsMarkdown, exportableReadiness } from "./upgradePackage.js";
+import { buildPackageDocument, verifyPackageDocument, PackageError, toolAcquisition, instructionsMarkdown, exportableReadiness, PACKAGE_MAX_BYTES } from "./upgradePackage.js";
+import { rootFolderName, stageFolder, stageDir, buildTransferManifest, readmeFirst, validateTransferManifest, parseRootSums, ROOT_PREFIX, MANIFEST_MAX_BYTES, SUMS_MAX_BYTES } from "./upgradeTransfer.js";
 import { evaluateReadiness } from "./upgradeReadiness.js";
 import { buildInstructions } from "./upgradeInstructions.js";
 import { importGraph as importUpgradeGraph } from "./updateGraph.js";
@@ -170,6 +171,8 @@ import {
   mirroringReceiveSchema,
   mirroringTransferPrepareSchema,
   mirroringStorageChoiceSchema,
+  upgradeOfflineTransferSchema,
+  upgradeOfflineReceiveSchema,
   mirroringRetrySchema,
   pathCheckSchema,
   feedbackSubmitSchema,
@@ -5039,7 +5042,7 @@ const transferJobRunning = (profileId) => {
  * to disk — the latest one, because oc-mirror replaces the archives in the
  * profile's archive directory on every run.
  */
-app.post("/api/mirroring/profiles/:id/transfer", validateBody(mirroringTransferPrepareSchema), async (req, res) => {
+const mirroringTransferPrepareHandler = async (req, res) => {
   const loaded = loadMirroringProfile(req, res);
   if (!loaded) return;
   const { profile } = loaded;
@@ -5103,7 +5106,8 @@ app.post("/api/mirroring/profiles/:id/transfer", validateBody(mirroringTransferP
   } finally {
     runningTransferJobs.delete(profile.id);
   }
-});
+};
+app.post("/api/mirroring/profiles/:id/transfer", validateBody(mirroringTransferPrepareSchema), mirroringTransferPrepareHandler);
 
 /** Canonical, contained transfer directory, or { error }. */
 const resolveTransferDir = (raw) => {
@@ -5134,7 +5138,7 @@ const unsupportedTransferVersion = (plan) => {
  * otherwise a new "received" profile bound to the transfer's origin — never
  * an unrelated profile.
  */
-app.post("/api/mirroring/receive", validateBody(mirroringReceiveSchema), async (req, res) => {
+const mirroringReceiveHandler = async (req, res) => {
   const resolved = resolveTransferDir(req.body.transferDir);
   if (resolved.error) return res.status(400).json({ error: resolved.error, code: "TRANSFER_DIR_INVALID" });
   // Every root a profile's received copies can live under (DATA_DIR default and the Mirroring storage roots).
@@ -5237,7 +5241,8 @@ app.post("/api/mirroring/receive", validateBody(mirroringReceiveSchema), async (
   } finally {
     if (target && runningTransferJobs.get(target) === jobId) runningTransferJobs.delete(target);
   }
-});
+};
+app.post("/api/mirroring/receive", validateBody(mirroringReceiveSchema), mirroringReceiveHandler);
 
 /** A profile's runs, newest first, with what each ran (M5). */
 app.get("/api/mirroring/profiles/:id/runs", (req, res) => {
@@ -6213,10 +6218,11 @@ app.get("/api/upgrade/plans/:id/channel-evidence", (req, res) => {
 });
 
 /** GET …/package.zip — the small planning hand-off (never archives, never credentials). */
-app.get("/api/upgrade/plans/:id/package.zip", (req, res) => {
-  const plan = readUpgradeSlice().plans.find((p) => p.id === req.params.id);
-  if (!plan) return res.status(404).json({ error: "No such upgrade plan.", code: "PLAN_NOT_FOUND" });
-  if (!plan.path) return res.status(409).json({ error: "Compute the update route first.", code: "PATH_REQUIRED" });
+/**
+ * The plan package's files (one source for the zip download and the offline transfer folder's plan/):
+ * { files: [{ name, content }], sums } — never archives, never credentials.
+ */
+const buildUpgradePackageFiles = (plan) => {
   const inputs = upgradePackageInputs(plan);
   // A stage whose file a run would refuse is left out — and the package says so (owner walkthrough K5.2).
   const genProfiles = readMirroringSlice().profiles;
@@ -6264,6 +6270,259 @@ app.get("/api/upgrade/plans/:id/package.zip", (req, res) => {
     "Verify:", "", "```", t.ocMirror.verify, "```", "", t.fips, ""
   ].join("\n"));
   const sums = files.map((f) => `${crypto.createHash("sha256").update(f.content).digest("hex")}  ${f.name}`).join("\n") + "\n";
+  return { files, sums, packageSha256: doc.contentSha256 || null };
+};
+
+// ---------------------------------------------------------------------------------------------------------
+// Upgrade offline transfer: ONE folder to carry across, and ONE receiver on the disconnected side
+// (v2.3.0 owner items P01–P04; layout and checks in upgradeTransfer.js). Both reuse the existing verified
+// Mirroring formats and handlers (prepare transfer, receive) — no second transfer engine.
+// ---------------------------------------------------------------------------------------------------------
+const TERMINAL_JOB = new Set(["completed", "completed_with_warnings", "failed", "cancelled"]);
+const waitForJob = async (jobId, onTick = () => {}) => {
+  for (;;) {
+    const j = getJob(jobId);
+    if (j && TERMINAL_JOB.has(j.status)) return j;
+    onTick(j);
+    await new Promise((r) => setTimeout(r, process.env.NODE_ENV === "test" ? 25 : 1000));
+  }
+};
+const upgradeTransferRunning = new Set();
+
+/** What an offline transfer of this plan would contain right now, stage by stage, with the reason for any exclusion. */
+const offlineTransferScope = (plan) => {
+  const profiles = readMirroringSlice().profiles;
+  return upgradeStageViews(plan).map((v) => {
+    const profile = v.linkedProfileId ? profiles[v.linkedProfileId] : null;
+    const base = { id: v.id, release: v.release };
+    if (!profile) return { ...base, status: "excluded", reason: "This stage has no Mirroring profile on this server.", nextAction: "Prepare the stages on Choose content." };
+    if (v.configBlockers?.length) return { ...base, status: "excluded", reason: `Not ready to mirror: ${v.configBlockers.map((b) => b.message).join(" ")}`, nextAction: "Fix it on Choose content, then mirror the stage." };
+    if (v.content?.state === "content-changed") return { ...base, status: "excluded", reason: "Its archive is out of date: the stage changed after it was mirrored, so the archive does not hold the stage's current content.", nextAction: "Mirror this stage again." };
+    const jobs = profileJobs(profile);
+    const m2d = jobs.filter((j) => j.type === "oc-mirror-run" && !j.meta.dryRun && j.meta.mode === "mirrorToDisk" && ["completed", "completed_with_warnings"].includes(j.status)).pop();
+    if (!m2d) return { ...base, status: "excluded", reason: v.content?.state === "registry-verified" || v.content?.state === "in-registry-unverified" ? "It was copied directly into the registry: nothing to carry." : "Not mirrored to disk yet.", nextAction: v.content?.state?.startsWith?.("registry") || v.content?.state === "in-registry-unverified" ? null : "Mirror this stage (Make an offline transfer)." };
+    const t = (profile.transfers || []).find((x) => x.jobId === m2d.id) || null;
+    return { ...base, status: "included", profileId: profile.id, m2dJobId: m2d.id, transfer: t, needsPrepare: !t,
+      bytes: t ? t.archives.reduce((n, a) => n + (a.bytes || 0), 0) : (m2d.meta.archiveSet?.files || []).reduce((n, f) => n + (f.bytes || 0), 0) };
+  });
+};
+
+app.get("/api/upgrade/plans/:id/offline-transfer", (req, res) => {
+  const plan = readUpgradeSlice().plans.find((p) => p.id === req.params.id);
+  if (!plan) return res.status(404).json({ error: "No such upgrade plan.", code: "PLAN_NOT_FOUND" });
+  if (plan.kind === "received") return res.status(409).json({ error: "A received plan is already on the disconnected side.", code: "PLAN_READ_ONLY" });
+  const scope = offlineTransferScope(plan);
+  const included = scope.filter((s) => s.status === "included");
+  const last = getJobMetadata(plan.lastOfflineTransferJobId || "") || null;
+  res.json({
+    stages: scope.map(({ transfer, ...s }) => ({ ...s, prepared: Boolean(transfer) })),
+    totals: { stages: scope.length, included: included.length, bytes: included.reduce((n, s) => n + (s.bytes || 0), 0) },
+    complete: included.length === scope.length && scope.length > 0,
+    running: upgradeTransferRunning.has(plan.id),
+    last: last?.rootDir ? { jobId: plan.lastOfflineTransferJobId, rootDir: last.rootDir, complete: last.complete, createdAt: last.createdAt, totals: last.totals } : null
+  });
+});
+
+const writeFileExclusive = (file, content) => { fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o750 }); fs.writeFileSync(file, content, { flag: "wx", mode: 0o444 }); };
+const sha256File = (file) => new Promise((resolve, reject) => { const h = crypto.createHash("sha256"); fs.createReadStream(file).on("data", (d) => h.update(d)).on("error", reject).on("end", () => resolve(h.digest("hex"))); });
+const TRANSFER_META_FILES = ["oaa-transfer/transfer-manifest.json", "oaa-transfer/plan.json", "oaa-transfer/imageset-config.yaml", "oaa-transfer/README-TRANSFER.txt", "SHA256SUMS"];
+
+/** Place one file in the transfer: hard link (same filesystem, no extra space) or, only with consent, a copy. */
+const placeFile = (src, dst, { allowCopy }) => {
+  const st = fs.lstatSync(src);
+  if (!st.isFile()) throw new Error(`${path.basename(src)} is not a regular file (links are refused).`);
+  fs.mkdirSync(path.dirname(dst), { recursive: true, mode: 0o750 });
+  try { fs.linkSync(src, dst); return "linked"; } catch (err) {
+    if (err.code !== "EXDEV") throw err;
+    if (!allowCopy) { const e = new Error("COPY_NEEDED"); e.code = "COPY_NEEDED"; throw e; }
+    fs.copyFileSync(src, dst, fs.constants.COPYFILE_EXCL);
+    return "copied";
+  }
+};
+
+app.post("/api/upgrade/plans/:id/offline-transfer", validateBody(upgradeOfflineTransferSchema), (req, res) => {
+  const slice = readUpgradeSlice();
+  const plan = slice.plans.find((p) => p.id === req.params.id);
+  if (!plan) return res.status(404).json({ error: "No such upgrade plan.", code: "PLAN_NOT_FOUND" });
+  if (plan.kind === "received") return res.status(409).json({ error: "A received plan is already on the disconnected side.", code: "PLAN_READ_ONLY" });
+  if (!plan.path) return res.status(409).json({ error: "Compute the update route first.", code: "PATH_REQUIRED" });
+  if (upgradeTransferRunning.has(plan.id)) return res.status(409).json({ error: "An offline transfer is already being prepared for this plan.", code: "TRANSFER_RUNNING" });
+  const scope = offlineTransferScope(plan);
+  if (!scope.some((s) => s.status === "included")) return res.status(409).json({ error: "No stage is ready to carry: mirror at least one stage to disk first.", code: "NOTHING_TO_CARRY", stages: scope.map(({ transfer, ...s }) => s) });
+  const jobId = createJob("upgrade-offline-transfer", "Preparing the offline transfer…");
+  updateJobMetadata(jobId, { workflow: "upgrade", planId: plan.id });
+  updateJob(jobId, { status: "running", progress: 1 });
+  upgradeTransferRunning.add(plan.id);
+  res.json({ jobId });
+  (async () => {
+    const stages = [];
+    let rootDir = null;
+    try {
+      // 1. Each included stage's own transfer set (the existing, verified Mirroring format).
+      for (const [i, s] of scope.entries()) {
+        if (s.status !== "included") { stages.push(s); continue; }
+        let t = s.transfer;
+        if (!t) {
+          updateJob(jobId, { progress: Math.round(5 + (i / scope.length) * 60), message: `Stage ${s.id.slice(1)} (${s.release}): preparing its transfer (checksumming its archives)…` });
+          const r = await callMirroringHandler(mirroringTransferPrepareHandler, s.profileId, mirroringTransferPrepareSchema.parse({ jobId: s.m2dJobId }));
+          if (r.status !== 200 || !r.json?.jobId) { stages.push({ id: s.id, release: s.release, status: "excluded", reason: `Its transfer could not be prepared: ${r.json?.error || `HTTP ${r.status}`}`, nextAction: "Open the stage's run history for details, then try again." }); continue; }
+          const done = await waitForJob(r.json.jobId);
+          t = (readMirroringSlice().profiles[s.profileId]?.transfers || []).find((x) => x.jobId === s.m2dJobId) || null;
+          if (!t || !["completed", "completed_with_warnings"].includes(done.status)) { stages.push({ id: s.id, release: s.release, status: "excluded", reason: `Its transfer could not be prepared: ${done.message || done.status}`, nextAction: "Open the stage's run history for details, then try again." }); continue; }
+        }
+        stages.push({ ...s, transfer: t });
+      }
+      const included = stages.filter((s) => s.status === "included");
+      if (!included.length) throw new Error("No stage transfer could be prepared.");
+      // 2. One root folder next to the first included stage's archives (hard links work on the same filesystem).
+      const first = readMirroringSlice().profiles[included[0].profileId];
+      const transfersBase = path.join(storeOf(first).base, "transfers");
+      rootDir = path.join(transfersBase, rootFolderName(plan.id));
+      fs.mkdirSync(rootDir, { recursive: true, mode: 0o750 });
+      const sumLines = [];
+      const addText = (rel, content) => { writeFileExclusive(path.join(rootDir, rel), content); sumLines.push(`${crypto.createHash("sha256").update(content).digest("hex")}  ${rel}`); };
+      // 3. plan/ — the same files as the plan package download.
+      updateJob(jobId, { progress: 70, message: "Writing the plan…" });
+      const pkg = buildUpgradePackageFiles(plan);
+      for (const f of pkg.files) addText(`plan/${f.name}`, f.content);
+      addText("plan/SHA256SUMS", pkg.sums);
+      // 4. stages/<n>-<release>/ — each stage's transfer set, linked (or copied with consent), never moved.
+      const manifestStages = [];
+      for (const s of stages) {
+        if (s.status !== "included") { manifestStages.push(s); continue; }
+        const src = s.transfer.transferDir;
+        const dst = stageDir(rootDir, s);
+        updateJob(jobId, { progress: 75, message: `Stage ${s.id.slice(1)} (${s.release}): adding its files…` });
+        try {
+          for (const a of s.transfer.archives) {
+            if (!/^mirror_\d{6}\.tar$/.test(a.file)) throw new Error(`Unexpected archive name ${a.file}.`);
+            placeFile(path.join(src, a.file), path.join(dst, a.file), { allowCopy: req.body.allowCopy === true });
+          }
+          for (const rel of TRANSFER_META_FILES) {
+            const content = fs.readFileSync(path.join(src, rel));
+            writeFileExclusive(path.join(dst, rel), content);
+            sumLines.push(`${crypto.createHash("sha256").update(content).digest("hex")}  stages/${stageFolder(s.id, s.release)}/${rel}`);
+          }
+          manifestStages.push({ id: s.id, release: s.release, status: "included", archives: s.transfer.archives, configSha256: getJobMetadata(s.m2dJobId)?.plan?.configSha256 || null, transferManifestSha256: s.transfer.manifestSha256 || null, offlineReady: s.transfer.offlineReady ?? null });
+        } catch (err) {
+          manifestStages.push({ id: s.id, release: s.release, status: "excluded", reason: err.code === "COPY_NEEDED" ? "Its archives are on another filesystem, so they cannot be linked; copying them needs your consent (and the space)." : `Its files could not be added: ${String(err.message || err)}`, nextAction: err.code === "COPY_NEEDED" ? "Prepare the transfer again and allow copying." : "Check the stage's archive folder, then prepare again." });
+        }
+      }
+      // 5. manifest, README-FIRST, root SHA256SUMS.
+      const manifest = buildTransferManifest({ plan, stages: manifestStages, planPackageSha256: pkg.packageSha256, architect: { version: readAppVersion(), gitSha: (process.env.APP_GIT_SHA || "unknown").trim() } });
+      addText("manifest.json", JSON.stringify(manifest, null, 2) + "\n");
+      addText("README-FIRST.txt", readmeFirst(manifest, path.basename(rootDir)));
+      writeFileExclusive(path.join(rootDir, "SHA256SUMS"), sumLines.join("\n") + "\n");
+      updateJobMetadata(jobId, { ...getJobMetadata(jobId), rootDir, complete: manifest.complete, totals: manifest.totals, stages: manifest.stages.map((x) => ({ id: x.id, release: x.release, status: x.status, reason: x.reason || null, nextAction: x.nextAction || null })), createdAt: manifest.createdAt });
+      const s2 = readUpgradeSlice();
+      writeUpgradeSlice({ ...s2, plans: s2.plans.map((p) => (p.id === plan.id ? { ...p, lastOfflineTransferJobId: jobId } : p)) });
+      updateJobUnlessTerminal(jobId, { status: manifest.complete ? "completed" : "completed_with_warnings", progress: 100, message: manifest.complete ? `Offline transfer ready: ${rootDir}` : `Offline transfer ready but INCOMPLETE (${manifest.totals.included} of ${manifest.totals.stages} stages): ${rootDir}` });
+    } catch (err) {
+      updateJobMetadata(jobId, { ...getJobMetadata(jobId), rootDir, stages: stages.map((x) => ({ id: x.id, release: x.release, status: x.status, reason: x.reason || null })) });
+      updateJobUnlessTerminal(jobId, { status: "failed", progress: 100, message: `The offline transfer could not be prepared: ${String(err?.message || err)}${rootDir ? ` (partial folder left at ${rootDir}; nothing was deleted)` : ""}` });
+    } finally {
+      upgradeTransferRunning.delete(plan.id);
+    }
+  })();
+});
+
+/**
+ * Disconnected side: receive one offline transfer folder. Verifies the root checksum chain, opens the plan
+ * read-only (or reuses an identical received copy), then receives each included stage with the existing
+ * verified Mirroring receive. Re-running resumes: stages already received from the same transfer are kept.
+ */
+app.post("/api/upgrade/offline-transfer/receive", validateBody(upgradeOfflineReceiveSchema), (req, res) => {
+  const resolved = resolveTransferDir(req.body.dir);
+  if (resolved.error) return res.status(400).json({ error: resolved.error, code: "TRANSFER_DIR_INVALID" });
+  const root = resolved.dir;
+  if (!path.basename(root).startsWith(ROOT_PREFIX)) return res.status(400).json({ error: `Name the transfer folder itself (its name starts with ${ROOT_PREFIX} and it holds README-FIRST.txt).`, code: "NOT_A_TRANSFER" });
+  const jobId = createJob("upgrade-offline-receive", "Receiving the offline transfer: checking files…");
+  updateJobMetadata(jobId, { workflow: "upgrade", transferDir: root });
+  updateJob(jobId, { status: "running", progress: 1 });
+  res.json({ jobId });
+  (async () => {
+    const results = [];
+    try {
+      const readSmall = (rel, max) => {
+        const file = path.join(root, rel);
+        const st = fs.lstatSync(file);
+        if (!st.isFile()) throw new Error(`${rel} is not a regular file (links are refused).`);
+        if (st.size > max) throw new Error(`${rel} is larger than expected.`);
+        return fs.readFileSync(file, "utf8");
+      };
+      const { manifest, problems: mProblems } = validateTransferManifest(readSmall("manifest.json", MANIFEST_MAX_BYTES));
+      if (!manifest) throw new Error(mProblems.join(" "));
+      const { entries, problems: sProblems } = parseRootSums(readSmall("SHA256SUMS", SUMS_MAX_BYTES));
+      if (sProblems.length) throw new Error(sProblems.join(" "));
+      // Every file the chain needs must be listed: the plan document, and each included stage's metadata.
+      const needed = ["manifest.json", "plan/oaa-upgrade-package.json", ...manifest.stages.filter((s) => s.status === "included").flatMap((s) => TRANSFER_META_FILES.map((rel) => `stages/${s.folder}/${rel}`))];
+      const listed = new Set(entries.map((e) => e.path));
+      const notListed = needed.filter((n) => !listed.has(n));
+      if (notListed.length) throw new Error(`SHA256SUMS does not cover ${notListed.slice(0, 3).join(", ")}${notListed.length > 3 ? " and more" : ""}: the transfer is incomplete or was changed.`);
+      const missing = [];
+      const changed = [];
+      for (const [i, e] of entries.entries()) {
+        updateJob(jobId, { progress: 1 + Math.round((i / entries.length) * 9), message: `Checking ${e.path}…` });
+        const file = path.join(root, e.path);
+        let st;
+        try { st = fs.lstatSync(file); } catch { missing.push(e.path); continue; }
+        if (!st.isFile()) { changed.push(`${e.path} (not a regular file)`); continue; }
+        if (await sha256File(file) !== e.sha256) changed.push(e.path);
+      }
+      if (missing.length || changed.length) throw new Error([missing.length ? `Missing: ${missing.slice(0, 5).join(", ")}${missing.length > 5 ? ` and ${missing.length - 5} more` : ""}.` : "", changed.length ? `Changed since it was prepared: ${changed.slice(0, 5).join(", ")}.` : ""].filter(Boolean).join(" ") + " Copy the folder again from the connected side; nothing was received.");
+      // The plan: reuse an identical received copy, never overwrite a different one.
+      updateJob(jobId, { progress: 12, message: "Opening the plan…" });
+      const pkgText = readSmall("plan/oaa-upgrade-package.json", PACKAGE_MAX_BYTES);
+      const doc = verifyPackageDocument(pkgText);
+      let plan = readUpgradeSlice().plans.find((p) => p.kind === "received" && p.origin?.packageSha256 === doc.contentSha256) || null;
+      let planNote = plan ? "The same plan was already received; it is reused." : null;
+      if (!plan) {
+        const out = captureResponse();
+        upgradeImportHandler({ body: { text: pkgText } }, out);
+        if (out.statusCode !== 201) throw new Error(`The plan could not be opened: ${out.body?.error || out.statusCode}`);
+        plan = readUpgradeSlice().plans.find((p) => p.id === out.body.plan.id);
+        const sameOrigin = readUpgradeSlice().plans.filter((p) => p.kind === "received" && p.id !== plan.id && p.origin?.planId === plan.origin?.planId);
+        planNote = sameOrigin.length ? `A different version of this plan was received before (${sameOrigin.map((p) => p.name).join(", ")}); it is kept unchanged and this one was added.` : "The plan was opened read-only.";
+      }
+      updateJobMetadata(jobId, { ...getJobMetadata(jobId), receivedPlanId: plan.id, planNote, complete: manifest.complete });
+      // Each included stage: the existing verified receive (verify every archive, copy into the profile).
+      const inc = manifest.stages.filter((s) => s.status === "included");
+      for (const [i, s] of inc.entries()) {
+        const dir = stageDir(root, s);
+        const already = Object.values(readMirroringSlice().profiles).some((p) => (p.received || []).some((r) => r.manifestSha256 && r.manifestSha256 === s.transferManifestSha256));
+        if (already) { results.push({ id: s.id, release: s.release, status: "already-received" }); continue; }
+        updateJob(jobId, { progress: 15 + Math.round((i / inc.length) * 80), message: `Stage ${s.id.slice(1)} (${s.release}): verifying and copying its archives…` });
+        const r = captureResponse();
+        await mirroringReceiveHandler({ body: { transferDir: dir } }, r);
+        if (r.statusCode !== 200 || !r.body?.jobId) { results.push({ id: s.id, release: s.release, status: "failed", message: r.body?.error || `HTTP ${r.statusCode}` }); continue; }
+        const done = await waitForJob(r.body.jobId);
+        results.push({ id: s.id, release: s.release, status: ["completed", "completed_with_warnings"].includes(done.status) ? "received" : "failed", message: done.message, jobId: r.body.jobId });
+      }
+      for (const s of manifest.stages.filter((x) => x.status === "excluded")) results.push({ id: s.id, release: s.release, status: "not-in-transfer", message: s.reason });
+      // The archive must hold the configuration the plan expects for that stage (stale archives are named).
+      const recv = readUpgradeSlice().plans.find((p) => p.id === plan.id);
+      for (const r of results) {
+        const st = recv?.stages?.find((x) => x.id === r.id);
+        const m = manifest.stages.find((x) => x.id === r.id);
+        if (st?.configSha256 && m?.configSha256 && st.configSha256 !== m.configSha256) r.configMismatch = true;
+      }
+      updateJobMetadata(jobId, { ...getJobMetadata(jobId), stages: results });
+      const failed = results.filter((r) => r.status === "failed").length;
+      const ok = results.filter((r) => r.status === "received" || r.status === "already-received").length;
+      updateJobUnlessTerminal(jobId, { status: failed ? "failed" : manifest.complete && !results.some((r) => r.configMismatch) ? "completed" : "completed_with_warnings", progress: 100,
+        message: `${planNote} ${ok} of ${manifest.stages.length} stage(s) received${failed ? `, ${failed} failed (receive again to retry only those)` : ""}${manifest.complete ? "" : "; the transfer is incomplete"}.` });
+    } catch (err) {
+      updateJobMetadata(jobId, { ...getJobMetadata(jobId), stages: results });
+      updateJobUnlessTerminal(jobId, { status: "failed", progress: 100, message: `The offline transfer was not received: ${String(err?.message || err)}` });
+    }
+  })();
+});
+
+app.get("/api/upgrade/plans/:id/package.zip", (req, res) => {
+  const plan = readUpgradeSlice().plans.find((p) => p.id === req.params.id);
+  if (!plan) return res.status(404).json({ error: "No such upgrade plan.", code: "PLAN_NOT_FOUND" });
+  if (!plan.path) return res.status(409).json({ error: "Compute the update route first.", code: "PATH_REQUIRED" });
+  const { files, sums } = buildUpgradePackageFiles(plan);
   const archive = new ZipArchive({ zlib: { level: 9 } });
   res.setHeader("Content-Type", "application/zip");
   res.setHeader("Content-Disposition", `attachment; filename="oaa-upgrade-${plan.id}.zip"`);
@@ -6287,7 +6546,7 @@ app.get("/api/upgrade/plans/:id/package.json", (req, res) => {
  * Verified before anything is written; creates a read-only "received" plan and
  * imports its graph snapshots (labelled as snapshots, never as live data).
  */
-app.post("/api/upgrade/import", validateBody(upgradeImportSchema), (req, res) => {
+const upgradeImportHandler = (req, res) => {
   const text = req.body.text;
   try {
     const doc = verifyPackageDocument(text);
@@ -6316,7 +6575,8 @@ app.post("/api/upgrade/import", validateBody(upgradeImportSchema), (req, res) =>
     if (err?.code && err?.status) return res.status(err.status).json({ error: err.message, code: err.code });
     res.status(422).json({ error: "The package could not be imported.", code: "PACKAGE_INVALID" });
   }
-});
+};
+app.post("/api/upgrade/import", validateBody(upgradeImportSchema), upgradeImportHandler);
 
 /**
  * Add operators the user accepted for this plan to every Upgrade-owned stage
