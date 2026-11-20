@@ -29,7 +29,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 
 /** Directories a Mirroring location may never be, or be inside. */
-const SYSTEM_DIRS = ["/proc", "/sys", "/dev", "/etc", "/usr", "/bin", "/sbin", "/lib", "/lib64", "/boot", "/run", "/var/run", "/var/lib/containers", "/var/lib/docker"];
+const SYSTEM_DIRS = ["/proc", "/sys", "/dev", "/etc", "/usr", "/bin", "/sbin", "/lib", "/lib64", "/boot", "/run", "/var/run", "/var/lib/containers", "/var/lib/docker", "/root"];
 // The application's own code (container image /app, or the checkout when run directly).
 const APP_DIRS = [...new Set(["/app", path.resolve(path.dirname(new URL(import.meta.url).pathname), "..", "..")])];
 
