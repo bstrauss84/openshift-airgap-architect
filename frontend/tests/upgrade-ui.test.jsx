@@ -167,6 +167,27 @@ describe("Path", () => {
     await waitFor(() => expect(within(t2).getByRole("option", { name: /4.22.1 ⚠ known risk/ })).toBeInTheDocument());
   });
 
+  it("T07: drag pans the graph; Ctrl+wheel zooms; a plain wheel scrolls the page (not trapped)", () => {
+    // jsdom has no PointerEvent; a MouseEvent with pointerId is what browsers deliver for mouse, pen and touch.
+    if (!window.PointerEvent) window.PointerEvent = class extends MouseEvent { constructor(t, i = {}) { super(t, i); this.pointerId = i.pointerId; } };
+    render(<UpgradeGraphView graph={GRAPH} path={basePlan().path} />);
+    const svg = screen.getByRole("group", { name: /stable-4.22 update graph/ });
+    svg.getBoundingClientRect = () => ({ left: 0, top: 0, width: 600, height: 400, right: 600, bottom: 400 });
+    const before = svg.getAttribute("viewBox");
+    fireEvent.pointerDown(svg, { button: 0, clientX: 300, clientY: 200, pointerId: 1 });
+    fireEvent.pointerMove(svg, { clientX: 200, clientY: 150, pointerId: 1 });
+    fireEvent.pointerUp(svg, { pointerId: 1 });
+    const moved = svg.getAttribute("viewBox");
+    expect(moved).not.toBe(before);
+    const plain = new WheelEvent("wheel", { deltaY: -100, bubbles: true, cancelable: true });
+    svg.dispatchEvent(plain);
+    expect(plain.defaultPrevented).toBe(false);
+    expect(svg.getAttribute("viewBox")).toBe(moved);
+    const pinch = new WheelEvent("wheel", { deltaY: -100, ctrlKey: true, bubbles: true, cancelable: true });
+    svg.dispatchEvent(pinch);
+    expect(pinch.defaultPrevented).toBe(true);
+    expect(screen.getByRole("button", { name: "Fit" })).toBeInTheDocument();
+  });
   it("the channel graph has an accessible table and keyboard zoom", () => {
     render(<UpgradeGraphView graph={GRAPH} path={basePlan().path} />);
     const svg = screen.getByRole("group", { name: /stable-4.22 update graph/ });

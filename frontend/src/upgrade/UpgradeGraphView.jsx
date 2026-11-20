@@ -45,6 +45,30 @@ export default function UpgradeGraphView({ graph, path = null, supportedMinors =
   const zoom = (f) => setView((v) => ({ ...v, scale: Math.min(4, Math.max(0.4, v.scale * f)) }));
   const pan = (dx, dy) => setView((v) => ({ ...v, x: v.x + dx, y: v.y + dy }));
   const reset = () => setView({ x: 0, y: 0, scale: 1 });
+  // T07: drag to pan (pointer capture: mouse, pen and touch), Ctrl/⌘ + wheel or trackpad pinch to zoom. A plain
+  // wheel is left alone so the page keeps scrolling normally; arrow buttons and the keyboard remain the fallback.
+  const svgRef = React.useRef(null);
+  const drag = React.useRef(null);
+  const onPointerDown = (e) => {
+    if (e.button !== 0 || e.target.closest?.(".upgrade-graph-node")) return;
+    drag.current = { x: e.clientX, y: e.clientY, view };
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+  };
+  const onPointerMove = (e) => {
+    const d = drag.current;
+    if (!d) return;
+    const rect = svgRef.current?.getBoundingClientRect();
+    const k = rect?.width ? (layout.width / d.view.scale) / rect.width : 1;
+    setView({ ...d.view, x: d.view.x - (e.clientX - d.x) * k, y: d.view.y - (e.clientY - d.y) * k });
+  };
+  const onPointerUp = () => { drag.current = null; };
+  React.useEffect(() => {
+    const el = svgRef.current;
+    if (!el) return undefined;
+    const onWheel = (e) => { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); zoom(e.deltaY < 0 ? 1.15 : 0.87); };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  });
   const onKey = (e) => {
     const map = { "+": () => zoom(1.25), "=": () => zoom(1.25), "-": () => zoom(0.8), "0": reset };
     if (map[e.key]) { e.preventDefault(); map[e.key](); }
@@ -77,10 +101,10 @@ export default function UpgradeGraphView({ graph, path = null, supportedMinors =
             <Button variant="secondary" onClick={() => pan(0, 80)} aria-label="Pan down">↓</Button>
             <Button variant="secondary" onClick={() => pan(-120, 0)} aria-label="Pan left">←</Button>
             <Button variant="secondary" onClick={() => pan(120, 0)} aria-label="Pan right">→</Button>
-            <Button variant="secondary" onClick={reset}>Reset view</Button>
+            <Button variant="secondary" onClick={reset}>Fit</Button>
           </>
         ) : null}
-        <span className="subtle" role="note">Solid blue: planned route. Dashed: conditional update. Only the route and the selected release&apos;s updates are drawn.</span>
+        <span className="subtle" role="note">Drag to move; Ctrl + scroll (or pinch) to zoom. Solid blue: planned route. Dashed: an update with a known risk. Only the route and the selected release&apos;s updates are drawn.</span>
       </div>
       {mode === "graph" ? (
         <svg
@@ -90,6 +114,12 @@ export default function UpgradeGraphView({ graph, path = null, supportedMinors =
           aria-label={`${graph.channel} update graph, ${graph.versions.length} releases in the supported minors`}
           tabIndex={0}
           onKeyDown={onKey}
+          ref={svgRef}
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={onPointerUp}
+          onPointerCancel={onPointerUp}
+          style={{ touchAction: "pan-y", cursor: drag.current ? "grabbing" : "grab" }}
         >
           {supportedMinors.map((m, i) => <text key={m} className="upgrade-graph-lane-label" x={40 + i * LANE_W} y={20}>OpenShift {m}</text>)}
           {shown.map((e) => {
