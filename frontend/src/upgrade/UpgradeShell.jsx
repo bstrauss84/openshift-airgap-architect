@@ -441,7 +441,13 @@ export default function UpgradeShell({ onExit, onOpenMirroring = null }) {
                                     {uiRoleFor(plan) === "disconnected" ? (
                                       <>
                                         <section className="card" aria-labelledby={`upgrade-arrive-${plan.id}`}>
-                                          <div className="upgrade-card-head"><h3 id={`upgrade-arrive-${plan.id}`}>1 · Receive and load the content</h3><SideBadge side="disconnected" /></div>
+                                          <div className="upgrade-card-head"><h3 id={`upgrade-arrive-${plan.id}`}>Received content</h3><SideBadge side="disconnected" /></div>
+                                          {(() => {
+                                            const vs = plan.stageViews || [];
+                                            const got = vs.filter((v) => ["transfer-received", "in-registry-unverified", "registry-verified"].includes(v.content?.state)).length;
+                                            const inReg = vs.filter((v) => ["in-registry-unverified", "registry-verified"].includes(v.content?.state)).length;
+                                            return <p className="upgrade-received-status" role="status"><strong>{got} of {vs.length} stages received</strong> (every file checked){inReg ? ` · ${inReg} in your registry` : ""}. {got > inReg ? "Next: load each received stage into your registry (below), in update order." : got === vs.length ? "All content is in your registry." : "Receive the missing stages first."}</p>;
+                                          })()}
                                           <details className="upgrade-receive-again">
                                             <summary>Receive (or resume) an offline transfer for this plan</summary>
                                             <ReceiveOfflineTransfer idPrefix={`upgrade-arrive-form-${plan.id}`} onReceived={() => load()} />

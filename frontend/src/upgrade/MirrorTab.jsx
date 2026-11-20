@@ -255,7 +255,10 @@ export default function MirrorTab({ plan, highSide, onPlanChanged, credentialKey
   const received = plan.kind === "received";
   // Connected side: two choices only. An older plan saved with "Disk to mirror" shows as an offline transfer.
   const stored = plan.mirror?.method || (received || highSide ? "diskToMirror" : "mirrorToDisk");
-  const method = !received && stored === "diskToMirror" ? "mirrorToDisk" : stored;
+  // A received plan is on the disconnected side: its only job here is loading into the registry (E2E 2026-11-20:
+  // it kept the connected plan's "offline transfer" method, so the card said "Connected side" and the load dialog
+  // said the method was unavailable).
+  const method = received ? "diskToMirror" : stored === "diskToMirror" ? "mirrorToDisk" : stored;
   const sourceCred = useSourceCredential(credentialKey, "run");
   const destCred = useDestinationCredential(credentialKey);
   const { job } = useJobWatch(jobId, { onSettled: () => { onPlanChanged(null); loadProfiles(); } });
@@ -347,8 +350,10 @@ export default function MirrorTab({ plan, highSide, onPlanChanged, credentialKey
   const managed = useMemo(() => ({
     method,
     credentialKey,
-    settingsHint: `${METHOD_NAME[method]}, the registry and the credentials come from the Mirror & export page (this plan’s settings).`
-  }), [method, credentialKey]);
+    settingsHint: received
+      ? "The registry and its credentials come from “Load into your registry” on Receive & update (this plan’s settings)."
+      : `${METHOD_NAME[method]}, the registry and the credentials come from the Mirror & export page (this plan’s settings).`
+  }), [method, credentialKey, received]);
 
   if (!plan.path) {
     return (
@@ -369,7 +374,7 @@ export default function MirrorTab({ plan, highSide, onPlanChanged, credentialKey
           <h3 id={`upgrade-setup-${plan.id}`}>{received ? "Load into your registry" : "How will the content reach the disconnected registry?"}</h3>
           <SideBadge side={method === "diskToMirror" ? "disconnected" : "connected"} />
         </div>
-        <div className="upgrade-method-cards" role="radiogroup" aria-label="How the content reaches the disconnected registry" hidden={received}>
+        {received ? null : <div className="upgrade-method-cards" role="radiogroup" aria-label="How the content reaches the disconnected registry">
           {METHODS.filter(([k]) => (received ? k === "diskToMirror" : k !== "diskToMirror")).map(([k, label, side, desc]) => (
             <button key={k} type="button" role="radio" aria-checked={method === k} className={`select-card upgrade-method-card${method === k ? " selected" : ""}`} disabled={running} onClick={() => method !== k && saveSettings({ method: k })}>
               <span className="card-title">{label}</span>
@@ -378,7 +383,7 @@ export default function MirrorTab({ plan, highSide, onPlanChanged, credentialKey
               {method === k ? <span className="select-card-check" aria-hidden="true">✓ Selected</span> : null}
             </button>
           ))}
-        </div>
+        </div>}
         <div className="field-grid upgrade-fields">
           <div className="field-control-stack">
             <FieldLabelWithInfo label="Mirror registry" hint={SEQ_REGISTRY_HINT}>

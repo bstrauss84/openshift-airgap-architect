@@ -180,3 +180,15 @@ describe("one run review with global and per-stage options (M03)", () => {
     expect(onConfirm).toHaveBeenCalledWith([], { parallelImages: 2 }, { s2: { parallelImages: 6 } });
   });
 });
+
+describe("a received plan on the disconnected side (E2E findings)", () => {
+  it("loads into the registry: no method choice, labelled disconnected, even when the plan kept the connected method", async () => {
+    mockApi({ "/offline-transfer": () => scope });
+    render(<MirrorTab plan={plan({ kind: "received", mirror: { registryUrl: null, method: "mirrorToDisk", catalogTag: "source" }, stageViews: [stage("s1", "4.20.44", { content: { state: "transfer-received", evidence: [] } })] })} highSide onPlanChanged={() => {}} credentialKey={planCredentialKey("u-minplan0001")} />);
+    expect(await screen.findByRole("heading", { name: "Load into your registry" })).toBeInTheDocument();
+    expect(screen.queryByRole("radiogroup", { name: "How the content reaches the disconnected registry" })).toBeNull();
+    expect(screen.getByRole("heading", { name: "Load into your registry" }).closest(".upgrade-card-head").textContent).toMatch(/Disconnected side/);
+    expect(screen.getByRole("button", { name: "Load into registry…" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Offline transfer" })).toBeNull();
+  });
+});
