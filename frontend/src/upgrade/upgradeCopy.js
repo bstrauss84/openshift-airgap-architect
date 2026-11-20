@@ -261,3 +261,15 @@ This stage's catalog default when it differs, or "copied from stage N". Details 
 
 **Not a compatibility check:**
 None of these says the operator is compatible with your running cluster; that is a readiness check before each update.`;
+
+/** Choose content (U06): what the three kinds of content are. */
+export const EXTRA_IMAGES_HINT = `Each update mirrors three kinds of content.
+
+**Platform:**
+The OpenShift release for that update — chosen by the route, nothing to enter.
+
+**Operators:**
+From each update's own operator catalog — chosen in the table above.
+
+**Extra images:**
+Any other image your cluster needs from outside (by full reference, for example registry.example.com/team/tool:1.2). Entered once here, they go into every update; a stage that needs something different keeps its own under that stage.`;

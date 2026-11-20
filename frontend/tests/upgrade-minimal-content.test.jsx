@@ -65,3 +65,56 @@ describe("the installed note is quiet (U04)", () => {
     expect(screen.queryByText(/How to read a stage cell/)).toBeNull();
   });
 });
+
+import { stageDifferences } from "../src/upgrade/StageDifferences.jsx";
+import RouteImages, { splitImages } from "../src/upgrade/RouteImages.jsx";
+import { apiFetch } from "../src/api.js";
+import { waitFor } from "@testing-library/react";
+
+describe("one stage's differences, not a second picker (U05)", () => {
+  it("lists only what differs: only here, missing here, version range", () => {
+    const a = profile("pa", [op("web-terminal", "4.20", "fast"), { ...op("kiali-ossm", "4.20", "stable"), minVersion: "1.2.0" }, op("only-here", "4.20", "stable")]);
+    const b = profile("pb", [op("web-terminal", "4.21", "fast"), op("kiali-ossm", "4.21", "stable"), op("everywhere-else", "4.21", "stable")]);
+    const c = profile("pc", [op("web-terminal", "4.22", "fast"), op("kiali-ossm", "4.22", "stable"), op("everywhere-else", "4.22", "stable")]);
+    const d = stageDifferences(a, [b, c]);
+    expect(d.onlyHere.map((x) => x.name)).toEqual(["only-here"]);
+    expect(d.notHere.map((x) => x.name)).toEqual(["everywhere-else"]);
+    expect(d.ranged.map((x) => x.name)).toEqual(["kiali-ossm"]);
+    expect(stageDifferences(b, [c]).onlyHere).toEqual([]);
+  });
+});
+
+describe("extra images once for the route (U06)", () => {
+  const img = (n) => ({ id: `i-${n}`, name: n, source: "user" });
+  const withImages = (id, names) => ({ id, content: { platform: true, operators: false, additionalImages: names.length > 0 }, additionalImages: names.map(img), operators: { selected: [] } });
+  it("splits shared images from stage-only ones", () => {
+    const profs = { p1: withImages("p1", ["r.io/a/x:1", "r.io/a/y:1"]), p2: withImages("p2", ["r.io/a/x:1"]), p3: withImages("p3", ["r.io/a/x:1"]) };
+    const { shared, differences } = splitImages(views, profs);
+    expect(shared).toEqual(["r.io/a/x:1"]);
+    expect(differences.map((d) => [d.view.id, d.only])).toEqual([["s1", ["r.io/a/y:1"]]]);
+  });
+  it("adds to every stage, and removing the last image switches the section off (never enabled-and-empty)", async () => {
+    const profs = { p1: withImages("p1", []), p2: withImages("p2", []), p3: withImages("p3", []) };
+    const bodies = [];
+    vi.mocked(apiFetch).mockImplementation((p, o = {}) => { const b = JSON.parse(o.body || "{}"); bodies.push([p, b]); return Promise.resolve({ ...profs[p.split("/").pop()], ...b }); });
+    const changed = vi.fn();
+    const { rerender } = render(<RouteImages views={views} profiles={profs} readOnly={false} onProfilesChanged={changed} />);
+    fireEvent.change(screen.getByLabelText("Image to add to every stage"), { target: { value: "registry.example.com/team/tool:1.2" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add to every stage" }));
+    await waitFor(() => expect(changed).toHaveBeenCalled());
+    expect(bodies.map(([p]) => p.split("/").pop())).toEqual(["p1", "p2", "p3"]);
+    expect(bodies.every(([, b]) => b.content.additionalImages === true && b.additionalImages[0].name === "registry.example.com/team/tool:1.2")).toBe(true);
+    const after = Object.fromEntries(Object.keys(profs).map((k) => [k, withImages(k, ["registry.example.com/team/tool:1.2"])]));
+    bodies.length = 0;
+    rerender(<RouteImages views={views} profiles={after} readOnly={false} onProfilesChanged={changed} />);
+    fireEvent.click(screen.getByRole("button", { name: "Remove registry.example.com/team/tool:1.2 from every stage" }));
+    await waitFor(() => expect(bodies).toHaveLength(3));
+    expect(bodies.every(([, b]) => b.content.additionalImages === false && b.additionalImages.length === 0)).toBe(true);
+  });
+  it("refuses an invalid reference with a message", async () => {
+    render(<RouteImages views={views} profiles={{ p1: withImages("p1", []), p2: withImages("p2", []), p3: withImages("p3", []) }} readOnly={false} onProfilesChanged={() => {}} />);
+    fireEvent.change(screen.getByLabelText("Image to add to every stage"), { target: { value: "no spaces allowed" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add to every stage" }));
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+  });
+});

@@ -92,9 +92,13 @@ const settle = () => new Promise((r) => setTimeout(r, 450)); // > the 300 ms sel
 // picker is a separate, route-mode editor). F1 is about that per-stage editor, so every edit here is
 // made inside it, scoped so the route picker's buttons are never used by accident.
 const stageOnlyBox = async () => {
-  const toggle = await screen.findByRole("button", { name: /^(Expand|Collapse) Stage \d+ only: operators/ });
+  // v2.3.0 U05: the stage-only section shows differences first; the full catalog controls are one disclosure deeper.
+  const toggle = await screen.findByRole("button", { name: /^(Expand|Collapse) Stage \d+ only: differences/ });
   if (toggle.getAttribute("aria-expanded") === "false") fireEvent.click(toggle);
-  return (await screen.findByRole("button", { name: /^Collapse Stage \d+ only: operators/ })).closest(".host-inventory-v2-gather-info");
+  const box = (await screen.findByRole("button", { name: /^Collapse Stage \d+ only: differences/ })).closest(".host-inventory-v2-gather-info");
+  const full = box.querySelector("details.upgrade-stage-full-controls");
+  if (full && !full.open) full.open = true;
+  return box;
 };
 const kialiInStage = async () => (await within(await stageOnlyBox()).findAllByRole("button", { name: /Kiali Operator Package: kiali-ossm/ }))[0];
 

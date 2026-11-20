@@ -15,6 +15,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Button from "../components/Button.jsx";
 import FieldLabelWithInfo from "../components/FieldLabelWithInfo.jsx";
+import RouteImages from "./RouteImages.jsx";
+import StageDifferences from "./StageDifferences.jsx";
 import { OPERATORS_RULE_HINT, CONTENT_BUTTONS_HINT, CELL_LEGEND_HINT } from "./upgradeCopy.js";
 import Banner from "../components/Banner.jsx";
 import Modal from "../components/Modal.jsx";
@@ -368,7 +370,7 @@ export default function ContentTab({ plan, onPlanChanged, onShowOperation = null
               )}
             </details>
           ) : null}
-
+          <RouteImages views={views} profiles={profiles} readOnly={received} onProfilesChanged={(list) => { list.forEach(replaceProfile); if (list.length) onPlanChanged(null); }} />
         </section>
       ) : null}
 
@@ -398,7 +400,7 @@ export default function ContentTab({ plan, onPlanChanged, onShowOperation = null
                   onClick={async () => { try { downloadText(`stage-${view.id.slice(1)}-${view.release}-imageset-config.yaml`, await stagePreview.fetchForDownload()); } catch (err) { setError(String(err.message || err)); } }}>Download it</Button>
                 <span id={`upgrade-stage-dl-${plan.id}`} className="subtle upgrade-dl-status" role="status">
                   {stagePreview.loading ? "Checking this stage's configuration…"
-                    : stagePreview.yaml ? "Ready: validated against the oc-mirror v2 schema (the same file as in the Handoff package)."
+                    : stagePreview.yaml ? "Ready: structure checked against the oc-mirror v2 schema (the same file goes into the offline transfer)."
                     : stagePreview.notReady.length ? <>Not ready to download: {stagePreview.notReady.join(" ")}</>
                     : stagePreview.error ? `Not available: ${stagePreview.error}` : "Not ready to download yet."}
                 </span>
@@ -410,7 +412,7 @@ export default function ContentTab({ plan, onPlanChanged, onShowOperation = null
                 </div>
               ) : null}
               {!received ? (
-                <CollapsibleSection title="Additional images" subtitle={profile.additionalImages?.length ? `${profile.additionalImages.length} for this stage` : "None for this stage"} defaultCollapsed wrapInCard={false}>
+                <CollapsibleSection title={`Stage ${view.id.slice(1)} only: extra images`} subtitle={profile.additionalImages?.length ? `${profile.additionalImages.length} in this stage (shared ones included)` : "None in this stage"} defaultCollapsed wrapInCard={false}>
                   {profile.content?.additionalImages ? (
                     <AdditionalImagesEditor key={`images-${profile.id}`} profile={profile} onProfileChanged={async (p) => {
                       // Removing the last image switches the section off: an empty section would block the stage
@@ -426,8 +428,11 @@ export default function ContentTab({ plan, onPlanChanged, onShowOperation = null
                 </CollapsibleSection>
               ) : null}
               {!received ? (
-                <CollapsibleSection title={`Stage ${view.id.slice(1)} only: operators, channels and version constraints (advanced)`} subtitle="Changes here apply to this stage only" defaultCollapsed wrapInCard={false}>
-                  <p className="subtle">Use this only for a real exception — an operator needed in one release only, a different channel, or a version range. Everything else belongs in &quot;Operators for this update&quot; above.</p>
+                <CollapsibleSection title={`Stage ${view.id.slice(1)} only: differences from the route`} subtitle="Only what differs in this stage; usually nothing" defaultCollapsed wrapInCard={false}>
+                  <StageDifferences view={view} profile={profile} others={views.filter((v) => v.id !== view.id).map((v) => profiles[v.linkedProfileId]).filter(Boolean)} readOnly={received} onProfileChanged={replaceProfile}
+                    statusByMinor={statusByMinor} />
+                  <details className="upgrade-stage-full-controls">
+                    <summary>Full catalog controls for this stage (only when you need a stage-only operator, channel or version range)</summary>
                   {profile.content?.operators ? (
                     <OperatorsSection key={`operators-${profile.id}-${scannedAt(statusByMinor[view.minor]) || "none"}`} profile={profile} onProfileChanged={replaceProfile} onProfilesChanged={loadProfiles} onShowOperation={onShowOperation} credentialKey={credentialKey}
                       catalogManagedBy={{ label: "Catalog data and pull secret", onOpen: openCatalogPanel }} />
@@ -439,6 +444,7 @@ export default function ContentTab({ plan, onPlanChanged, onShowOperation = null
                       <Button variant="secondary" disabled={busy === "copy" || !profile?.operators?.selected?.length} onClick={() => copyLater(view.id)}>Copy stage {view.id.slice(1)}&apos;s operators to later stages</Button>
                     </div>
                   ) : null}
+                  </details>
                 </CollapsibleSection>
               ) : null}
             </>

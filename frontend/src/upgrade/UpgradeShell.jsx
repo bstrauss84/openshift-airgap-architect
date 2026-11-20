@@ -483,11 +483,11 @@ export default function UpgradeShell({ onExit, onOpenMirroring = null }) {
                 isOpen
                 onClose={() => setYamlOpen(false)}
                 mode="imageset"
-                sourceLabel={yamlStage ? `Stage ${yamlStage.id.slice(1)} · ${yamlStage.release}` : "No stage"}
+                sourceLabel={stageViews.length ? null : "No stage"}
                 downloadName={yamlStage ? `stage-${yamlStage.id.slice(1)}-${yamlStage.release}-imageset-config.yaml` : null}
                 headerExtras={stageViews.length ? (
                   <label className="yaml-stage-select">
-                    <span>Stage shown</span>
+                    <span className="sr-only">Stage shown</span>
                     <select value={yamlStage?.id || ""} onChange={(e) => setYamlStageId(e.target.value)}>
                       {stageViews.map((v) => <option key={v.id} value={v.id}>Stage {v.id.slice(1)} · {v.release}</option>)}
                     </select>
@@ -508,7 +508,7 @@ export default function UpgradeShell({ onExit, onOpenMirroring = null }) {
                     {preview.draft.error ? <div className="subtle">The draft could not be rendered: {preview.draft.error}</div> : null}
                   </>
                 ) : null}
-                statusNote={preview.yaml && preview.validation ? `${preview.validation.summary} The same file is in the Handoff package.` : null}
+                statusNote={preview.yaml && preview.validation ? `${preview.validation.summary} The same file goes into the offline transfer.` : null}
                 loading={preview.loading || (Boolean(yamlStage?.linkedProfileId) && !yamlProfile)}
                 error={preview.error}
                 stale={preview.stale}

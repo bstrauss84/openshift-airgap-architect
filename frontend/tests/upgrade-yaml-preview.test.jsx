@@ -80,7 +80,10 @@ describe("Upgrade YAML preview", () => {
     fireEvent.click(screen.getByRole("button", { name: "Show YAML" }));
     await waitFor(() => expect(drawer().textContent).toContain("# p-s1 v1"));
     expect(drawer().textContent).not.toMatch(/No ImageSet configuration available yet/);
-    expect(drawer().textContent).toMatch(/The same file is in the Handoff package/);
+    expect(drawer().textContent).toMatch(/The same file goes into the offline transfer/);
+    // D01: the stage is named once (the selector), not again as a pill and a header label; no binary claim.
+    expect(drawer().textContent.split("Stage 1 ·").length - 1).toBe(1);
+    expect(drawer().textContent).not.toMatch(/verified with oc-mirror/);
     fireEvent.change(within(drawer()).getByRole("combobox"), { target: { value: "s2" } });
     await waitFor(() => expect(drawer().textContent).toContain("# p-s2 v1"));
     expect(drawer().textContent).not.toContain("# p-s1");
@@ -99,7 +102,8 @@ describe("Upgrade YAML preview", () => {
     await openContent();
     fireEvent.click(screen.getByRole("button", { name: "Show YAML" }));
     await waitFor(() => expect(drawer().textContent).toContain("# p-s1 v1"));
-    fireEvent.click(screen.getByRole("button", { name: /^Expand Stage 1 only: operators/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Expand Stage 1 only: differences/ }));
+    document.querySelector("details.upgrade-stage-full-controls").open = true;
     fireEvent.click(screen.getByRole("button", { name: /Choose operators for this stage only/ }));
     await waitFor(() => expect(drawer().textContent).toContain("# p-s1 v2"));
   });
@@ -151,9 +155,10 @@ describe("Upgrade YAML preview", () => {
     expect(dl).toBeDisabled();
     // The stage becomes valid (a profile change): the button enables itself.
     delete notReady["p-s1"];
-    fireEvent.click(screen.getByRole("button", { name: /^Expand Stage 1 only: operators/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Expand Stage 1 only: differences/ }));
+    document.querySelector("details.upgrade-stage-full-controls").open = true;
     fireEvent.click(screen.getByRole("button", { name: /Choose operators for this stage only/ }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Download it" })).toBeEnabled());
-    expect(screen.getByText(/Ready: validated against the oc-mirror v2 schema/)).toBeInTheDocument();
+    expect(screen.getByText(/Ready: structure checked against the oc-mirror v2 schema/)).toBeInTheDocument();
   });
 });

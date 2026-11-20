@@ -494,16 +494,19 @@ metadata:
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <h3 style={{ margin: 0, fontSize: '0.875rem', fontWeight: 600 }}>imageset-config.yaml</h3>
-            <span style={{
-              fontSize: '0.75rem',
-              padding: '2px 6px',
-              borderRadius: 3,
-              background: source === 'Uploaded' ? 'rgba(34, 197, 94, 0.1)' : 'rgba(59, 130, 246, 0.1)',
-              color: source === 'Uploaded' ? 'rgb(22, 163, 74)' : 'rgb(37, 99, 235)',
-              fontWeight: 500
-            }}>
-              {source}
-            </span>
+            {/* v2.3.0 D01: a caller whose header already names the source (Upgrade's stage selector) passes no label. */}
+            {source ? (
+              <span style={{
+                fontSize: '0.75rem',
+                padding: '2px 6px',
+                borderRadius: 3,
+                background: source === 'Uploaded' ? 'rgba(34, 197, 94, 0.1)' : 'rgba(59, 130, 246, 0.1)',
+                color: source === 'Uploaded' ? 'rgb(22, 163, 74)' : 'rgb(37, 99, 235)',
+                fontWeight: 500
+              }}>
+                {source}
+              </span>
+            ) : null}
             {draftNotice ? <span className="yaml-draft-badge">DRAFT</span> : null}
           </div>
           <button
