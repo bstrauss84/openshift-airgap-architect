@@ -15,9 +15,9 @@ import React from "react";
 export const CONTENT_STATE_TEXT = {
   planned: ["NOT_CHECKED", "○ not mirrored yet"],
   running: ["NOT_CHECKED", "… mirroring now"],
-  "mirrored-to-disk": ["PENDING", "▣ mirrored to disk — next: prepare the transfer"],
-  "transfer-prepared": ["PENDING", "⇢ transfer prepared — carry it across the air gap"],
-  "transfer-received": ["PENDING", "⇢ received — next: disk to mirror"],
+  "mirrored-to-disk": ["PENDING", "▣ mirrored to disk — next: Prepare offline transfer"],
+  "transfer-prepared": ["PENDING", "⇢ ready to carry — in the offline transfer"],
+  "transfer-received": ["PENDING", "⇢ received — next: load it into the registry"],
   "in-registry-unverified": ["WARNING", "⚠ in the registry, not confirmed by a destination check"],
   "registry-verified": ["VERIFIED", "✓ in the registry, every image confirmed"],
   "content-changed": ["WARNING", "⚠ changed since it was mirrored — mirror this stage again"],

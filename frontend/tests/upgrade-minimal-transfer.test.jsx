@@ -151,8 +151,9 @@ describe("Mirror & export (M01, M02, M05)", () => {
       "/offline-transfer": () => scope
     });
     const goTo = vi.fn();
-    render(<MirrorTab plan={plan()} highSide={false} onPlanChanged={() => {}} credentialKey={planCredentialKey("u-minplan0001")} onGoToStep={goTo} />);
-    const go = await screen.findByRole("button", { name: "Go to mirror registry" });
+    // Copy directly to registry: the registry is a to-do (with Make an offline transfer it is optional, so collapsed).
+    render(<MirrorTab plan={plan({ mirror: { registryUrl: null, method: "mirrorToMirror", catalogTag: "source" } })} highSide={false} onPlanChanged={() => {}} credentialKey={planCredentialKey("u-minplan0001")} onGoToStep={goTo} />);
+    const go = await screen.findByRole("button", { name: "Go to Mirror registry" });
     fireEvent.click(go);
     expect(document.activeElement).toBe(document.getElementById("upgrade-registry-u-minplan0001"));
     expect(goTo).not.toHaveBeenCalled();

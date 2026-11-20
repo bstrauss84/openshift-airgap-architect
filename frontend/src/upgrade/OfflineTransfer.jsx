@@ -33,7 +33,10 @@ export function PrepareOfflineTransfer({ plan, onGoToStage = null }) {
   const [allowCopy, setAllowCopy] = useState(false);
   const [jobId, setJobId] = useState(null);
   const load = useCallback(() => { fetchOfflineTransfer(plan.id).then(setScope).catch((e) => setError(String(e.message || e))); }, [plan.id]);
-  useEffect(() => { load(); }, [load, plan.updatedAt]);
+  // Runs finishing do not change the plan record, so refresh on what they DO change: each stage's content and output
+  // (E2E 2026-11-20: after "Mirror all", the card still said 0 of 3 ready and Prepare stayed disabled).
+  const stageSig = (plan.stageViews || []).map((v) => `${v.id}:${v.content?.state}:${v.output?.mirrored?.finishedAt || ""}:${v.output?.transfer?.dir || ""}`).join("|");
+  useEffect(() => { load(); }, [load, plan.updatedAt, stageSig]);
   const watch = useJobWatch(jobId, { onSettled: () => load() });
   const running = Boolean(jobId) && !watch.settled;
   if (!Array.isArray(scope?.stages)) return error ? <p className="note warning" role="alert">{error}</p> : null;

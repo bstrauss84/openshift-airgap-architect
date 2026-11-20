@@ -107,7 +107,7 @@ export const buildTransferManifest = ({ plan, stages, planPackageSha256, archite
   };
 };
 
-const gib = (n) => (n >= 1024 ** 3 ? `${(n / 1024 ** 3).toFixed(1)} GiB` : `${Math.max(1, Math.round(n / 1024 ** 2))} MiB`);
+const gib = (n) => (n >= 1024 ** 3 ? `${(n / 1024 ** 3).toFixed(1)} GiB` : n >= 1024 ** 2 ? `${Math.round(n / 1024 ** 2)} MiB` : `${Math.max(1, Math.round(n / 1024))} KiB`);
 /** README-FIRST.txt: the entry point a person opens first, on either side. */
 export const readmeFirst = (manifest, rootName) => [
   `OpenShift Airgap Architect — offline transfer for "${manifest.plan.name}"`,

@@ -10,7 +10,7 @@
  *
  * Developed with AI assistance from Claude (Anthropic).
  */
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState, useRef } from "react";
 import Button from "../components/Button.jsx";
 import Banner from "../components/Banner.jsx";
 import FieldLabelWithInfo from "../components/FieldLabelWithInfo.jsx";
@@ -90,8 +90,18 @@ export default function PathTab({ plan, supportedMinors, highSide, onPlanChanged
     }
   }, [plan.arch, source]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => { if (plan.currentChannel) loadCached(plan.currentChannel); }, [plan.currentChannel, loadCached]);
-  useEffect(() => { loadCached(newest); }, [newest, loadCached]);
+  // Beginner finding (E2E 2026-11-20): on a fresh connected install, choosing a channel showed no releases until
+  // "Load from the update service" was noticed and clicked. With the public source on the connected side, a
+  // channel that is not cached yet is fetched once, automatically (the same read-only, allowlisted request).
+  const autoTried = useRef(new Set());
+  const loadOrFetch = useCallback(async (ch) => {
+    const got = await loadCached(ch);
+    if (got || readOnly || highSide || source !== "public" || autoTried.current.has(`${ch}:${plan.arch}`)) return;
+    autoTried.current.add(`${ch}:${plan.arch}`);
+    try { setBusy(`refresh:${ch}`); await refreshGraph(ch, plan.arch); await loadCached(ch); } catch { /* the button stays offered, with the reason on retry */ } finally { setBusy(""); }
+  }, [loadCached, readOnly, highSide, source, plan.arch]);
+  useEffect(() => { if (plan.currentChannel) loadOrFetch(plan.currentChannel); }, [plan.currentChannel, loadOrFetch]);
+  useEffect(() => { if (plan.current) loadOrFetch(newest); else loadCached(newest); }, [newest, plan.current, loadOrFetch, loadCached]);
   useEffect(() => { if (plan.planningChannel) loadCached(plan.planningChannel); }, [plan.planningChannel, loadCached]);
 
   const currentGraph = plan.currentChannel ? graphs[key(plan.currentChannel)] : null;

@@ -159,6 +159,11 @@ describe("Prepare offline transfer (connected side)", () => {
     assert.match(readme, /COMPLETE: all 3 stages/);
     assert.match(readme, /sha256sum -c SHA256SUMS/);
     assert.match(readme, /do not prove who made them/, "never implies signing");
+    // P01: the plan's own README tells the same story (no stale "receive in Mirroring, then import the plan").
+    const planReadme = fs.readFileSync(path.join(root, "plan", "README.txt"), "utf8");
+    assert.match(planReadme, /does NOT contain the mirrored content/);
+    assert.match(planReadme, /Receive offline transfer/);
+    assert.doesNotMatch(planReadme, /Mirroring > Receive transfer/);
     // Root checksums cover every non-archive file and are correct.
     const lines = fs.readFileSync(path.join(root, "SHA256SUMS"), "utf8").trim().split("\n");
     for (const l of lines) { const [sum, rel] = l.split("  "); assert.equal(sha256(fs.readFileSync(path.join(root, rel))), sum, rel); }

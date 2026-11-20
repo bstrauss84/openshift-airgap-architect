@@ -89,7 +89,7 @@ function CheckRow({ c, onAction, onAttest, attestText, readOnly, plan, part = "b
         <strong>{c.title}</strong>
         <span className="upgrade-check-actions">
           {c.action?.kind === "import" ? <Button variant="secondary" className="mini" onClick={() => onAction(c.action)} disabled={readOnly}>{c.action.inventoryKind === "bundle" || guide?.bundle ? "Upload the readiness bundle" : "Import cluster evidence"}</Button> : null}
-          {c.action?.kind === "step" ? <Button variant="secondary" className="mini" onClick={() => onAction(c.action)}>{c.action.field && ((part === "mirror" && c.action.step === "mirror") || (part === "cluster" && c.action.step === "update")) ? `Go to ${c.title.toLowerCase()}` : `Go to ${STEP_LABEL[c.action.step] || c.action.step}`}</Button> : null}
+          {c.action?.kind === "step" ? <Button variant="secondary" className="mini" onClick={() => onAction(c.action)}>{c.action.field && ((part === "mirror" && c.action.step === "mirror") || (part === "cluster" && c.action.step === "update")) ? `Go to ${c.title}` : `Go to ${STEP_LABEL[c.action.step] || c.action.step}`}</Button> : null}
           {hasDetails ? <Button variant="tertiary" className="mini" aria-expanded={open} onClick={() => setOpen((v) => !v)}>{open ? "Hide details" : "Details"}</Button> : null}
           {guide ? <Button variant="tertiary" className="mini" aria-expanded={guideOpen} onClick={() => setGuideOpen((v) => !v)} aria-label={`${guideOpen ? "Hide" : "How to check"}: ${c.title}`}>{guideOpen ? "Hide guide" : "How to check"}</Button> : null}
         </span>
@@ -225,6 +225,9 @@ export default function ReadinessTab({ plan, onPlanChanged, credentialKey = null
   const ACT = new Set(["BLOCKED", "WARNING", "PENDING", "NOT_CHECKED"]);
   const actionable = clusterChecks.filter((c) => ACT.has(c.state));
   const rest = clusterChecks.filter((c) => !ACT.has(c.state));
+  const mirrorAll = [...local, ...routeChecks];
+  const mirrorTodo = mirrorAll.filter((c) => c.state === "BLOCKED" || c.state === "PENDING");
+  const mirrorRest = mirrorAll.filter((c) => !(c.state === "BLOCKED" || c.state === "PENDING"));
   const todo = local.filter((c) => c.state === "PENDING").length + routeChecks.filter((c) => c.state === "BLOCKED" || c.state === "PENDING").length;
   const s = data.summary || {};
   return (
@@ -234,9 +237,19 @@ export default function ReadinessTab({ plan, onPlanChanged, credentialKey = null
       <section className="card" aria-labelledby={`upgrade-ready-mirror-${plan.id}`}>
         <h3 id={`upgrade-ready-mirror-${plan.id}`}>Before mirroring</h3>
         <p className="subtle" role="status">{todo ? `${todo} thing(s) to do before the stages can be mirrored.` : "Ready to mirror. Each job still runs its own preflight (storage, tools, registry trust) right before it starts."}</p>
+        {/* Only what blocks or needs doing before mirroring; the rest (verified, informational) one click away. Route
+            risks do not affect mirroring — they were acknowledged on Plan route — so they are not "warnings" here. */}
         <ul className="upgrade-check-list">
-          {[...local, ...routeChecks].map((c) => <CheckRow part={part} key={c.id} c={c} plan={plan} onAction={onAction} onAttest={toggle} attestText={data.attestable?.[c.id]} readOnly={readOnly} />)}
+          {mirrorTodo.map((c) => <CheckRow part={part} key={c.id} c={c} plan={plan} onAction={onAction} onAttest={toggle} attestText={data.attestable?.[c.id]} readOnly={readOnly} />)}
         </ul>
+        {mirrorRest.length ? (
+          <details className="upgrade-checks-rest">
+            <summary>{mirrorTodo.length ? `The other ${mirrorRest.length}` : `All ${mirrorRest.length}`} check{mirrorRest.length === 1 ? "" : "s"} (done or for information)</summary>
+            <ul className="upgrade-check-list">
+              {mirrorRest.map((c) => <CheckRow part={part} key={c.id} c={c.id === "route" && c.state === "WARNING" ? { ...c, state: "NOT_CHECKED", detail: "The route includes updates with a known risk (see Plan route). Mirroring is not affected." } : c} plan={plan} onAction={onAction} onAttest={toggle} attestText={data.attestable?.[c.id]} readOnly={readOnly} />)}
+            </ul>
+          </details>
+        ) : null}
       </section>
       ) : null}
       {part !== "mirror" ? (
