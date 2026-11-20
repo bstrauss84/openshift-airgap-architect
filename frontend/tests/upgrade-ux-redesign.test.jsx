@@ -74,7 +74,7 @@ describe("the reviewed confirmation (replaces “Running work that will be stopp
     fireEvent.click(within(d).getByRole("button", { name: "Show paths" }));
     expect(within(d).getByText("/data/oc-mirror/profiles/p-s2/archives")).toBeInTheDocument();
     fireEvent.click(within(d).getByRole("button", { name: "Start 3 mirror-to-disk jobs" }));
-    expect(onConfirm).toHaveBeenCalledWith([], null);
+    expect(onConfirm).toHaveBeenCalledWith([], null, null);
   });
 
   it("one stage reads as one job", () => {
@@ -102,7 +102,7 @@ describe("the reviewed confirmation (replaces “Running work that will be stopp
     fireEvent.click(boxes[1]);
     expect(start).toBeEnabled();
     fireEvent.click(start);
-    expect(onConfirm).toHaveBeenCalledWith([catalogs[0].destination, catalogs[1].destination], null);
+    expect(onConfirm).toHaveBeenCalledWith([catalogs[0].destination, catalogs[1].destination], null, null);
   });
 });
 

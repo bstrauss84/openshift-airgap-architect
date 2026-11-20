@@ -122,6 +122,9 @@ export const upgradeSequenceSchema = z.object({
   mirrorPullSecret: secretText.optional(),
   destinationAuth: z.enum(["credentials", "anonymous"]).optional(),
   advanced: z.record(z.string().max(64), z.unknown()).optional(),
+  // v2.3.0 M03: optional per-stage overrides of the run options, merged over the global ones for that stage only
+  // (each stage's run still validates the merged options with the Mirroring run schema).
+  stageAdvanced: z.record(z.string().regex(/^s[0-9]{1,2}$/), z.record(z.string().max(64), z.unknown())).optional(),
   previewToken: z.string().regex(/^[a-f0-9]{64}$/).optional()
 }).strict();
 

@@ -158,3 +158,24 @@ describe("Mirror & export (M01, M02, M05)", () => {
     expect(goTo).not.toHaveBeenCalled();
   });
 });
+
+import { MirrorJobsDialog } from "../src/upgrade/MirrorTab.jsx";
+describe("one run review with global and per-stage options (M03)", () => {
+  const preview = { mode: "mirrorToDisk", token: "t".repeat(64), stages: [{ stageId: "s1", release: "4.20.44", operators: 2, catalogMinor: "4.20", destination: "/d/s1" }, { stageId: "s2", release: "4.21.40", operators: 2, catalogMinor: "4.21", destination: "/d/s2" }] };
+  it("global options for every job, an override for one stage, both validated; storage and configuration are explained", () => {
+    const onConfirm = vi.fn();
+    render(<MirrorJobsDialog plan={plan()} review={{ preview, catalogs: [] }} sourceReady destReady={false} busy={false} error="" onCancel={() => {}} onConfirm={onConfirm} />);
+    const d = screen.getByRole("dialog");
+    expect(d.textContent).toMatch(/Where this stage's archives will be written/);
+    expect(d.textContent).toMatch(/structure-checked against the oc-mirror v2 schema/);
+    fireEvent.change(within(d).getByLabelText("Parallel images", { selector: "#upgrade-runopt-u-minplan0001-all-parallelImages" }), { target: { value: "2" } });
+    fireEvent.change(within(d).getByRole("combobox", { name: "Add an override for a stage" }), { target: { value: "s2" } });
+    const over = d.querySelector("#upgrade-runopt-u-minplan0001-s2-parallelImages");
+    fireEvent.change(over, { target: { value: "11" } });
+    expect(within(d).getByRole("alert").textContent).toMatch(/Stage 2: Parallel images: a whole number from 1 to 10/);
+    expect(within(d).getByRole("button", { name: /^Start 2/ })).toBeDisabled();
+    fireEvent.change(over, { target: { value: "6" } });
+    fireEvent.click(within(d).getByRole("button", { name: /^Start 2/ }));
+    expect(onConfirm).toHaveBeenCalledWith([], { parallelImages: 2 }, { s2: { parallelImages: 6 } });
+  });
+});

@@ -6051,7 +6051,7 @@ const startUpgradeSequence = async (plan, input) => {
             registryUrl: preview.json.stages[i].destination, mirrorAuthSource: "inline", verifyDestination: true,
             ...(credentials.destinationAuth === "anonymous" ? { destinationAuth: "anonymous" } : credentials.mirrorPullSecret ? { mirrorPullSecret: credentials.mirrorPullSecret } : {})
           } : {}),
-          ...(input.advanced ? { advanced: input.advanced } : {})
+          ...(input.advanced || input.stageAdvanced?.[st.stageId] ? { advanced: { ...(input.advanced || {}), ...(input.stageAdvanced?.[st.stageId] || {}) } } : {})
         };
         updateJob(jobId, { message: `Stage ${i + 1} of ${stagesMeta.length} (${st.release}): preflight…`, progress: Math.round((i / stagesMeta.length) * 100) });
         let pre;

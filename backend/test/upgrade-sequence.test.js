@@ -56,6 +56,7 @@ if (args.includes("version")) { console.log(JSON.stringify({ clientVersion: { gi
 else {
   const cfg = fs.readFileSync(args[args.indexOf("--config") + 1], "utf8");
   if (process.env.STUB_ORDER) fs.appendFileSync(process.env.STUB_ORDER, (cfg.match(/minVersion: (\\S+)/) || [])[1] + "\\n");
+  if (process.env.STUB_ARGS) fs.appendFileSync(process.env.STUB_ARGS, JSON.stringify(args) + "\\n");
   if (process.env.STUB_FAIL_RELEASE && cfg.includes("minVersion: " + process.env.STUB_FAIL_RELEASE)) { console.log("synthetic failure"); process.exitCode = 1; }
   else {
     const dest = args.find((a) => a.startsWith("file://") && args[args.indexOf(a) - 1] !== "--workspace" && args[args.indexOf(a) - 1] !== "--from");
@@ -82,7 +83,7 @@ else {
   }
 });
 after(async () => {
-  for (const k of ["STUB_SLEEP_MS", "STUB_FAIL_RELEASE", "STUB_ORDER"]) delete process.env[k];
+  for (const k of ["STUB_SLEEP_MS", "STUB_FAIL_RELEASE", "STUB_ORDER", "STUB_ARGS"]) delete process.env[k];
   await resetMirroringForTests();
   await resetUpgradeForTests();
   await closeTestServer(server);
@@ -90,7 +91,7 @@ after(async () => {
   fs.rmSync(stubDir, { recursive: true, force: true });
 });
 beforeEach(async () => {
-  for (const k of ["STUB_SLEEP_MS", "STUB_FAIL_RELEASE", "STUB_ORDER"]) delete process.env[k];
+  for (const k of ["STUB_SLEEP_MS", "STUB_FAIL_RELEASE", "STUB_ORDER", "STUB_ARGS"]) delete process.env[k];
   await resetMirroringForTests();
   await resetUpgradeForTests();
 });
@@ -141,6 +142,34 @@ describe("stage sequences", () => {
     const dump = JSON.stringify(db.prepare("SELECT * FROM jobs").all()) + JSON.stringify(db.prepare("SELECT * FROM app_state").all());
     assert.equal(dump.includes(CANARY), false, "no credential in the database");
     assert.equal(dump.includes(Buffer.from(`u:${CANARY}`).toString("base64")), false);
+  });
+
+  test("M03: global run options apply to every stage; a per-stage override changes that stage only", async () => {
+    const plan = await stagedPlan();
+    const argsFile = path.join(stubDir, `args-${Date.now()}.jsonl`);
+    process.env.STUB_ARGS = argsFile;
+    const preview = await review(plan, { mode: "mirrorToDisk" });
+    const start = await api("POST", `/api/upgrade/plans/${plan.id}/sequence`, { mode: "mirrorToDisk", rhPullSecret: SECRET, previewToken: preview.token, advanced: { parallelImages: 2, retryTimes: 3 }, stageAdvanced: { s2: { parallelImages: 6 } } });
+    assert.equal(start.status, 202, JSON.stringify(start.json));
+    const seq = await settle(start.json.jobId);
+    assert.equal(seq.status, "completed", seq.message);
+    // What oc-mirror was actually given, run by run (the stub records its argv).
+    const runs = fs.readFileSync(argsFile, "utf8").trim().split("\n").map((l) => JSON.parse(l)).filter((a) => !a.includes("version"));
+    const flag = (a, f) => (a.includes(f) ? a[a.indexOf(f) + 1] : null);
+    assert.deepEqual(runs.map((a) => flag(a, "--parallel-images")), ["2", "6", "2"]);
+    assert.deepEqual(runs.map((a) => flag(a, "--retry-times")), ["3", "3", "3"]);
+  });
+
+  test("M03: a per-stage override outside oc-mirror's limits stops that stage before anything runs", async () => {
+    const plan = await stagedPlan();
+    const preview = await review(plan, { mode: "mirrorToDisk" });
+    const start = await api("POST", `/api/upgrade/plans/${plan.id}/sequence`, { mode: "mirrorToDisk", rhPullSecret: SECRET, previewToken: preview.token, stageAdvanced: { s1: { parallelImages: 32 } } });
+    const seq = await settle(start.json.jobId);
+    assert.equal(seq.status, "failed");
+    const st = getJobMetadata(start.json.jobId).stages;
+    assert.ok(["preflight-blocked", "refused", "failed"].includes(st[0].state), st[0].state);
+    assert.equal(st[0].jobId ?? null, null, "no oc-mirror run started for the invalid stage");
+    assert.deepEqual(st.slice(1).map((x) => x.state), ["not-run", "not-run"]);
   });
 
   test("stops at the first failed stage; later stages are not run", async () => {

@@ -102,22 +102,46 @@ export function StageFiles({ plan, view, profile, onOpenRun, onProfileChanged, m
 const METHOD_NAME = Object.fromEntries(METHODS.map(([k, l]) => [k, l]));
 const JOB_STATE = { pending: "waiting", running: "running", "mirrored-to-disk": "✓ mirrored to disk", "registry-verified": "✓ in the registry, verified", "preflight-blocked": "✕ preflight blocked", refused: "✕ refused", failed: "✕ failed", stopped: "■ stopped", "not-run": "not run", "registry-unverified": "✕ not verified in the registry" };
 
+const BLANK_OPTS = { parallelImages: "", parallelLayers: "", retryTimes: "", imageTimeout: "" };
+const OPT_FIELDS = [["parallelImages", "Parallel images", `${OC_MIRROR_CLI_LIMITS.parallelImages.min}–${OC_MIRROR_CLI_LIMITS.parallelImages.max}`], ["parallelLayers", "Parallel layers", `${OC_MIRROR_CLI_LIMITS.parallelLayers.min}–${OC_MIRROR_CLI_LIMITS.parallelLayers.max}`], ["retryTimes", "Retries per image", "0–10"], ["imageTimeout", "Image timeout", "e.g. 10m"]];
+/** Run options as typed → { errors, advanced } (blank = oc-mirror's default). Validated again on the server. */
+export const validateRunOptions = (opts) => {
+  const errors = [];
+  const advanced = {};
+  for (const k of ["parallelImages", "parallelLayers"]) {
+    if (opts[k] === "" || opts[k] == null) continue;
+    const n = Number(opts[k]);
+    if (!isWithinCliLimit(k, n)) errors.push(`${k === "parallelImages" ? "Parallel images" : "Parallel layers"}: a whole number from ${OC_MIRROR_CLI_LIMITS[k].min} to ${OC_MIRROR_CLI_LIMITS[k].max}.`); else advanced[k] = n;
+  }
+  if (opts.retryTimes !== "" && opts.retryTimes != null) { const n = Number(opts.retryTimes); if (!Number.isInteger(n) || n < 0 || n > 10) errors.push("Retries: a whole number from 0 to 10."); else advanced.retryTimes = n; }
+  if (opts.imageTimeout !== "" && opts.imageTimeout != null) { if (!/^\d{1,4}(s|m|h)$/.test(String(opts.imageTimeout).trim())) errors.push("Image timeout: a duration such as 10m, 600s or 1h."); else advanced.imageTimeout = String(opts.imageTimeout).trim(); }
+  return { errors, advanced };
+};
+function RunOptionFields({ opts, onChange, idPrefix }) {
+  return (
+    <div className="upgrade-run-options-grid">
+      {OPT_FIELDS.map(([k, label, ph]) => (
+        <label key={k} className="upgrade-run-option" htmlFor={`${idPrefix}-${k}`}>
+          <span>{label}</span>
+          <input id={`${idPrefix}-${k}`} type="text" inputMode={k === "imageTimeout" ? "text" : "numeric"} value={opts[k]} placeholder={ph} onChange={(e) => onChange({ ...opts, [k]: e.target.value })} />
+        </label>
+      ))}
+    </div>
+  );
+}
+
 /** The reviewed confirmation for one or several stage jobs (replaces the old "Running work that will be stopped" dialog). */
 export function MirrorJobsDialog({ plan, review, sourceReady, destReady, destAnonymous, busy, error, onCancel, onConfirm }) {
   const [acks, setAcks] = useState({});
   const [showPaths, setShowPaths] = useState(false);
-  const [opts, setOpts] = useState({ parallelImages: "", parallelLayers: "", retryTimes: "", imageTimeout: "" });
-  useEffect(() => { setAcks({}); setShowPaths(false); setOpts({ parallelImages: "", parallelLayers: "", retryTimes: "", imageTimeout: "" }); }, [review?.preview?.token]);
-  // Advanced run options for these jobs (owner item 7): blank = oc-mirror's own default. Validated here and again on the server.
-  const optErrors = [];
-  const advanced = {};
-  for (const k of ["parallelImages", "parallelLayers"]) {
-    if (opts[k] === "") continue;
-    const n = Number(opts[k]);
-    if (!isWithinCliLimit(k, n)) optErrors.push(`${k === "parallelImages" ? "Parallel images" : "Parallel layers"}: a whole number from ${OC_MIRROR_CLI_LIMITS[k].min} to ${OC_MIRROR_CLI_LIMITS[k].max}.`); else advanced[k] = n;
-  }
-  if (opts.retryTimes !== "") { const n = Number(opts.retryTimes); if (!Number.isInteger(n) || n < 0 || n > 10) optErrors.push("Retries: a whole number from 0 to 10."); else advanced.retryTimes = n; }
-  if (opts.imageTimeout !== "") { if (!/^\d{1,4}(s|m|h)$/.test(opts.imageTimeout.trim())) optErrors.push("Image timeout: a duration such as 10m, 600s or 1h."); else advanced.imageTimeout = opts.imageTimeout.trim(); }
+  const [opts, setOpts] = useState(BLANK_OPTS);
+  // M03: optional per-stage overrides, merged over the options above for that stage only.
+  const [stageOpts, setStageOpts] = useState({});
+  useEffect(() => { setAcks({}); setShowPaths(false); setOpts(BLANK_OPTS); setStageOpts({}); }, [review?.preview?.token]);
+  const { errors: globalErrors, advanced } = validateRunOptions(opts);
+  const stageChecks = Object.entries(stageOpts).map(([id, o]) => ({ id, ...validateRunOptions(o) }));
+  const optErrors = [...globalErrors, ...stageChecks.flatMap((c) => c.errors.map((e) => `Stage ${c.id.slice(1)}: ${e}`))];
+  const stageAdvanced = Object.fromEntries(stageChecks.filter((c) => Object.keys(c.advanced).length).map((c) => [c.id, c.advanced]));
   if (!review) return null;
   const { preview, catalogs = [] } = review;
   const m2m = preview.mode === "mirrorToMirror";
@@ -147,6 +171,9 @@ export function MirrorJobsDialog({ plan, review, sourceReady, destReady, destAno
         <p className="modal-copy">One archive folder per stage, on this server. <Button variant="secondary" className="mini" aria-expanded={showPaths} onClick={() => setShowPaths((v) => !v)}>{showPaths ? "Hide paths" : "Show paths"}</Button></p>
       )}
       {!m2m && showPaths ? <ul className="upgrade-paths">{preview.stages.map((s) => <li key={s.stageId}>Stage {s.stageId.slice(1)}: <code>{s.destination}</code></li>)}</ul> : null}
+      {!m2m ? <p className="modal-copy subtle">Another disk? Before a stage&apos;s first run, choose its location under <em>Where this stage&apos;s archives will be written</em> on the stage row (any folder the server can write; in a container, a mounted volume).</p> : null}
+      <h4>What each job mirrors</h4>
+      <p className="modal-copy">Each stage&apos;s own ImageSetConfiguration, structure-checked against the oc-mirror v2 schema — the file <em>Show YAML</em> displays for that stage.</p>
       {m2m && replaceable.length ? (
         <div className="upgrade-overwrite">
           <h4>Catalog tags that would be replaced</h4>
@@ -167,15 +194,29 @@ export function MirrorJobsDialog({ plan, review, sourceReady, destReady, destAno
       <p className="modal-copy">Architect checks, right before each job: the oc-mirror tool, free space where the {m2m ? "workspace" : "archives"} go, the Red Hat pull secret{m2m ? ", and that your registry answers and is trusted" : ""}. If a check fails, that job does not start and nothing is downloaded{n > 1 ? "; later stages are not started either" : ""}. The reason is shown on the stage.</p>
       <details className="upgrade-run-options">
         <summary>Run options for {n === 1 ? "this job" : "these jobs"} (advanced, optional)</summary>
-        <p className="subtle">Leave blank to use oc-mirror&apos;s defaults (parallel images {OC_MIRROR_CLI_LIMITS.parallelImages.default}, parallel layers {OC_MIRROR_CLI_LIMITS.parallelLayers.default}). Slow or unreliable links: fewer parallel downloads and more retries. A stage&apos;s own saved options are under <em>Run history, logs and options</em>.</p>
-        <div className="upgrade-run-options-grid">
-          {[["parallelImages", "Parallel images", `${OC_MIRROR_CLI_LIMITS.parallelImages.min}–${OC_MIRROR_CLI_LIMITS.parallelImages.max}`], ["parallelLayers", "Parallel layers", `${OC_MIRROR_CLI_LIMITS.parallelLayers.min}–${OC_MIRROR_CLI_LIMITS.parallelLayers.max}`], ["retryTimes", "Retries per image", "0–10"], ["imageTimeout", "Image timeout", "e.g. 10m"]].map(([k, label, ph]) => (
-            <label key={k} className="upgrade-run-option">
-              <span>{label}</span>
-              <input type="text" inputMode={k === "imageTimeout" ? "text" : "numeric"} value={opts[k]} placeholder={ph} onChange={(e) => setOpts((o) => ({ ...o, [k]: e.target.value }))} />
-            </label>
-          ))}
-        </div>
+        <p className="subtle">Leave blank to use oc-mirror&apos;s defaults (parallel images {OC_MIRROR_CLI_LIMITS.parallelImages.default}, parallel layers {OC_MIRROR_CLI_LIMITS.parallelLayers.default}). Slow or unreliable links: fewer parallel downloads and more retries.</p>
+        <p className="upgrade-run-options-scope"><strong>{n === 1 ? "For this job" : `For all ${n} jobs`}</strong></p>
+        <RunOptionFields opts={opts} onChange={setOpts} idPrefix={`upgrade-runopt-${plan.id}-all`} />
+        {n > 1 ? (
+          <div className="upgrade-stage-overrides">
+            <p className="upgrade-run-options-scope"><strong>Different options for one stage</strong> <span className="subtle">(optional; replaces the values above for that stage only)</span></p>
+            {Object.keys(stageOpts).map((id) => (
+              <div key={id} className="upgrade-stage-override">
+                <p>Stage {id.slice(1)} · {preview.stages.find((x) => x.stageId === id)?.release} <Button variant="tertiary" className="mini" onClick={() => setStageOpts((m) => { const c = { ...m }; delete c[id]; return c; })}>Remove override</Button></p>
+                <RunOptionFields opts={stageOpts[id]} onChange={(o) => setStageOpts((m) => ({ ...m, [id]: o }))} idPrefix={`upgrade-runopt-${plan.id}-${id}`} />
+              </div>
+            ))}
+            {preview.stages.some((x) => !stageOpts[x.stageId]) ? (
+              <label className="upgrade-stage-override-add">
+                <span className="sr-only">Add an override for a stage</span>
+                <select value="" aria-label="Add an override for a stage" onChange={(e) => { if (e.target.value) setStageOpts((m) => ({ ...m, [e.target.value]: { ...BLANK_OPTS } })); }}>
+                  <option value="">Add an override for a stage…</option>
+                  {preview.stages.filter((x) => !stageOpts[x.stageId]).map((x) => <option key={x.stageId} value={x.stageId}>Stage {x.stageId.slice(1)} · {x.release}</option>)}
+                </select>
+              </label>
+            ) : null}
+          </div>
+        ) : null}
         {optErrors.length ? <p className="field-error" role="alert">{optErrors.join(" ")}</p> : null}
       </details>
       <h4>Credentials used</h4>
@@ -189,7 +230,7 @@ export function MirrorJobsDialog({ plan, review, sourceReady, destReady, destAno
       <p className="modal-copy">Your cluster is not updated or contacted. {m2m ? "Content placed in the registry is not activated in any cluster. " : ""}Other plans and Mirroring profiles are not changed.</p>
       <div className="actions">
         <Button variant="secondary" onClick={onCancel}>Cancel</Button>
-        <Button variant="primary" disabled={busy || problems.length > 0 || !allAcked || optErrors.length > 0} onClick={() => onConfirm(replaceable.map((c) => c.destination), Object.keys(advanced).length ? advanced : null)}>
+        <Button variant="primary" disabled={busy || problems.length > 0 || !allAcked || optErrors.length > 0} onClick={() => onConfirm(replaceable.map((c) => c.destination), Object.keys(advanced).length ? advanced : null, Object.keys(stageAdvanced).length ? stageAdvanced : null)}>
           {busy ? "Starting…" : `Start ${n} ${verb} job${n === 1 ? "" : "s"}`}
         </Button>
       </div>
@@ -278,7 +319,7 @@ export default function MirrorTab({ plan, highSide, onPlanChanged, credentialKey
       setError(String(err.message || err));
     }
   };
-  const start = async (acknowledgedOverwrites, advanced = null) => {
+  const start = async (acknowledgedOverwrites, advanced = null, stageAdvanced = null) => {
     setBusy(true);
     setReviewError("");
     try {
@@ -288,7 +329,8 @@ export default function MirrorTab({ plan, highSide, onPlanChanged, credentialKey
         ...(method === "mirrorToMirror" ? destCred.body : {}),
         previewToken: review.preview.token,
         ...(acknowledgedOverwrites.length ? { acknowledgedOverwrites } : {}),
-        ...(advanced ? { advanced } : {})
+        ...(advanced ? { advanced } : {}),
+        ...(stageAdvanced ? { stageAdvanced } : {})
       });
       setJobId(r.jobId);
       setReview(null);
