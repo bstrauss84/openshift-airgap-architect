@@ -145,6 +145,16 @@ export function evaluateReadiness(plan, { pathStatus = "none", stageViews = [], 
       : check("evidence-age", "VERIFIED", "Cluster evidence age", `The cluster evidence was ${label} (${hours ? `${hours} h` : "less than an hour"} ago). Collect it again right before each update.`));
   }
   const crossesMinorHop = (path?.hops || []).some((h) => h.kind === "minor");
+  // v2.3.0 T10: evidence that Architect's collector did not produce (a sample, a hand-edited file) is labelled as
+  // such on every view, so it is never read as the customer's cluster.
+  if (inv?.source === "bundle") {
+    const ours = /^oaa-readiness-collector\/\d+$/.test(inv.collector || "");
+    checks.push(ours
+      ? check("evidence-source", "VERIFIED", "Where the evidence came from", `Produced by Architect's read-only collector (${inv.collector}).`)
+      : check("evidence-source", "WARNING", "Where the evidence came from", `Not produced by Architect's collector: it says “${inv.collector || "no collector named"}”. Treat it as a sample, not as your cluster's state; run the collector on your cluster and upload its file.`, { synthetic: /synthetic|sample/i.test(inv.collector || "") }));
+  }
+  // R03: one compact pattern per blocker — problem, why it blocks, how to inspect, who fixes it, how to recheck.
+  const RECHECK = "Run the collector again (or upload a new readiness file).";
   if (inv?.clusterOperators) {
     const cos = inv.clusterOperators;
     const c = (co, t) => co.conditions.find((x) => x.type === t);
@@ -152,14 +162,26 @@ export function evaluateReadiness(plan, { pathStatus = "none", stageViews = [], 
     const degraded = cos.filter((co) => c(co, "Degraded")?.status === "True");
     const notUp = cos.filter((co) => c(co, "Upgradeable")?.status === "False");
     const progressing = cos.filter((co) => c(co, "Progressing")?.status === "True");
-    const names = (l) => l.map((co) => `${co.name}${c(co, "Upgradeable")?.status === "False" && l === notUp ? ` (${c(co, "Upgradeable").reason || "no reason"})` : ""}`).join(", ");
-    if (!cos.length) checks.push(check("cluster-operators", "NOT_CHECKED", "Cluster operators", "The bundle lists no cluster operators."));
-    else if (down.length || degraded.length) checks.push(check("cluster-operators", "BLOCKED", "Cluster operators", `${down.length ? `Not available: ${names(down)}. ` : ""}${degraded.length ? `Degraded: ${names(degraded)}.` : ""}`.trim()));
-    else if (notUp.length) checks.push(check("cluster-operators", crossesMinorHop ? "BLOCKED" : "WARNING", "Cluster operators", `Upgradeable=False: ${names(notUp)}.${crossesMinorHop ? " Minor-version updates are blocked until this is resolved (for olm, an installed operator does not allow the next minor; update or remove it first)." : " This blocks minor updates only."}`));
-    else if (progressing.length) checks.push(check("cluster-operators", "WARNING", "Cluster operators", `Still progressing: ${names(progressing)}. Wait until they settle before starting an update.`));
-    else checks.push(check("cluster-operators", "VERIFIED", "Cluster operators", `All ${cos.length} cluster operators are available, not degraded and not blocking updates.`));
+    // The condition's own words (reason and message, as the collector keeps them): for olm the message names the
+    // Operator (CSV) that blocks the minor update.
+    const said = (co, t) => { const x = c(co, t); return x ? `${x.reason || "no reason given"}${x.message ? `: ${String(x.message).slice(0, 200)}` : ""}` : ""; };
+    const list = (l, t) => l.map((co) => `${co.name} (${said(co, t)})`).join("; ");
+    const T = "Cluster operators (OpenShift platform)";
+    const who = "A cluster administrator. These are OpenShift's own components: they cannot be uninstalled or chosen. Fix the cause the condition names (Red Hat's documentation for that component; open a support case if it does not clear).";
+    const inspect = ["oc get clusteroperators", "oc describe clusteroperator <name>"];
+    const olmBlocks = notUp.some((co) => co.name === "olm");
+    if (!cos.length) checks.push(check("cluster-operators", "NOT_CHECKED", T, "The bundle lists no cluster operators."));
+    else if (down.length || degraded.length) checks.push(check("cluster-operators", "BLOCKED", T, `${down.length ? `Not available: ${list(down, "Available")}. ` : ""}${degraded.length ? `Degraded: ${list(degraded, "Degraded")}.` : ""}`.trim(), { fix: {
+      why: "An update started while a platform component is unavailable or degraded usually stops part-way.", inspect, who, recheck: RECHECK } }));
+    else if (notUp.length) checks.push(check("cluster-operators", crossesMinorHop ? "BLOCKED" : "WARNING", T, `Upgradeable=False: ${list(notUp, "Upgradeable")}.${crossesMinorHop ? "" : " This blocks minor updates only."}`, { fix: {
+      why: crossesMinorHop ? "The cluster version operator does not start a minor update while a platform operator reports Upgradeable=False." : "It blocks minor updates only; z-stream updates can proceed.",
+      inspect: olmBlocks ? [...inspect, "oc get clusteroperator olm -o jsonpath='{.status.conditions[?(@.type==\"Upgradeable\")].message}'"] : inspect,
+      who: olmBlocks ? "For olm: the cause is an installed OLM Operator, not olm itself — see Installed Operators (OLM) for which one and how to update it. For any other: " + who : who,
+      recheck: RECHECK } }));
+    else if (progressing.length) checks.push(check("cluster-operators", "WARNING", T, `Still progressing: ${progressing.map((co) => co.name).join(", ")}. Wait until they settle before starting an update.`));
+    else checks.push(check("cluster-operators", "VERIFIED", T, `All ${cos.length} cluster operators are available, not degraded and not blocking updates.`));
   } else if (inv?.source === "bundle") {
-    checks.push(check("cluster-operators", "NOT_CHECKED", "Cluster operators", `The bundle could not read cluster operators (${inv.sections?.clusteroperators?.reason || inv.sections?.clusteroperators?.state || "missing"}).`));
+    checks.push(check("cluster-operators", "NOT_CHECKED", "Cluster operators (OpenShift platform)", `The bundle could not read cluster operators (${inv.sections?.clusteroperators?.reason || inv.sections?.clusteroperators?.state || "missing"}).`));
   }
   if (!inv?.machineConfigPools?.length) checks.push(check("mcp-health", "NOT_CHECKED", "Machine config pools", "Import `oc get mcp -o json` to check that no pool is degraded or still updating."));
   else {
@@ -183,11 +205,17 @@ export function evaluateReadiness(plan, { pathStatus = "none", stageViews = [], 
     const first = minorTargets[0];
     const now1 = blockers.filter((x) => x.hit === first);
     const fmt = (l) => l.map(({ c, hit }) => `${c.name} (maximum ${c.maxOpenShiftVersion}; blocks the update to ${hit})`).join(", ");
+    const fix = {
+      why: "OLM sets the olm cluster operator to Upgradeable=False, so the minor update cannot start.",
+      inspect: ["oc get csv -A", "oc get subscriptions.operators.coreos.com -A"],
+      who: `The operator's owner: update it to a version that allows the next minor, from that stage's mirrored catalog (change the channel if it is version-named; approve the InstallPlan if approval is Manual). Removing an operator can delete the data it manages — follow the product's documentation first.`,
+      recheck: RECHECK
+    };
     opCheck = now1.length
-      ? check("operator-compat", "BLOCKED", "Operator compatibility", `Installed operators that do not allow the next minor: ${fmt(now1)}. Update each to a version that allows ${first} (change its channel if the channel is version-named) before that update.${blockers.length > now1.length ? ` Later on the route: ${fmt(blockers.filter((x) => x.hit !== first))}.` : ""}`)
-      : check("operator-compat", "WARNING", "Operator compatibility", `Not blocking the first update, but must be updated before a later one: ${fmt(blockers)}.`);
+      ? check("operator-compat", "BLOCKED", "Installed Operators (OLM)", `Installed operators that do not allow the next minor: ${fmt(now1)}. Update each to a version that allows ${first} (change its channel if the channel is version-named) before that update.${blockers.length > now1.length ? ` Later on the route: ${fmt(blockers.filter((x) => x.hit !== first))}.` : ""}`, { fix })
+      : check("operator-compat", "WARNING", "Installed Operators (OLM)", `Not blocking the first update, but must be updated before a later one: ${fmt(blockers)}.`, { fix });
   } else {
-    opCheck = attestedOr(plan, "operator-compat", "Operator compatibility", inv?.csvs
+    opCheck = attestedOr(plan, "operator-compat", "Installed Operators (OLM)", inv?.csvs
       ? `${inv.csvs.length} installed operator version(s) read; none declares a maximum OpenShift version that blocks this route (${capped.length} declare one). That means OLM will not block the updates — it does not prove each operator is supported on every minor. Check version-named channels (for example OpenShift Data Foundation stable-4.y) and each operator's support statement, then confirm here.`
       : opsImported
         ? `${opsImported} installed operator(s) imported. Without their versions (CSV), Architect cannot read their maximum supported OpenShift version, so compatibility with each minor on the route is not verified. Check each operator's documentation and its Upgradeable condition before each minor update.`

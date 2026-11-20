@@ -182,7 +182,7 @@ export const projectBundle = (text, { now = Date.now() } = {}) => {
   for (const name of BUNDLE_SECTIONS) refuseSensitive(doc.sections[name]);
 
   const sections = {};
-  const inventory = { source: "bundle", collector: str(doc.collector, 64), collectedAt: new Date(at).toISOString() };
+  const inventory = { source: "bundle", collector: str(doc.collector, 160), collectedAt: new Date(at).toISOString() };
   const take = (name, fn) => {
     const sec = doc.sections[name];
     if (!sec || typeof sec !== "object") { sections[name] = { state: "missing" }; return; }

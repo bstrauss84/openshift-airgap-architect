@@ -94,7 +94,16 @@ function CheckRow({ c, onAction, onAttest, attestText, readOnly, plan, part = "b
           {guide ? <Button variant="tertiary" className="mini" aria-expanded={guideOpen} onClick={() => setGuideOpen((v) => !v)} aria-label={`${guideOpen ? "Hide" : "How to check"}: ${c.title}`}>{guideOpen ? "Hide guide" : "How to check"}</Button> : null}
         </span>
       </div>
-      <p className="upgrade-check-detail">{c.detail}</p>
+      <p className="upgrade-check-detail">{c.synthetic ? <span className="upgrade-badge" data-state="WARNING">synthetic sample</span> : null} {c.detail}</p>
+      {/* R03: problem (above) → why it blocks → how to inspect → who fixes it → recheck, in one compact block. */}
+      {c.fix && (c.state === "BLOCKED" || c.state === "WARNING") ? (
+        <dl className="upgrade-check-fix">
+          <dt>Why it blocks</dt><dd>{c.fix.why}</dd>
+          <dt>Inspect</dt><dd>{c.fix.inspect.map((x) => <code key={x}>{x}</code>)}</dd>
+          <dt>Who fixes it</dt><dd>{c.fix.who}</dd>
+          <dt>Then</dt><dd>{c.fix.recheck}</dd>
+        </dl>
+      ) : null}
       {guideOpen && guide ? <CheckGuide g={guide} /> : null}
       {open && c.layers ? (
         <dl className="modal-summary">

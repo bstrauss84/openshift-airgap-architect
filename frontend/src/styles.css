@@ -8271,7 +8271,13 @@ body[data-theme="dark"] .upgrade-route-strip { background: #0b1120; }
 /* Readiness. */
 .upgrade-check-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .upgrade-check-actions { display: inline-flex; gap: 6px; margin-left: auto; flex-wrap: wrap; }
-.upgrade-check-detail { margin: 6px 0 0; }
+.upgrade-check-detail { margin: 6px 0 0; overflow-wrap: anywhere; }
+/* v2.3.0 R03: the compact blocker pattern (why · inspect · who · then). */
+.upgrade-check-fix { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 8px 0 0; font-size: 0.9rem; }
+.upgrade-check-fix dt { font-weight: 600; }
+.upgrade-check-fix dd { margin: 0; overflow-wrap: anywhere; }
+.upgrade-check-fix dd code { display: inline-block; margin: 0 6px 4px 0; }
+@media (max-width: 480px) { .upgrade-check-fix { grid-template-columns: 1fr; } .upgrade-check-fix dd { margin-bottom: 6px; } }
 
 /* Update the cluster and Handoff. */
 .upgrade-admin-note { margin: 8px 0 12px; padding: 10px 12px; border-left: 3px solid var(--accent-path); background: var(--card-bg-subtle); }

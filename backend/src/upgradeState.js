@@ -104,7 +104,7 @@ const normalizeInventory = (inv) => {
   // Readiness-bundle fields (owner QA P4) are kept only when present, through the same allowlist.
   const bundle = inv.source === "bundle" ? {
     source: "bundle",
-    collector: str(inv.collector, 64),
+    collector: str(inv.collector, 160),
     collectedAt: iso(inv.collectedAt),
     sections: Object.fromEntries(Object.entries(inv.sections && typeof inv.sections === "object" ? inv.sections : {}).filter(([k, v]) => /^[a-z]{2,32}$/.test(k) && SECTION_STATES.includes(v?.state)).slice(0, 16)
       .map(([k, v]) => [k, { state: v.state, ...(v.reason ? { reason: str(v.reason, 300) } : {}), ...(Number.isFinite(v.count) ? { count: v.count } : {}) }])),

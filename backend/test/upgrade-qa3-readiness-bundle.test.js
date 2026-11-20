@@ -175,7 +175,7 @@ describe("uploading one bundle", () => {
     assert.equal(c["mcp-health"].state, "VERIFIED");
     assert.equal(c["evidence-age"].state, "VERIFIED");
     assert.equal(c["cluster-operators"].state, "BLOCKED", "olm Upgradeable=False blocks the minor update");
-    assert.match(c["cluster-operators"].detail, /olm \(IncompatibleOperatorsInstalled\)/);
+    assert.match(c["cluster-operators"].detail, /olm \(IncompatibleOperatorsInstalled: ClusterServiceVersions blocking minor version upgrades to 4\.21\.0 or higher: example\.v1\.0\.0\)/);
     assert.equal(c["operator-compat"].state, "BLOCKED");
     assert.match(c["operator-compat"].detail, /example\.v1\.0\.0 \(maximum 4\.20; blocks the update to 4\.21\)/);
     assert.equal(c["api-removals"].state, "BLOCKED");

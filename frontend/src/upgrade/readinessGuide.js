@@ -63,7 +63,7 @@ export function guideFor(id, plan) {
     bundle: true,
     commands: [{ cmd: "oc get clusteroperators" }],
     success: "Every row: AVAILABLE True, PROGRESSING False, DEGRADED False.",
-    failure: "Run `oc describe clusteroperator <name>` for each problem row and follow its message. For olm with Upgradeable=False, an installed operator does not allow the next minor (see Operator compatibility).",
+    failure: "Run `oc describe clusteroperator <name>` for each problem row and follow its message. These are OpenShift components: they cannot be uninstalled; fix the cause the message names. For olm with Upgradeable=False, an installed OLM Operator does not allow the next minor (see Installed Operators (OLM)).",
     docs: [...cli]
   };
   if (id === "mcp-health" || id === "cpo-topology") return {

@@ -297,22 +297,22 @@ def cut($n): if length > $n then .[0:$n] + "..." else . end;
       mk("current-channel"; "Channel"; "INFO"; false; "The cluster is on \($cv.spec.channel // "no channel"); this update uses \($channel). The update instructions set it."; $E_CV; null)
     else empty end ),
 
-  ( if ok("clusteroperators") | not then unav("cluster-operators"; "Cluster operators"; "clusteroperators"; $E_CO)
+  ( if ok("clusteroperators") | not then unav("cluster-operators"; "Cluster operators (OpenShift platform)"; "clusteroperators"; $E_CO)
     else (sec("clusteroperators").items // []) as $cos |
       [$cos[] | select(st(.; "Available") == "False")] as $down |
       [$cos[] | select(st(.; "Degraded") == "True")] as $deg |
       [$cos[] | select(st(.; "Upgradeable") == "False")] as $notUp |
       [$cos[] | select(st(.; "Progressing") == "True")] as $prog |
       ($notUp | map("\(.metadata.name) (\(cond(.; "Upgradeable").reason // "no reason"): \((cond(.; "Upgradeable").message // "") | cut(200)))") | join("; ")) as $nu |
-      if ($cos | length) == 0 then mk("cluster-operators"; "Cluster operators"; "UNAVAILABLE"; true; "No cluster operators were listed."; $E_CO; "Run oc get clusteroperators by hand.")
-      elif ($down | length) > 0 or ($deg | length) > 0 then mk("cluster-operators"; "Cluster operators"; "FAIL"; true;
+      if ($cos | length) == 0 then mk("cluster-operators"; "Cluster operators (OpenShift platform)"; "UNAVAILABLE"; true; "No cluster operators were listed."; $E_CO; "Run oc get clusteroperators by hand.")
+      elif ($down | length) > 0 or ($deg | length) > 0 then mk("cluster-operators"; "Cluster operators (OpenShift platform)"; "FAIL"; true;
           ([if ($down | length) > 0 then "Not available: \(names($down))." else empty end, if ($deg | length) > 0 then "Degraded: \(names($deg))." else empty end] | join(" ")); $E_CO;
           "Run oc describe clusteroperator <name> for each and follow its message.")
-      elif ($notUp | length) > 0 and $minor then mk("cluster-operators"; "Cluster operators"; "FAIL"; true; "Upgradeable=False: \($nu)"; $E_CO;
-          "Resolve each before the minor update. For olm: update or remove the operators it names (see Operator maximum version).")
-      elif ($prog | length) > 0 then mk("cluster-operators"; "Cluster operators"; "FAIL"; true; "Still progressing: \(names($prog))."; $E_CO; "Wait until every operator shows PROGRESSING False, then run this again.")
-      elif ($notUp | length) > 0 then mk("cluster-operators"; "Cluster operators"; "WARN"; true; "Upgradeable=False (blocks minor updates only, not this one): \($nu)"; $E_CO; null)
-      else mk("cluster-operators"; "Cluster operators"; "PASS"; true; "All \($cos | length) cluster operators are available, not degraded, not progressing\(if $minor then " and not blocking minor updates" else "" end)."; $E_CO; null) end end ),
+      elif ($notUp | length) > 0 and $minor then mk("cluster-operators"; "Cluster operators (OpenShift platform)"; "FAIL"; true; "Upgradeable=False: \($nu)"; $E_CO;
+          (if ($notUp | map(.metadata.name) | index("olm")) != null then "These are OpenShift components (they cannot be uninstalled); fix the cause each message names. olm reports this because an installed OLM Operator does not allow the next minor: update that operator (see Installed Operators (OLM) below)." else "These are OpenShift components (they cannot be uninstalled); fix the cause each message names, then run this again." end))
+      elif ($prog | length) > 0 then mk("cluster-operators"; "Cluster operators (OpenShift platform)"; "FAIL"; true; "Still progressing: \(names($prog))."; $E_CO; "Wait until every operator shows PROGRESSING False, then run this again.")
+      elif ($notUp | length) > 0 then mk("cluster-operators"; "Cluster operators (OpenShift platform)"; "WARN"; true; "Upgradeable=False (blocks minor updates only, not this one): \($nu)"; $E_CO; null)
+      else mk("cluster-operators"; "Cluster operators (OpenShift platform)"; "PASS"; true; "All \($cos | length) cluster operators are available, not degraded, not progressing\(if $minor then " and not blocking minor updates" else "" end)."; $E_CO; null) end end ),
 
   ( if ok("mcp") | not then unav("mcp-health"; "Machine config pools"; "mcp"; $E_MCP)
     else (sec("mcp").items // []) as $pools |
@@ -334,15 +334,15 @@ def cut($n): if length > $n then .[0:$n] + "..." else . end;
       if ($nm | length) > 0 then mk("cpo-topology"; "Control Plane Only: pools to pause"; "PASS"; true; "Non-master pools: \(names($nm))."; $E_MCP; null)
       else mk("cpo-topology"; "Control Plane Only: pools to pause"; "FAIL"; true; "Only the master pool exists."; $E_MCP; "Use a standard update.") end end ),
 
-  ( if $minor | not then mk("operator-max-version"; "Operator maximum OpenShift version"; "N/A"; false; "Not used for an update within 4.\($fm // "?")."; $E_CSV; null)
-    elif ok("csv") | not then unav("operator-max-version"; "Operator maximum OpenShift version"; "csv"; $E_CSV)
+  ( if $minor | not then mk("operator-max-version"; "Installed Operators (OLM): maximum OpenShift version"; "N/A"; false; "Not used for an update within 4.\($fm // "?")."; $E_CSV; null)
+    elif ok("csv") | not then unav("operator-max-version"; "Installed Operators (OLM): maximum OpenShift version"; "csv"; $E_CSV)
     else (sec("csv").items // []) as $csvs |
       [$csvs[] | select((.maxOpenShiftVersion // "" | tostring | test("^4\\.[0-9]+")) )] as $capped |
       [$capped[] | select((.maxOpenShiftVersion | tostring | capture("^4\\.(?<m>[0-9]+)").m | tonumber) < $tm)] as $blk |
-      if ($blk | length) > 0 then mk("operator-max-version"; "Operator maximum OpenShift version"; "FAIL"; true;
+      if ($blk | length) > 0 then mk("operator-max-version"; "Installed Operators (OLM): maximum OpenShift version"; "FAIL"; true;
           "Installed operators that do not allow 4.\($tm): \($blk | map("\(.metadata.namespace)/\(.metadata.name) (maximum \(.maxOpenShiftVersion))") | join(", "))."; $E_CSV;
-          "Update each to a version that allows 4.\($tm) (change its channel if it is version-named) from the content mirrored for this stage, or remove it.")
-      else mk("operator-max-version"; "Operator maximum OpenShift version"; "PASS"; true; "\($csvs | length) operator version(s) read; none declares a maximum below 4.\($tm) (\($capped | length) declare one). OLM will not block this update; that alone does not prove support (see the manual list)."; $E_CSV; null) end end ),
+          "Update each to a version that allows 4.\($tm) (change its channel if it is version-named) from the content mirrored for this stage. Removing an operator can delete the data it manages; follow its documentation first.")
+      else mk("operator-max-version"; "Installed Operators (OLM): maximum OpenShift version"; "PASS"; true; "\($csvs | length) operator version(s) read; none declares a maximum below 4.\($tm) (\($capped | length) declare one). OLM will not block this update; that alone does not prove support (see the manual list)."; $E_CSV; null) end end ),
 
   ( if $minor | not then mk("api-removals"; "Removed APIs"; "N/A"; false; "No Kubernetes version change within 4.\($fm // "?")."; $E_API; null)
     elif kubeFor($fm) == null or kubeFor($tm) == null then mk("api-removals"; "Removed APIs"; "UNSUPPORTED"; true; "The Kubernetes version of 4.\($fm) or 4.\($tm) is not known to this script."; $E_API; "Use the collector served by the Architect version that made the plan.")
