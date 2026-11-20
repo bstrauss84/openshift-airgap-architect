@@ -204,3 +204,15 @@ x.y.z, up to ${newest}. Newer minors are not supported by this version of Archit
 
 **Caveats:**
 Exploration shows the route only. Configurations, commands and mirroring are prepared only within the planning range.`;
+
+/** Receive offline transfer: the folder field (structured help template). */
+export const OFFLINE_FOLDER_HINT = `The folder you copied from the connected side, as the Architect server sees it.
+
+**What it looks like:**
+• its name starts with oaa-upgrade- (for example oaa-upgrade-u-ab12cd34-20261120T101500Z)
+• it holds README-FIRST.txt, manifest.json, SHA256SUMS, plan/ and stages/
+
+**In a container:** name the path inside the container — a mounted volume such as /mnt/media/…, not the host path.
+
+**If it arrived on several drives:** put the parts back into one folder, keeping its structure, then name that folder.`;
+

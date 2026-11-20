@@ -111,7 +111,9 @@ describe("Mirror", () => {
   it("one credential field for the plan; “Mirror this stage” sends that stage only, “Mirror all” sends every stage", async () => {
     mockApi({ "/sequence/preview": (b) => previewFor(b.mode, b.stageIds || ["s1", "s2", "s3"]) });
     render(<MirrorTab plan={plan()} highSide={false} onPlanChanged={() => {}} credentialKey={key} />);
-    expect(await screen.findByRole("heading", { name: "How the content moves" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "How will the content reach the disconnected registry?" })).toBeInTheDocument();
+    // Exactly two choices on the connected side (M01); loading into the registry is an arrival action.
+    expect(screen.getAllByRole("radio").map((r) => r.querySelector(".card-title").textContent)).toEqual(["Make an offline transfer", "Copy directly to registry"]);
     expect(screen.getAllByText(/Paste, drag and drop, or upload a Red Hat pull secret/)).toHaveLength(1);
     const row2 = screen.getByText("Stage 2 · 4.21.40").closest("li");
     fireEvent.click(within(row2).getByRole("button", { name: "Mirror this stage…" }));
@@ -242,7 +244,8 @@ describe("Open in Mirroring and back", () => {
     const tab = await screen.findByRole("tab", { name: /^Mirror/ });
     expect(tab).toHaveAttribute("aria-selected", "true");
     const panel = document.getElementById("upgrade-tabpanel-mirror");
-    expect(within(within(panel).getByText("Stage 2 · 4.21.40").closest("li")).getByRole("button", { name: "Hide run history" })).toHaveAttribute("aria-expanded", "true");
+    // The stage it came back to opens its history dialog (M04: history is a dialog, not an inline panel).
+    expect(await screen.findByRole("heading", { name: "Stage 2 · 4.21.40: history, files and options" })).toBeInTheDocument();
     expect(readUpgradeReturn()).toBeNull();
   });
 
@@ -257,7 +260,9 @@ describe("Open in Mirroring and back", () => {
     render(<UpgradeShell onExit={() => {}} onOpenMirroring={opened} />);
     await screen.findByRole("tab", { name: /^Mirror/ });
     const row = (await within(document.getElementById("upgrade-tabpanel-mirror")).findByText("Stage 3 · 4.22.22")).closest("li");
-    fireEvent.click(within(row).getByRole("button", { name: "Open in Mirroring ↗" }));
+    // Open in Mirroring is an advanced action inside the stage's history dialog.
+    fireEvent.click(within(row).getByRole("button", { name: "History & options" }));
+    fireEvent.click(await screen.findByRole("button", { name: /Open in Mirroring ↗/ }));
     await waitFor(() => expect(opened).toHaveBeenCalled());
     expect(vi.mocked(apiFetch).mock.calls.some(([p, o]) => p === "/api/mirroring/active" && JSON.parse(o.body).profileId === "p-s3")).toBe(true);
     expect(readUpgradeReturn()).toEqual({ planId: "u-uxplan00001", planName: "Prod", stageId: "s3", step: "mirror" });

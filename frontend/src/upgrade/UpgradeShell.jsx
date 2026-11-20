@@ -2,8 +2,11 @@
  * OpenShift Airgap Architect - Upgrade workspace (v2.3.0; UX correction).
  *
  * A standalone workflow beside Install and Mirroring, with the Mirroring workspace's shell
- * (header, Tools, YAML drawer, a plan list) and six steps that each answer one question:
- *   1 Route · 2 Content · 3 Readiness · 4 Mirror & transfer · 5 Update the cluster · 6 Handoff
+ * (header, Tools, YAML drawer, a plan list) and four phases (v2.3.0 minimalist redesign):
+ *   1 Plan route · 2 Choose content · 3 Mirror & export   (connected side)
+ *   4 Receive & update                                     (disconnected side)
+ * One wizard for both sides: on the disconnected side "Receive offline transfer…" opens the received plan
+ * in phase 4, with phases 1–3 read-only. The side is never detected: it follows the plan (uiRoleFor).
  * A compact route strip stays visible under the steps (route, content and cluster progress).
  * Steps stay mounted where they hold work in progress, so going back never loses selections.
  * Each plan has ONE memory-only credential context (D-2), shared by its steps and nothing else.
@@ -25,7 +28,8 @@ import ContentTab from "./ContentTab.jsx";
 import MirrorTab from "./MirrorTab.jsx";
 import InstructionsTab from "./InstructionsTab.jsx";
 import ReadinessTab from "./ReadinessTab.jsx";
-import ReviewTab from "./ReviewTab.jsx";
+import { PlanFiles } from "./ReviewTab.jsx";
+import { ReceiveOfflineTransfer, ReceiveOfflineTransferDialog } from "./OfflineTransfer.jsx";
 import SideBadge from "./SideBadge.jsx";
 // Same sticky-tab mechanism as Mirroring: measured header height + reveal on deliberate tab change.
 import { revealTabStart } from "../mirroring/ProfileWorkspace.jsx";
@@ -36,29 +40,28 @@ import { fetchUpgrade, createPlan, setActivePlan, deletionPreview, deletePlan, i
 import { readUpgradeReturn, clearUpgradeReturn, rememberUpgradeReturn } from "./upgradeReturn.js";
 
 const TAB_KEY = "oaa.upgrade.step.v2";
-// v2.3.0 consolidation (owner item 6): five steps in the order the work happens. Connected side: Route,
-// Content, Mirror. Then the files are carried across the air gap. Disconnected side: Update the cluster,
-// one update at a time, each with its own readiness checks. Readiness is no longer a step of its own:
-// "before mirroring" checks open the Mirror step, cluster checks open Update the cluster.
+// v2.3.0 minimalist redesign: four phases. "Carry across" did no work of its own; its two jobs (package
+// everything, receive everything) are "Prepare offline transfer" (end of phase 3) and "Receive offline
+// transfer" (start of phase 4).
 export const STEPS = [
-  ["route", "Route"],
-  ["content", "Content"],
-  ["mirror", "Mirror"],
-  ["carry", "Carry across"],
-  ["update", "Update the cluster"]
+  ["route", "Plan route"],
+  ["content", "Choose content"],
+  ["mirror", "Mirror & export"],
+  ["update", "Receive & update"]
 ];
 /** Where each step happens (SideBadge). */
-export const STEP_SIDE = { route: "connected", content: "connected", mirror: "connected", carry: "carry", update: "disconnected" };
-/** One sentence per step: what happens here (first-time users, owner item 12). */
+export const STEP_SIDE = { route: "connected", content: "connected", mirror: "connected", update: "disconnected" };
+/** One sentence per step: what to do here. */
 export const STEP_INTRO = {
-  route: "Choose the release the cluster runs today and the release you want. Architect finds the supported updates in between.",
-  content: "Choose the operators to bring along. Each release on the route is one stage of content, mirrored from its own catalog.",
-  mirror: "Copy each stage's content: to disk on this server (then carry it across), or straight into your mirror registry.",
-  carry: "Take everything the disconnected side needs: the plan package, and each stage's transfer folder with its checksums.",
-  update: "Inside the disconnected network, one update at a time: check the cluster, update it, confirm it finished. Architect never touches the cluster."
+  route: "Say where the cluster is and where it should go. Architect finds the supported updates in between.",
+  content: "Choose the operators once. Each update gets them from its own catalog.",
+  mirror: "Download each update's content, then prepare one folder to carry across — or copy straight into your registry.",
+  update: "Receive the folder, load it into your registry, then update the cluster one step at a time. Architect never touches the cluster."
 };
+/** Which side a plan is worked on (P05): a received plan is on the disconnected side. Never detected. */
+export const uiRoleFor = (plan) => (plan?.kind === "received" ? "disconnected" : "connected");
 // Steps saved by earlier versions open their new home.
-const MOVED = { readiness: "update", handoff: "carry" };
+const MOVED = { readiness: "update", handoff: "mirror", carry: "mirror" };
 const readTab = () => { try { const t = sessionStorage.getItem(TAB_KEY); const k = MOVED[t] || t; return STEPS.some(([s]) => s === k) ? k : "route"; } catch { return "route"; } };
 
 /** Where each step stands, from the plan (no network): ✓ done · ● needs attention · ○ not started. */
@@ -69,7 +72,6 @@ export const stepState = (plan, key) => {
     case "route": return plan.path ? (plan.pathStatus === "graph-changed" || plan.pathStatus === "graph-missing" ? "attention" : "done") : "todo";
     case "content": return plan.stagesStale ? "attention" : plan.stages.length ? "done" : "todo";
     case "mirror": return !views.length ? "todo" : views.every((v) => v.content?.state === "registry-verified") ? "done" : views.some((v) => v.content?.state === "profile-missing" || v.content?.state === "in-registry-unverified") ? "attention" : views.some((v) => v.content?.state && v.content.state !== "planned") ? "progress" : "todo";
-    case "carry": return !views.length ? "todo" : views.every((v) => ["transfer-received", "in-registry-unverified", "registry-verified"].includes(v.content?.state)) ? "done" : views.some((v) => ["transfer-prepared", "transfer-received", "in-registry-unverified", "registry-verified"].includes(v.content?.state)) ? "progress" : "todo";
     case "update": return !plan.path ? "todo" : views.length && views.every((v) => v.clusterUpdated === "attested") ? "done" : views.some((v) => v.clusterUpdated === "attested") ? "progress" : "todo";
     default: return "none";
   }
@@ -108,6 +110,7 @@ export default function UpgradeShell({ onExit, onOpenMirroring = null }) {
   const [profileCache, setProfileCache] = useState({});
   const [actionError, setActionError] = useState("");
   const [importOpen, setImportOpen] = useState(false);
+  const [receiveOpen, setReceiveOpen] = useState(false);
   const [importText, setImportText] = useState("");
   const [pendingDelete, setPendingDelete] = useState(null);
   const [deleteInfo, setDeleteInfo] = useState(null);
@@ -223,6 +226,8 @@ export default function UpgradeShell({ onExit, onOpenMirroring = null }) {
   };
   const selectPlan = async (id) => {
     setActiveId(id);
+    // A received plan opens where its work is: Receive & update (phases 1–3 stay readable).
+    if (slice?.plans.find((p) => p.id === id)?.kind === "received" && tab !== "update") showTab("update");
     setYamlFiles(null);
     setYamlOpen(false);
     setYamlStageId(null);
@@ -351,8 +356,9 @@ export default function UpgradeShell({ onExit, onOpenMirroring = null }) {
                         ) : <p className="subtle">No plans yet. A plan is one cluster update: its route, the content to mirror for it, and its instructions.</p>}
                         <div className="actions">
                           <Button variant={slice.plans.length ? "secondary" : "primary"} onClick={newPlan}>New Upgrade plan</Button>
-                          <Button variant="secondary" onClick={() => setImportOpen(true)}>Import plan…</Button>
+                          <Button variant="secondary" onClick={() => setReceiveOpen(true)}>Receive offline transfer…</Button>
                         </div>
+                        <p className="subtle upgrade-plans-more"><Button variant="tertiary" className="mini" onClick={() => setImportOpen(true)}>Import a plan file only…</Button></p>
                       </section>
                       <div>
                         {!plan ? (
@@ -396,10 +402,31 @@ export default function UpgradeShell({ onExit, onOpenMirroring = null }) {
                               <div key={k} role="tabpanel" id={`upgrade-tabpanel-${k}`} aria-labelledby={`upgrade-tab-${k}`} hidden={tab !== k} className="mirroring-tabpanel">
                                 {k === "route" ? <PathTab key={plan.id} plan={plan} supportedMinors={slice.supportedMinors} highSide={slice.highSide} onPlanChanged={onPlanChanged} /> : null}
                                 {k === "content" ? <ContentTab key={plan.id} plan={plan} onPlanChanged={onPlanChanged} onShowOperation={showOperation} credentialKey={credentialKey} onPreviewStage={showStageYaml} onStageShown={stageShown} onProfilesSeen={profilesSeen} onGoToStep={activateTab} /> : null}
-                                {k === "mirror" ? <MirrorTab key={plan.id} plan={plan} highSide={slice.highSide} onPlanChanged={onPlanChanged} credentialKey={credentialKey} onShowOperation={showOperation} onOpenStageInMirroring={onOpenMirroring ? (view) => openInMirroring(view) : null} initialStageId={focusStage} onGoToStep={activateTab} onProfilesSeen={profilesSeen} /> : null}
-                                {k === "carry" && tab === k ? <ReviewTab key={plan.id} plan={plan} onPreviewArtifacts={showFiles} onGoToStep={activateTab} /> : null}
+                                {k === "mirror" && uiRoleFor(plan) === "disconnected" ? (
+                                  <section className="card">
+                                    <h3>Mirrored on the connected side</h3>
+                                    <p className="subtle">This plan was received. Its content was downloaded on the connected side; here you receive it and load it into your registry.</p>
+                                    <div className="actions"><Button variant="primary" onClick={() => activateTab("update")}>Go to Receive &amp; update</Button></div>
+                                  </section>
+                                ) : null}
+                                {k === "mirror" && uiRoleFor(plan) === "connected" ? <MirrorTab key={plan.id} plan={plan} highSide={slice.highSide} onPlanChanged={onPlanChanged} credentialKey={credentialKey} onShowOperation={showOperation} onOpenStageInMirroring={onOpenMirroring ? (view) => openInMirroring(view) : null} initialStageId={focusStage} onGoToStep={activateTab} onProfilesSeen={profilesSeen} /> : null}
+                                {k === "mirror" && uiRoleFor(plan) === "connected" && tab === k ? <PlanFiles key={`files-${plan.id}`} plan={plan} onPreviewArtifacts={showFiles} /> : null}
                                 {k === "update" && tab === k ? (
                                   <>
+                                    {uiRoleFor(plan) === "disconnected" ? (
+                                      <>
+                                        <section className="card" aria-labelledby={`upgrade-arrive-${plan.id}`}>
+                                          <div className="upgrade-card-head"><h3 id={`upgrade-arrive-${plan.id}`}>1 · Receive and load the content</h3><SideBadge side="disconnected" /></div>
+                                          <details className="upgrade-receive-again">
+                                            <summary>Receive (or resume) an offline transfer for this plan</summary>
+                                            <ReceiveOfflineTransfer idPrefix={`upgrade-arrive-form-${plan.id}`} onReceived={() => load()} />
+                                          </details>
+                                        </section>
+                                        <MirrorTab key={`arrive-${plan.id}`} plan={plan} highSide={slice.highSide} onPlanChanged={onPlanChanged} credentialKey={credentialKey} onShowOperation={showOperation} onOpenStageInMirroring={onOpenMirroring ? (view) => openInMirroring(view) : null} initialStageId={focusStage} onGoToStep={activateTab} onProfilesSeen={profilesSeen} />
+                                      </>
+                                    ) : (
+                                      <p className="note subtle upgrade-preview-note">Preview: on the disconnected side, <em>Receive offline transfer…</em> opens this plan here, ready to load the content and update the cluster.</p>
+                                    )}
                                     <ReadinessTab key={`ready-${plan.id}`} part="cluster" plan={plan} onPlanChanged={onPlanChanged} credentialKey={credentialKey} onGoToStep={activateTab} />
                                     <InstructionsTab key={plan.id} plan={plan} onPlanChanged={onPlanChanged} onGoToStep={activateTab} />
                                   </>
@@ -468,9 +495,11 @@ export default function UpgradeShell({ onExit, onOpenMirroring = null }) {
         </div>
       </div>
       <ToolsDrawer isOpen={toolsOpen} onClose={() => setToolsOpen(false)} theme={theme} setTheme={setTheme} onHome={onExit} workflowLabel="Upgrade" />
+      <ReceiveOfflineTransferDialog isOpen={receiveOpen} onClose={() => setReceiveOpen(false)} onReceived={() => load()}
+        onOpenPlan={async (id) => { await load(); setActiveId(id); activateTab("update"); try { await setActivePlan(id); } catch { /* hint only */ } }} />
       <Modal isOpen={importOpen} onClose={() => setImportOpen(false)} ariaLabelledBy="upgrade-import-plan-title">
-        <h3 id="upgrade-import-plan-title">Import an upgrade plan</h3>
-        <p className="modal-copy subtle">Use oaa-upgrade-package.json from a plan package. Architect checks every recorded checksum before importing anything; a changed file is refused. The checksums show integrity, not who made the package. The plan is imported read-only, with its graph snapshots labelled as snapshots.</p>
+        <h3 id="upgrade-import-plan-title">Import a plan file only</h3>
+        <p className="modal-copy subtle">Normally you use <em>Receive offline transfer…</em>, which brings the plan and its content together. This imports only the plan: use oaa-upgrade-package.json (in the transfer&apos;s plan/ folder, or a plan package). Architect checks every recorded checksum before importing anything; a changed file is refused. The checksums show integrity, not who made the package. The plan is imported read-only, with its graph snapshots labelled as snapshots.</p>
         <JsonDocumentInput id="upgrade-import-plan-text" label="oaa-upgrade-package.json" value={importText} onChange={setImportText} />
         <div className="actions">
           <Button variant="secondary" onClick={() => setImportOpen(false)}>Cancel</Button>

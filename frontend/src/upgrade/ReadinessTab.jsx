@@ -28,7 +28,19 @@ import { fetchReadiness, importInventory, importBundle, clearInventory, attest, 
 
 export const STATE_TEXT = { VERIFIED: "✓ Verified", BLOCKED: "✕ Blocked", WARNING: "⚠ Warning", ATTESTED: "✎ Your statement", NOT_CHECKED: "? Not checked", PENDING: "○ To do" };
 const KIND_LABEL = { clusterversion: "ClusterVersion", subscription: "Operator subscriptions", csv: "Operator versions (CSV)", mcp: "Machine config pools" };
-const STEP_LABEL = { route: "Route", content: "Content", mirror: "Mirror", carry: "Carry across", update: "Update the cluster" };
+const STEP_LABEL = { route: "Plan route", content: "Choose content", mirror: "Mirror & export", update: "Receive & update" };
+/**
+ * M05: a "Go" action whose field is on the SAME page used to re-select the current tab and do nothing visible.
+ * Each such action names the field; Go scrolls to it and focuses it. Other steps still open that step.
+ */
+export const focusField = (id) => {
+  const el = typeof document !== "undefined" ? document.getElementById(id) : null;
+  if (!el) return false;
+  el.scrollIntoView?.({ behavior: "smooth", block: "center" });
+  const target = el.matches?.("input, textarea, select, button") ? el : el.querySelector?.("input, textarea, select, button");
+  target?.focus?.({ preventScroll: true });
+  return true;
+};
 const SECTION_LABEL = { clusterversion: "ClusterVersion", clusteroperators: "Cluster operators", mcp: "Machine config pools", subscriptions: "Operator subscriptions", csv: "Operator versions", apirequestcounts: "API usage", admingates: "Acknowledgement gates", adminacks: "Acknowledgements given" };
 const SECTION_TEXT = { imported: "✓", unavailable: "not readable", missing: "missing", invalid: "invalid" };
 /** What the collector runs — all read-only `oc get` (shown before anyone downloads it). */
@@ -65,7 +77,7 @@ function CheckGuide({ g }) {
   );
 }
 
-function CheckRow({ c, onAction, onAttest, attestText, readOnly, plan }) {
+function CheckRow({ c, onAction, onAttest, attestText, readOnly, plan, part = "both" }) {
   const [open, setOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
   const hasDetails = Boolean(c.layers || c.url);
@@ -77,7 +89,7 @@ function CheckRow({ c, onAction, onAttest, attestText, readOnly, plan }) {
         <strong>{c.title}</strong>
         <span className="upgrade-check-actions">
           {c.action?.kind === "import" ? <Button variant="secondary" className="mini" onClick={() => onAction(c.action)} disabled={readOnly}>{c.action.inventoryKind === "bundle" || guide?.bundle ? "Upload the readiness bundle" : "Import cluster evidence"}</Button> : null}
-          {c.action?.kind === "step" ? <Button variant="secondary" className="mini" onClick={() => onAction(c.action)}>Go to {STEP_LABEL[c.action.step] || c.action.step}</Button> : null}
+          {c.action?.kind === "step" ? <Button variant="secondary" className="mini" onClick={() => onAction(c.action)}>{c.action.field && ((part === "mirror" && c.action.step === "mirror") || (part === "cluster" && c.action.step === "update")) ? `Go to ${c.title.toLowerCase()}` : `Go to ${STEP_LABEL[c.action.step] || c.action.step}`}</Button> : null}
           {hasDetails ? <Button variant="tertiary" className="mini" aria-expanded={open} onClick={() => setOpen((v) => !v)}>{open ? "Hide details" : "Details"}</Button> : null}
           {guide ? <Button variant="tertiary" className="mini" aria-expanded={guideOpen} onClick={() => setGuideOpen((v) => !v)} aria-label={`${guideOpen ? "Hide" : "How to check"}: ${c.title}`}>{guideOpen ? "Hide guide" : "How to check"}</Button> : null}
         </span>
@@ -167,7 +179,15 @@ export default function ReadinessTab({ plan, onPlanChanged, credentialKey = null
       bundleRef.current?.scrollIntoView?.({ behavior: "smooth", block: "start" });
       bundleRef.current?.querySelector("button")?.focus();
     }
-    else if (a.kind === "step" && onGoToStep) onGoToStep(a.step);
+    else if (a.kind === "step") {
+      const here = (part === "mirror" && a.step === "mirror") || (part === "cluster" && a.step === "update");
+      if (here && a.field && focusField(a.field)) return;
+      if (onGoToStep) {
+        onGoToStep(a.step);
+        // The field may only exist once the other step is shown.
+        if (a.field) setTimeout(() => focusField(a.field), 120);
+      }
+    }
   };
 
   if (!data) return error ? <Banner variant="error">{error}</Banner> : <div className="loading" role="status">Checking readiness…</div>;
@@ -179,14 +199,14 @@ export default function ReadinessTab({ plan, onPlanChanged, credentialKey = null
     plan.mirror?.registryUrl
       ? { id: "x-registry", state: "VERIFIED", title: "Mirror registry", detail: `${plan.mirror.registryUrl} — entered once; used by every stage, the instructions and templates.` }
       : method === "mirrorToDisk"
-        ? { id: "x-registry", state: "NOT_CHECKED", title: "Mirror registry", detail: "Not needed to mirror to disk. The update instructions use it, so set it before you hand them over.", action: { kind: "step", step: "mirror" } }
-        : { id: "x-registry", state: "PENDING", title: "Mirror registry", detail: "To do: set the mirror registry.", action: { kind: "step", step: "mirror" } },
+        ? { id: "x-registry", state: "NOT_CHECKED", title: "Mirror registry", detail: "Not needed to mirror to disk. The update instructions use it, so set it before you hand them over.", action: { kind: "step", step: "mirror", field: `upgrade-registry-${plan.id}` } }
+        : { id: "x-registry", state: "PENDING", title: "Mirror registry", detail: "To do: set the mirror registry.", action: { kind: "step", step: "mirror", field: `upgrade-registry-${plan.id}` } },
     method === "diskToMirror" ? null : sourceCred.usable
       ? { id: "x-source", state: "VERIFIED", title: "Red Hat pull secret", detail: "Entered for this plan in this browser tab (never saved)." }
-      : { id: "x-source", state: "PENDING", title: "Red Hat pull secret", detail: "To do: enter it once for this plan. It is kept in this tab only and is gone after a reload.", action: { kind: "step", step: "mirror" } },
+      : { id: "x-source", state: "PENDING", title: "Red Hat pull secret", detail: "To do: enter it once for this plan. It is kept in this tab only and is gone after a reload.", action: { kind: "step", step: "mirror", field: `upgrade-src-${plan.id}-source-credential` } },
     method === "mirrorToDisk" ? null : destCred.ready
       ? { id: "x-dest", state: "VERIFIED", title: "Registry credentials", detail: destCred.anonymous ? "Anonymous access, as you chose." : "Entered for this plan in this browser tab (never saved)." }
-      : { id: "x-dest", state: "PENDING", title: "Registry credentials", detail: "To do: enter them once for this plan, or choose anonymous access.", action: { kind: "step", step: "mirror" } }
+      : { id: "x-dest", state: "PENDING", title: "Registry credentials", detail: "To do: enter them once for this plan, or choose anonymous access.", action: { kind: "step", step: "mirror", field: `upgrade-dest-${plan.id}` } }
   ].filter(Boolean);
   const allChecks = Array.isArray(data.checks) ? data.checks : [];
   const routeChecks = allChecks.filter((c) => c.group === "route");
@@ -201,7 +221,7 @@ export default function ReadinessTab({ plan, onPlanChanged, credentialKey = null
         <h3 id={`upgrade-ready-mirror-${plan.id}`}>Before mirroring</h3>
         <p className="subtle" role="status">{todo ? `${todo} thing(s) to do before the stages can be mirrored.` : "Ready to mirror. Each job still runs its own preflight (storage, tools, registry trust) right before it starts."}</p>
         <ul className="upgrade-check-list">
-          {[...local, ...routeChecks].map((c) => <CheckRow key={c.id} c={c} plan={plan} onAction={onAction} onAttest={toggle} attestText={data.attestable?.[c.id]} readOnly={readOnly} />)}
+          {[...local, ...routeChecks].map((c) => <CheckRow part={part} key={c.id} c={c} plan={plan} onAction={onAction} onAttest={toggle} attestText={data.attestable?.[c.id]} readOnly={readOnly} />)}
         </ul>
       </section>
       ) : null}
@@ -264,7 +284,7 @@ export default function ReadinessTab({ plan, onPlanChanged, credentialKey = null
           </details>
         </div>
         <ul className="upgrade-check-list">
-          {clusterChecks.map((c) => <CheckRow key={c.id} c={c} plan={plan} onAction={onAction} onAttest={toggle} attestText={data.attestable?.[c.id]} readOnly={readOnly} />)}
+          {clusterChecks.map((c) => <CheckRow part={part} key={c.id} c={c} plan={plan} onAction={onAction} onAttest={toggle} attestText={data.attestable?.[c.id]} readOnly={readOnly} />)}
         </ul>
       </section>
       ) : null}

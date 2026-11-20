@@ -269,7 +269,7 @@ describe("sticky tabs and tab-change scrolling (correction pass)", () => {
     const anchor = tabs.previousElementSibling;
     expect(anchor.classList.contains("mirroring-tabs-anchor")).toBe(true);
     expect(container.querySelector(".upgrade-shell").style.getPropertyValue("--mirroring-header-h")).toMatch(/px$/);
-    expect(within(tabs).getAllByRole("tab").map((t) => t.querySelector("span:nth-child(2)").textContent)).toEqual(["Route", "Content", "Mirror", "Carry across", "Update the cluster"]);
+    expect(within(tabs).getAllByRole("tab").map((t) => t.querySelector("span:nth-child(2)").textContent)).toEqual(["Plan route", "Choose content", "Mirror & export", "Receive & update"]);
     const main = document.getElementById("upgrade-main");
     Object.defineProperty(main, "scrollHeight", { value: 5000, configurable: true });
     Object.defineProperty(main, "clientHeight", { value: 800, configurable: true });
@@ -281,7 +281,7 @@ describe("sticky tabs and tab-change scrolling (correction pass)", () => {
     // Keyboard activation reveals too; panels stay mounted (entered state is kept).
     main.scrollTop = 1200;
     fireEvent.keyDown(within(tabs).getByRole("tab", { name: /^Mirror/ }), { key: "ArrowLeft" });
-    expect(within(tabs).getByRole("tab", { name: /Content/ })).toHaveAttribute("aria-selected", "true");
+    expect(within(tabs).getByRole("tab", { name: /Choose content/ })).toHaveAttribute("aria-selected", "true");
     expect(main.scrollTop).toBe(500);
     expect(document.getElementById("upgrade-tabpanel-route").hidden).toBe(true);
     expect(within(document.getElementById("upgrade-tabpanel-route")).getByLabelText("Current release", { selector: "select" })).toBeInTheDocument();
@@ -294,7 +294,7 @@ describe("sticky tabs and tab-change scrolling (correction pass)", () => {
     main.scrollTop = 40;
     tabs.previousElementSibling.getBoundingClientRect = () => ({ top: 120, bottom: 120, left: 0, right: 0, width: 0, height: 0 });
     main.getBoundingClientRect = () => ({ top: 0, bottom: 800, left: 0, right: 0, width: 0, height: 800 });
-    fireEvent.click(within(tabs).getByRole("tab", { name: /Content/ }));
+    fireEvent.click(within(tabs).getByRole("tab", { name: /Choose content/ }));
     expect(main.scrollTop).toBe(40);
   });
 });

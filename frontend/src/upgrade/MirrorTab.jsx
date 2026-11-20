@@ -1,5 +1,10 @@
 /**
- * OpenShift Airgap Architect - Upgrade › 3 Mirror (v2.3.0 consolidation; formerly 4 Mirror & transfer).
+ * OpenShift Airgap Architect - Upgrade › 3 Mirror & export (v2.3.0 minimalist redesign).
+ *
+ * Exactly two choices on the connected side (M01): "Make an offline transfer" (mirror to disk, then one
+ * folder to carry) or "Copy directly to registry" (mirror to mirror). Loading carried content into the
+ * registry (disk to mirror) is an arrival action on a received plan, not a third choice here.
+ * Run history and options open in a dialog (M04), so the page shows status, output and the next action.
  *
  * Gets each stage's content into the disconnected registry, with Mirroring's own engine:
  *  - ONE setup card: method, mirror registry, catalog-tag choice and the plan's credentials
@@ -41,12 +46,13 @@ import ReadinessTab from "./ReadinessTab.jsx";
 import SideBadge from "./SideBadge.jsx";
 import { StorageSummary } from "../mirroring/MirroringRunPanel.jsx";
 import TransferFilesBox, { fmtBytes } from "../mirroring/TransferFilesBox.jsx";
+import { PrepareOfflineTransfer } from "./OfflineTransfer.jsx";
 import { OC_MIRROR_CLI_LIMITS, isWithinCliLimit } from "../../../shared/ocMirrorCliLimits.js";
 
 export const METHODS = [
-  ["mirrorToDisk", "Mirror to disk", "Connected side", "Download each stage into archive files on this server, then carry them across the air gap. Most disconnected sites use this."],
-  ["mirrorToMirror", "Mirror to mirror", "A machine that reaches both", "Copy each stage straight into your mirror registry. No archives, nothing to carry. Only when one machine can reach the internet and the registry."],
-  ["diskToMirror", "Disk to mirror", "Disconnected side", "Load stage archives that were carried across into your mirror registry. The second half of Mirror to disk."]
+  ["mirrorToDisk", "Make an offline transfer", "Most sites", "Download each stage here, carry one folder across the air gap, load it into the registry there."],
+  ["mirrorToMirror", "Copy directly to registry", "Only if this machine reaches both", "Copy each stage straight into your mirror registry. Nothing to carry."],
+  ["diskToMirror", "Load into registry", "Disconnected side", "Load the received stages into your mirror registry."]
 ];
 
 export { fmtBytes };
@@ -72,18 +78,16 @@ export function StageFiles({ plan, view, profile, onOpenRun, onProfileChanged, m
           {cc.archiveDir ? <>Old archive: <code>{cc.archiveDir}</code>. </> : null}Mirror this stage again before carrying it across; the old files are kept until you remove them.
         </div>
       ) : null}
-      {t && !cc ? (
+      {plan.kind === "received" && t && !cc ? (
         <TransferFilesBox dir={t.dir} archives={t.archives} preparedAt={t.preparedAt} badge={<SideBadge side="carry" />}
           warning={t.offlineReady === false ? "Not offline-ready: oc-mirror could not pin every catalog to a digest. Prefer mirroring this stage again." : null}
-          next={<>Then, on the disconnected side: Mirror → <em>Receive a stage transfer…</em> → <em>Disk to mirror</em>.</>} />
-      ) : m && !cc ? (
-        <div className="upgrade-files-box" role="group" aria-label={`Stage ${view.id.slice(1)} archive files`}>
-          <p><strong>Mirrored to disk</strong>{m.finishedAt ? ` on ${when(m.finishedAt)}` : ""}, on this server:</p>
-          <pre className="upgrade-path"><code>{m.dir}</code></pre>
-          <ul className="upgrade-files-list">{m.files.map((f) => <li key={f.file}><code>{f.file}</code> · {fmtBytes(f.bytes)}</li>)}</ul>
-          <p className="subtle"><strong>Next:</strong> prepare the transfer. It adds <code>SHA256SUMS</code> and the stage&apos;s plan files so the disconnected side can verify every byte.</p>
-          {onOpenRun ? <div className="actions"><Button variant="secondary" className="mini" onClick={onOpenRun}>Prepare the transfer…</Button></div> : null}
-        </div>
+          next={<>Next: load it into your registry.</>} />
+      ) : (t || m) && !cc ? (
+        <p className="upgrade-stage-output subtle">
+          {m ? <>Mirrored to disk{m.finishedAt ? ` on ${when(m.finishedAt)}` : ""} · {m.files.length} file(s), {fmtBytes(m.files.reduce((n, f) => n + (f.bytes || 0), 0))} · <code>{m.dir}</code></> : <>Transfer prepared · <code>{t.dir}</code></>}
+          {t?.offlineReady === false ? <span className="upgrade-badge" data-state="WARNING">not offline-ready: a catalog is not pinned to a digest</span> : null}
+          {onOpenRun ? <> <Button variant="tertiary" className="mini" onClick={onOpenRun}>Files and history</Button></> : null}
+        </p>
       ) : null}
       {!out && !cc && profile && method === "mirrorToDisk" && plan.kind !== "received" ? (
         <details className="upgrade-storage-where">
@@ -207,7 +211,9 @@ export default function MirrorTab({ plan, highSide, onPlanChanged, credentialKey
   const [jobId, setJobId] = useState(null);
   const [receiveOpen, setReceiveOpen] = useState(false);
   const received = plan.kind === "received";
-  const method = plan.mirror?.method || (received || highSide ? "diskToMirror" : "mirrorToDisk");
+  // Connected side: two choices only. An older plan saved with "Disk to mirror" shows as an offline transfer.
+  const stored = plan.mirror?.method || (received || highSide ? "diskToMirror" : "mirrorToDisk");
+  const method = !received && stored === "diskToMirror" ? "mirrorToDisk" : stored;
   const sourceCred = useSourceCredential(credentialKey, "run");
   const destCred = useDestinationCredential(credentialKey);
   const { job } = useJobWatch(jobId, { onSettled: () => { onPlanChanged(null); loadProfiles(); } });
@@ -298,7 +304,7 @@ export default function MirrorTab({ plan, highSide, onPlanChanged, credentialKey
   const managed = useMemo(() => ({
     method,
     credentialKey,
-    settingsHint: `${METHOD_NAME[method]}, the registry and the credentials come from “How content gets to the disconnected side” above.`
+    settingsHint: `${METHOD_NAME[method]}, the registry and the credentials come from the Mirror & export page (this plan’s settings).`
   }), [method, credentialKey]);
 
   if (!plan.path) {
@@ -317,12 +323,11 @@ export default function MirrorTab({ plan, highSide, onPlanChanged, credentialKey
       {!received ? <ReadinessTab part="mirror" plan={plan} onPlanChanged={onPlanChanged} credentialKey={credentialKey} onGoToStep={onGoToStep} /> : null}
       <section className="card" aria-labelledby={`upgrade-setup-${plan.id}`}>
         <div className="upgrade-card-head">
-          <h3 id={`upgrade-setup-${plan.id}`}>How the content moves</h3>
+          <h3 id={`upgrade-setup-${plan.id}`}>{received ? "Load into your registry" : "How will the content reach the disconnected registry?"}</h3>
           <SideBadge side={method === "diskToMirror" ? "disconnected" : "connected"} />
         </div>
-        <p className="subtle">Choose <strong>one</strong> way. These are alternatives, not steps: Mirror to disk is followed by Disk to mirror on the other side; Mirror to mirror does both at once.</p>
-        <div className="upgrade-method-cards" role="radiogroup" aria-label="Mirroring method for this plan">
-          {METHODS.filter(([k]) => !received || k === "diskToMirror").map(([k, label, side, desc]) => (
+        <div className="upgrade-method-cards" role="radiogroup" aria-label="How the content reaches the disconnected registry" hidden={received}>
+          {METHODS.filter(([k]) => (received ? k === "diskToMirror" : k !== "diskToMirror")).map(([k, label, side, desc]) => (
             <button key={k} type="button" role="radio" aria-checked={method === k} className={`select-card upgrade-method-card${method === k ? " selected" : ""}`} disabled={running} onClick={() => method !== k && saveSettings({ method: k })}>
               <span className="card-title">{label}</span>
               <span className="mirroring-profile-meta">{side}</span>
@@ -354,6 +359,7 @@ export default function MirrorTab({ plan, highSide, onPlanChanged, credentialKey
           <SourceCredentialField profileId={credentialKey} site="run" idPrefix={`upgrade-src-${plan.id}`} hint={SEQ_SOURCE_HINT} />
         ) : <p className="subtle">Disk to mirror pulls nothing from Red Hat registries: no Red Hat pull secret is needed.</p>}
         {needsRegistry ? (
+          <div id={`upgrade-dest-${plan.id}`}>
           <DestinationCredentialsField
             idPrefix={`upgrade-dest-${plan.id}`}
             registryUrl={plan.mirror?.registryUrl || registryDraft}
@@ -364,6 +370,7 @@ export default function MirrorTab({ plan, highSide, onPlanChanged, credentialKey
             onDestinationChange={(v) => { setRegistryDraft(v); }}
             disabled={running}
           />
+          </div>
         ) : null}
       </section>
 
@@ -389,14 +396,14 @@ export default function MirrorTab({ plan, highSide, onPlanChanged, credentialKey
                     <span className="upgrade-badge" data-state={state}>{text}</span>
                     <div className="upgrade-stage-row-actions">
                       {canRunAll ? <Button variant="secondary" disabled={running} onClick={() => openReview([v.id])}>Mirror this stage…</Button> : null}
-                      <Button variant="secondary" aria-expanded={details === v.id} aria-controls={`upgrade-stage-details-${plan.id}`} onClick={() => setDetails((d) => (d === v.id ? null : v.id))}>{details === v.id ? "Hide run history" : "Run history, logs and options"}</Button>
-                      {onOpenStageInMirroring && v.linkedProfileId ? <Button variant="secondary" onClick={() => onOpenStageInMirroring(v)}>Open in Mirroring ↗</Button> : null}
+                      {received && v.linkedProfileId ? <Button variant="primary" onClick={() => setDetails(v.id)}>Load into registry…</Button> : null}
+                      <Button variant="tertiary" aria-haspopup="dialog" onClick={() => setDetails(v.id)}>History &amp; options</Button>
                     </div>
                   </div>
                   <StageProgress view={v} compact />
                   {v.configBlockers?.length && !received ? <p className="note warning" role="status">Not ready to mirror: {v.configBlockers.map((b) => b.message).join(" ")} {onGoToStep ? <Button variant="secondary" className="mini" onClick={() => onGoToStep("content")}>Fix on Content</Button> : null}</p> : null}
                   <StageFiles plan={plan} view={v} profile={p} method={method} onProfileChanged={(np) => { setProfiles((all) => ({ ...all, [np.id]: np })); seenRef.current?.([np]); onPlanChanged(null); }}
-                    onOpenRun={() => { setDetails(v.id); setTimeout(() => document.getElementById(`upgrade-stage-details-${plan.id}`)?.scrollIntoView?.({ behavior: "smooth", block: "start" }), 50); }} />
+                    onOpenRun={() => setDetails(v.id)} />
                 </li>
               );
             })}
@@ -405,9 +412,9 @@ export default function MirrorTab({ plan, highSide, onPlanChanged, credentialKey
         <div className="actions">
           {canRunAll && views.length > 1 ? <Button variant="primary" disabled={running} onClick={() => openReview(null)}>Mirror all {views.length} stages {method === "mirrorToMirror" ? "to the registry" : "to disk"}…</Button> : null}
           {running ? <Button variant="destructive" onClick={() => stopJob(jobId)}>Stop</Button> : null}
-          <Button variant="secondary" onClick={() => setReceiveOpen(true)}>Receive a stage transfer… <span className="subtle">(disconnected side)</span></Button>
+          {received ? <Button variant="tertiary" onClick={() => setReceiveOpen(true)}>Receive one stage folder only…</Button> : null}
         </div>
-        {method === "diskToMirror" ? <p className="subtle">Disk to mirror loads one received transfer at a time: open a stage&apos;s details, then run its preflight and disk to mirror.</p> : null}
+        {received ? <p className="subtle">Load each received stage into your registry, in update order. Each load runs its own preflight first.</p> : null}
         {meta?.stages ? (
           <div role="status" aria-live="polite" className="upgrade-job-status">
             <p><strong>{job.status === "completed" ? "Finished." : running ? "Running." : `${job.status}.`}</strong> {job.message}</p>
@@ -416,12 +423,24 @@ export default function MirrorTab({ plan, highSide, onPlanChanged, credentialKey
         ) : null}
       </section>
 
-      {detailView && detailProfile ? (
-        <section className="card upgrade-stage-details" id={`upgrade-stage-details-${plan.id}`} aria-labelledby={`upgrade-stage-details-h-${plan.id}`}>
-          <h3 id={`upgrade-stage-details-h-${plan.id}`}>Stage {detailView.id.slice(1)} · {detailView.release}: run, transfer and checks</h3>
-          <MirroringRunPanel key={detailProfile.id} profile={detailProfile} onProfileChanged={(p) => { setProfiles((all) => ({ ...all, [p.id]: p })); seenRef.current?.([p]); }} onProfilesChanged={() => { loadProfiles(); onPlanChanged(null); }} onShowOperation={onShowOperation} requestDestinationCheck managed={managed} />
-        </section>
+      {!received && method === "mirrorToDisk" && views.length && !plan.stagesStale ? (
+        <PrepareOfflineTransfer plan={plan} onGoToStage={(id) => { const v = views.find((x) => x.id === id); if (v?.configBlockers?.length || !v?.linkedProfileId) onGoToStep?.("content"); else openReview([id]); }} />
       ) : null}
+
+      {/* Run history, logs and per-stage options: a dialog, so the page itself stays short (M04). */}
+      <Modal isOpen={Boolean(detailView)} onClose={() => setDetails(null)} ariaLabelledBy={`upgrade-stage-details-h-${plan.id}`} className="modal upgrade-stage-dialog">
+        {detailView ? (
+          <div className="upgrade-stage-details" id={`upgrade-stage-details-${plan.id}`}>
+            <h3 id={`upgrade-stage-details-h-${plan.id}`}>Stage {detailView.id.slice(1)} · {detailView.release}: {received ? "load, history and checks" : "history, files and options"}</h3>
+            {!detailProfile ? <p className="subtle" role="status">{detailView.linkedProfileId ? "Loading this stage's profile…" : "This stage has no Mirroring profile on this server yet."}</p> : null}
+            {detailProfile ? <MirroringRunPanel key={detailProfile.id} profile={detailProfile} onProfileChanged={(p) => { setProfiles((all) => ({ ...all, [p.id]: p })); seenRef.current?.([p]); }} onProfilesChanged={() => { loadProfiles(); onPlanChanged(null); }} onShowOperation={onShowOperation} requestDestinationCheck managed={managed} /> : null}
+            <div className="actions">
+              {onOpenStageInMirroring && detailView.linkedProfileId ? <Button variant="tertiary" onClick={() => onOpenStageInMirroring(detailView)}>Open in Mirroring ↗ <span className="subtle">(advanced)</span></Button> : null}
+              <Button variant="secondary" onClick={() => setDetails(null)}>Close</Button>
+            </div>
+          </div>
+        ) : null}
+      </Modal>
 
       <MirrorJobsDialog
         plan={plan}

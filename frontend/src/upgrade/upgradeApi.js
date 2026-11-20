@@ -55,3 +55,10 @@ export const startCatalogScan = (body) => post("/api/operators/scan", body);
 export const fetchCatalogStatus = (minor) => apiFetch(`/api/operators/status?version=${encodeURIComponent(minor)}`);
 /** What each stage catalog is known to list for each selected operator (cached Live-check listings; read-only). */
 export const fetchChannelEvidence = (id) => apiFetch(`/api/upgrade/plans/${id}/channel-evidence`);
+// v2.3.0 minimalist redesign (P02–P04): ONE offline transfer per plan.
+/** What "Prepare offline transfer" would contain now (each stage included or excluded, with why) and the last folder. */
+export const fetchOfflineTransfer = (id) => apiFetch(`/api/upgrade/plans/${id}/offline-transfer`);
+/** Assemble the folder (hard links; copies across filesystems only with allowCopy). Returns { jobId }. */
+export const prepareOfflineTransfer = (id, allowCopy = false) => post(`/api/upgrade/plans/${id}/offline-transfer`, allowCopy ? { allowCopy: true } : {});
+/** Disconnected side: check and receive one transfer folder on the server. Returns { jobId }. */
+export const receiveOfflineTransfer = (dir) => post("/api/upgrade/offline-transfer/receive", { dir });
