@@ -77,11 +77,14 @@ export default function PathTab({ plan, supportedMinors, highSide, onPlanChanged
   const source = plan.graphSource;
   const key = (ch) => `${source}:${ch}:${plan.arch}`;
 
+  const mounted = useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const loadCached = useCallback(async (ch) => {
     if (!ch) return null;
     try {
       const r = await fetchGraph(ch, plan.arch, source);
       const value = r && r.loaded !== false ? r : null;
+      if (!mounted.current) return value;
       setGraphs((g) => ({ ...g, [key(ch)]: value }));
       return value;
     } catch {
@@ -96,9 +99,13 @@ export default function PathTab({ plan, supportedMinors, highSide, onPlanChanged
   const autoTried = useRef(new Set());
   const loadOrFetch = useCallback(async (ch) => {
     const got = await loadCached(ch);
-    if (got || readOnly || highSide || source !== "public" || autoTried.current.has(`${ch}:${plan.arch}`)) return;
+    if (!mounted.current || got || readOnly || highSide || source !== "public" || autoTried.current.has(`${ch}:${plan.arch}`)) return;
     autoTried.current.add(`${ch}:${plan.arch}`);
-    try { setBusy(`refresh:${ch}`); await refreshGraph(ch, plan.arch); await loadCached(ch); } catch { /* the button stays offered, with the reason on retry */ } finally { setBusy(""); }
+    try {
+      setBusy(`refresh:${ch}`);
+      await refreshGraph(ch, plan.arch);
+      if (mounted.current) await loadCached(ch);
+    } catch { /* the button stays offered, with the reason on retry */ } finally { if (mounted.current) setBusy(""); }
   }, [loadCached, readOnly, highSide, source, plan.arch]);
   useEffect(() => { if (plan.currentChannel) loadOrFetch(plan.currentChannel); }, [plan.currentChannel, loadOrFetch]);
   useEffect(() => { if (plan.current) loadOrFetch(newest); else loadCached(newest); }, [newest, plan.current, loadOrFetch, loadCached]);
