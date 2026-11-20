@@ -76,6 +76,31 @@ export const stepState = (plan, key) => {
     default: return "none";
   }
 };
+/**
+ * D14: Back / Next at the bottom, like Install. Next is refused (with the reason shown) while the step's
+ * blocker stands, so the bottom buttons never bypass a gate; the tabs stay free for looking around.
+ */
+export const stepBlocker = (plan, key) => {
+  if (!plan || plan.kind === "received") return null;
+  if (key === "route" && !plan.path) return "Compute the update route first.";
+  if (key === "content" && (!plan.stages.length || plan.stagesStale)) return plan.stagesStale ? "Prepare the stages again for this route first." : "Prepare the stages first.";
+  return null;
+};
+export function StepNav({ plan, tab, onGo, onExit }) {
+  const i = STEPS.findIndex(([k]) => k === tab);
+  const prev = i > 0 ? STEPS[i - 1] : null;
+  const next = i < STEPS.length - 1 ? STEPS[i + 1] : null;
+  const blocker = next ? stepBlocker(plan, tab) : null;
+  return (
+    <footer className="footer upgrade-step-footer" aria-label="Step navigation">
+      {prev ? <button type="button" className="ghost" onClick={() => onGo(prev[0])}>Back</button> : <button type="button" className="ghost" onClick={onExit}>Return to Home</button>}
+      <div className="footer-spacer" />
+      {blocker ? <span className="subtle upgrade-step-blocker" id="upgrade-next-blocker">{blocker}</span> : null}
+      {next ? <button type="button" className="primary" disabled={Boolean(blocker)} aria-describedby={blocker ? "upgrade-next-blocker" : undefined} onClick={() => onGo(next[0])}>Next: {next[1]}</button> : null}
+    </footer>
+  );
+}
+
 const GLYPH = { done: ["✓", "done"], attention: ["●", "needs attention"], progress: ["◐", "in progress"], todo: ["○", "not started"], none: ["", ""] };
 
 function RouteStrip({ plan }) {
@@ -492,6 +517,7 @@ export default function UpgradeShell({ onExit, onOpenMirroring = null }) {
               />
             ) : null}
           </div>
+          {status === "ready" && plan ? <StepNav plan={plan} tab={tab} onGo={activateTab} onExit={onExit} /> : null}
         </div>
       </div>
       <ToolsDrawer isOpen={toolsOpen} onClose={() => setToolsOpen(false)} theme={theme} setTheme={setTheme} onHome={onExit} workflowLabel="Upgrade" />

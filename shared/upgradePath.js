@@ -326,8 +326,16 @@ export function solvePath({ graph, source, target, supportedMinors, strategy = "
     return result({ ok: false, reasons: [reason("TARGET_NOT_IN_CHANNEL", `${graph.channel} cannot reach ${minorOf(dst)} releases; plan with the ${channelPrefix(graph.channel)}-${minorOf(dst)} channel.`)] });
   }
 
-  const attempt = (withConditional) => {
-    const { forward, reverse } = permittedEdges(graph, supportedMinors, withConditional);
+  const facts0 = conditionalEdgeRisks(graph);
+  // avoidAlways: leave out conditional updates whose risk applies to EVERY cluster (v2.3.0 T04).
+  const attempt = (withConditional, { avoidAlways = false } = {}) => {
+    const permitted = permittedEdges(graph, supportedMinors, withConditional);
+    let { forward, reverse } = permitted;
+    if (avoidAlways) {
+      forward = new Map([...forward].map(([u, list]) => [u, list.filter((e) => !(e.conditional && facts0.get(`${u}>${e.to}`)?.always))]));
+      reverse = new Map();
+      for (const [u, list] of forward) for (const e of list) { if (!reverse.has(e.to)) reverse.set(e.to, []); reverse.get(e.to).push(u); }
+    }
     const fromSrc = bfsDistances(src, (u) => (forward.get(u) || []).map((e) => e.to));
     if (!fromSrc.has(dst)) return null;
     const toDst = bfsDistances(dst, (u) => reverse.get(u) || []);
@@ -376,6 +384,17 @@ export function solvePath({ graph, source, target, supportedMinors, strategy = "
     }
     found = attempt(true);
     conditionalRoute = Boolean(found);
+    // v2.3.0 T04: an update whose risk applies to EVERY cluster ("Always") is one Red Hat recommends for no
+    // cluster. When the shortest route needs one but a (longer) route avoids it, prefer that route — fewer
+    // updates is not worth a risk that certainly applies. The least-risk view of targets uses the same rule.
+    const alwaysIn = (r) => { let prev = src; let n = 0; for (const e of r) { if (e.conditional && facts0.get(`${prev}>${e.to}`)?.always) n += 1; prev = e.to; } return n; };
+    if (found && alwaysIn(found.routes[0]) > 0) {
+      const safer = attempt(true, { avoidAlways: true });
+      if (safer) {
+        reasons.push(reason("AVOIDS_ALWAYS_RISK", `The shortest route (${found.total} updates) needs an update whose risk applies to every cluster. This route takes ${safer.total} updates and avoids it.`, { shortest: found.total, chosen: safer.total }));
+        found = safer;
+      }
+    }
     if (!found) {
       reasons.push(reason("NO_PATH", `No update route exists from ${src} to ${dst} in ${graph.channel}, even with conditional updates.`));
       return result({ ok: false, reasons, conditionalAvailable: false });
@@ -398,6 +417,8 @@ export function solvePath({ graph, source, target, supportedMinors, strategy = "
     selectedBy: "default-convention",
     alternatives: others.map((r) => [src, ...r.map((e) => e.to)]),
     alternativesTotal: Math.max(0, found.count - 1),
+    // The enumeration stops after 5000 routes: say "at least" rather than an exact count (T04).
+    alternativesCapped: found.count > 5000,
     hopCount: found.total
   });
 }
@@ -524,4 +545,35 @@ export function exploreRoute({ graphs, source, target, minors, planningMinors, a
   }
   const firstSupported = solved.path.find((v) => planningMinors.includes(minorOf(v))) || null;
   return { ...solved, exploration: true, reasons, firstSupported, nodeInfo: Object.fromEntries(solved.path.map((v) => [v, { channels: merged.nodes[v]?.channels || [] }])) };
+}
+
+/**
+ * v2.3.0 T08 — what changed for a SAVED route when its graph changed: for each update on the route, whether the
+ * current graph still lists it as recommended, now only as conditional (with which risks), or not at all. A
+ * historical snapshot is not proof of a currently recommended route; this names the difference and the action.
+ * @returns {{ hops: object[], summary: "unchanged"|"risk-changed"|"edge-removed", action: string }}
+ */
+export function routeChangeReport(graph, path) {
+  if (!graph || !path?.hops?.length) return null;
+  const rec = new Set((graph.edges || []).map(([a, b]) => `${a}>${b}`));
+  const cond = new Map((graph.conditional || []).map((c) => [`${c.from}>${c.to}`, c]));
+  const hops = path.hops.map((h) => {
+    const k = `${h.from}>${h.to}`;
+    const was = h.conditional ? "conditional" : "recommended";
+    const now = rec.has(k) ? "recommended" : cond.has(k) ? "conditional" : "missing";
+    const before = new Set((h.risks || []).map((r) => r.name));
+    const newRisks = now === "conditional" ? (cond.get(k).risks || []).filter((r) => !before.has(r.name)).map((r) => ({ name: r.name, url: r.url || null, always: (r.ruleTypes || []).includes("Always") })) : [];
+    return { from: h.from, to: h.to, was, now, newRisks };
+  });
+  const removed = hops.some((h) => h.now === "missing");
+  const riskChanged = hops.some((h) => h.was !== h.now || h.newRisks.length);
+  return {
+    hops,
+    summary: removed ? "edge-removed" : riskChanged ? "risk-changed" : "unchanged",
+    action: removed
+      ? "Compute the route again: an update on this route is no longer in Red Hat's graph."
+      : riskChanged
+      ? "Review the changed risk, then compute the route again (or keep this route deliberately)."
+      : "The updates on this route are unchanged; compute the route again to refresh its snapshot."
+  };
 }

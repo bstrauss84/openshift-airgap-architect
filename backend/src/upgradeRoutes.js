@@ -17,7 +17,7 @@ import {
   refreshPublicGraph, importGraph, readCachedGraph, describeGraphEntry, assertGraphRequest, UpdateGraphError, GRAPH_STALE_MS,
   explorationGraph, exploreMinors
 } from "./updateGraph.js";
-import { solvePath, classifyTargets, minorGates, validateRoute, buildHops, channelPrefix, PLANNING_CHANNEL_RE, GRAPH_ARCHES, gaVersion, exploreRoute } from "../../shared/upgradePath.js";
+import { solvePath, classifyTargets, minorGates, validateRoute, buildHops, channelPrefix, PLANNING_CHANNEL_RE, GRAPH_ARCHES, gaVersion, exploreRoute, routeChangeReport } from "../../shared/upgradePath.js";
 import { getMinorVersion, compareVersions } from "../../shared/versionUtils.js";
 import { evaluateReadiness, ATTESTABLE } from "./upgradeReadiness.js";
 import { projectInventory, projectBundle, InventoryError, INVENTORY_KINDS, INVENTORY_COMMANDS, COLLECTOR_SCRIPT } from "./upgradeInventory.js";
@@ -177,6 +177,8 @@ export function registerUpgradeRoutes(app, deps) {
         : !planning ? "graph-missing"
         : plan.path.graphSources[0]?.bodySha256 && plan.path.graphSources[0].bodySha256 !== planning.bodySha256 ? "graph-changed"
         : freshness?.stale ? "as-of" : "current",
+      // T08: when the graph changed, say what changed for THIS route (per update) and the concrete next action.
+      routeChanges: plan.path && planning?.normalized && plan.path.graphSources[0]?.bodySha256 && plan.path.graphSources[0].bodySha256 !== planning.bodySha256 ? routeChangeReport(planning.normalized, plan.path) : null,
       ...describePlanExtras(plan)
     };
   };
@@ -658,7 +660,7 @@ export function registerUpgradeRoutes(app, deps) {
       reasons: (result.reasons || []).map((r) => ({ code: r.code, message: r.message }))
     };
     const saved = savePlan(slice, { ...plan, planningChannel, path, route: result.path });
-    res.json({ plan: describePlan(saved), ok: result.ok, alternatives: result.alternatives || [], alternativesTotal: result.alternativesTotal || 0 });
+    res.json({ plan: describePlan(saved), ok: result.ok, alternatives: result.alternatives || [], alternativesTotal: result.alternativesTotal || 0, alternativesCapped: Boolean(result.alternativesCapped) });
   });
 
   return { defaultPlanningChannel, describePlan };

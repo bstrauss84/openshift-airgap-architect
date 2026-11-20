@@ -178,7 +178,7 @@ export default function PathTab({ plan, supportedMinors, highSide, onPlanChanged
   const unreachable = (targets || []).filter((t) => t.status === "unreachable");
   const cpoPair = plan.current && plan.target ? cpoMinors(plan.current, plan.target) : null;
   const cpoEligible = prefix === "eus" && Boolean(cpoPair) && (supportedMinors || []).includes(cpoPair.to);
-  const conditionalRisks = useMemo(() => [...new Map((plan.path?.hops || []).flatMap((h) => h.risks || []).map((r) => [r.name, r])).values()], [plan.path]);
+  const conditionalHops = useMemo(() => (plan.path?.hops || []).map((h, i) => ({ ...h, index: i })).filter((h) => h.conditional), [plan.path]);
   const acked = new Set((plan.conditionalReview?.acknowledgedRisks || []).map((a) => a.name));
   const OSUS_CURL = `curl -sS --fail -H 'Accept: application/json' "https://<your-osus-route>/api/upgrades_info/v1/graph?channel=${plan.currentChannel || newest}&arch=${plan.arch}" -o graph.json`;
 
@@ -264,8 +264,18 @@ export default function PathTab({ plan, supportedMinors, highSide, onPlanChanged
             </div>
           </div>
         </div>
-        {targets && conditionalTargets.length ? <ConditionalTargetsNote current={plan.current} targets={conditionalTargets} gates={gates} reviewOn={Boolean(plan.conditionalReview?.enabled)} /> : null}
-        <CollapsibleSection title="Advanced" subtitle={cpoEligible ? "Control Plane Only, channel strategy, conditional updates" : "Channel strategy and conditional updates"} wrapInCard={false}>
+        {targets && conditionalTargets.length ? (
+          <div className="upgrade-cond-line">
+            <OptionRow title="Review conditional updates" description={`${conditionalTargets.length} more release${conditionalTargets.length === 1 ? " is" : "s are"} reachable only through an update Red Hat lists with a known risk. Turn this on to choose one; Architect shows the risk and never forces the update.`}>
+              <Switch id={`upgrade-cond-${plan.id}`} checked={Boolean(plan.conditionalReview?.enabled)} disabled={readOnly} onChange={(on) => save({ conditionalReview: { enabled: on, acknowledgedRisks: [] } })} aria-label="Review conditional updates" />
+            </OptionRow>
+            <details className="upgrade-explore-targets">
+              <summary>Explore other targets and their risks</summary>
+              <ConditionalTargetsNote current={plan.current} targets={conditionalTargets} gates={gates} reviewOn={Boolean(plan.conditionalReview?.enabled)} />
+            </details>
+          </div>
+        ) : null}
+        <CollapsibleSection title="Advanced" subtitle={cpoEligible ? "Control Plane Only, channel strategy" : "Channel strategy"} wrapInCard={false}>
           {cpoEligible ? (
             <OptionRow title="Control Plane Only update" description={`${cpoPair?.from} → ${cpoPair?.to} through ${cpoPair?.via} on eus-${cpoPair?.to}; worker pools stay paused until the end. Its steps are generated only once the documented prerequisites are verified or attested before the updates (Update the cluster).`}>
               <Switch id={`upgrade-cpo-${plan.id}`} checked={plan.strategy === "cpo"} disabled={readOnly} onChange={(on) => save({ strategy: on ? "cpo" : "standard" })} aria-label="Control Plane Only update" />
@@ -282,9 +292,11 @@ export default function PathTab({ plan, supportedMinors, highSide, onPlanChanged
               <div className="field-control-support">{prefix === "eus" ? <span className="field-helper">EUS routes stay on the EUS target channel.</span> : null}</div>
             </div>
           </div>
-          <OptionRow title="Review conditional updates" description="Updates the graph lists with known risks. Architect shows the risks and records your judgment; it never generates a command to apply a conditional update.">
-            <Switch id={`upgrade-cond-${plan.id}`} checked={Boolean(plan.conditionalReview?.enabled)} disabled={readOnly} onChange={(on) => save({ conditionalReview: { enabled: on, acknowledgedRisks: [] } })} aria-label="Review conditional updates" />
-          </OptionRow>
+          {!(targets && conditionalTargets.length) && plan.conditionalReview?.enabled ? (
+            <OptionRow title="Review conditional updates" description="Updates the graph lists with known risks. Architect shows the risks and records your judgment; it never generates a command to apply a conditional update.">
+              <Switch id={`upgrade-cond-${plan.id}`} checked disabled={readOnly} onChange={(on) => save({ conditionalReview: { enabled: on, acknowledgedRisks: [] } })} aria-label="Review conditional updates" />
+            </OptionRow>
+          ) : null}
         </CollapsibleSection>
         <div className="actions">
           <Button variant="primary" disabled={readOnly || !plan.current || !plan.target || busy === "solve"} onClick={() => solve()}>{busy === "solve" ? "Computing…" : plan.path ? "Compute the route again" : "Compute the update route"}</Button>
@@ -339,57 +351,61 @@ export default function PathTab({ plan, supportedMinors, highSide, onPlanChanged
 
       {plan.path ? (
         <section className="card" aria-labelledby={`upgrade-route-${plan.id}`}>
-          <h3 id={`upgrade-route-${plan.id}`}>
-            {plan.pathStatus === "current" ? "Recommended route" : plan.pathStatus === "graph-changed" ? "Route (the graph has changed since — compute it again)" : "Recommended route (as of its graph)"}
-          </h3>
-          {plan.path.conditional ? <Banner variant="warning">This route uses conditional updates. See the risks below; they are repeated with the update they affect on Update the cluster.</Banner> : null}
+          <div className="upgrade-card-head">
+            <h3 id={`upgrade-route-${plan.id}`}>Route</h3>
+            <span className="upgrade-route-summary">{routeSummary(plan.path)}</span>
+          </div>
+          <RouteFreshness plan={plan} busy={busy} readOnly={readOnly} onRecompute={() => solve()} onRefresh={source === "public" && !highSide && plan.planningChannel ? () => refresh(plan.planningChannel) : null} />
+          {plan.path.conditional ? (
+            <p className="upgrade-route-why">
+              Red Hat does not currently list a fully recommended path from {plan.path.path[0]} to {plan.path.path[plan.path.path.length - 1]}.
+              {" "}Your route includes {conditionalHops.length === 1 ? "one update" : `${conditionalHops.length} updates`} with a known risk. Check whether {conditionalHops.length === 1 ? "it applies" : "each applies"} to your cluster before you start.
+            </p>
+          ) : null}
+          {(plan.path.reasons || []).filter((r) => r.code === "AVOIDS_ALWAYS_RISK").map((r) => <p key={r.code} className="subtle">{r.message}</p>)}
           <UpgradeTimeline path={plan.path} selectedIndex={selectedHop} onSelect={setSelectedHop} nodeInfo={plan.planningChannel ? graphs[key(plan.planningChannel)]?.normalized?.nodes : null} />
           {selectedHop != null ? <HopDetail hop={plan.path.hops[selectedHop]} index={selectedHop} /> : null}
-          {plan.graph ? <Freshness graph={plan.graph} label="Graph" compact /> : null}
-          {plan.path.reasons?.length ? <ul>{plan.path.reasons.map((r) => <li key={r.code + r.message}>{r.message}</li>)}</ul> : null}
-          <p className="subtle">
-            {plan.path.selectedBy === "user" ? "You chose this route." : "Shown by convention: the highest release at each step among equally short recommended routes — not a safety ranking."}
-          </p>
-          {result?.alternatives?.length ? (
-            <CollapsibleSection title={`Other equally short routes (${result.alternativesTotal})`} wrapInCard={false}>
-              <ul>
-                {result.alternatives.map((alt) => {
-                  // Recommended vs conditional, per update, from the planning graph itself.
-                  const g = plan.planningChannel ? graphs[key(plan.planningChannel)]?.normalized : null;
-                  const condHops = g ? alt.slice(1).map((to, i) => ({ from: alt[i], to })).filter(({ from, to }) => !g.edges.some(([a, b]) => a === from && b === to) && g.conditional.some((c) => c.from === from && c.to === to)) : [];
-                  return (
-                    <li key={alt.join(">")} className="upgrade-alt-route">
-                      {alt.join(" → ")}{" "}
-                      {condHops.length
-                        ? <span className="upgrade-badge" data-state="WARNING">⚠ conditional: {condHops.map((h) => `${h.from} → ${h.to} (${g.conditional.find((c) => c.from === h.from && c.to === h.to).risks.map((r) => r.name).join(", ")})`).join("; ")}</span>
-                        : g ? <span className="upgrade-badge" data-state="VERIFIED">recommended updates only</span> : null}{" "}
-                      <Button variant="secondary" className="mini" disabled={readOnly} onClick={() => solve(alt)}>Use this route</Button>
-                    </li>
-                  );
-                })}
-              </ul>
-            </CollapsibleSection>
+          {conditionalHops.length ? (
+            <RouteRisks plan={plan} hops={conditionalHops} acked={acked} readOnly={readOnly} onAck={(name, on) => {
+              const names = new Set(acked);
+              if (on) names.add(name); else names.delete(name);
+              save({ conditionalReview: { enabled: true, acknowledgedRisks: [...names] } });
+            }} />
           ) : null}
-          {plan.path.conditional && plan.conditionalReview?.enabled ? (
-            <section aria-labelledby={`upgrade-risks-${plan.id}`}>
-              <h4 id={`upgrade-risks-${plan.id}`}>Conditional-update risks</h4>
-              <p className="subtle">Acknowledging records your judgment as administrator. It is not proof the update is safe for your cluster; evaluate each risk on the cluster (oc adm upgrade recommend --version …).</p>
-              <ul className="upgrade-check-list">
-                {conditionalRisks.map((r) => (
-                  <li key={r.name} className="upgrade-check">
-                    <label className="toggle-row">
-                      <input type="checkbox" checked={acked.has(r.name)} disabled={readOnly} onChange={(e) => {
-                        const names = new Set(acked);
-                        if (e.target.checked) names.add(r.name); else names.delete(r.name);
-                        save({ conditionalReview: { enabled: true, acknowledgedRisks: [...names] } });
-                      }} />
-                      <span><strong>{r.name}</strong>{r.ruleTypes?.length ? ` (${r.ruleTypes.join(", ")})` : ""}: {r.message} {r.url ? <a href={r.url} target="_blank" rel="noopener noreferrer">details</a> : null}</span>
-                    </label>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ) : null}
+          <CollapsibleSection title="Route details" subtitle="graph source and time, how this route was chosen, other routes, the channel graph" wrapInCard={false}>
+            {plan.graph ? <Freshness graph={plan.graph} label="Graph" /> : null}
+            <p className="subtle">
+              {plan.path.selectedBy === "user" ? "You chose this route." : "Among equally short routes, Architect shows the one with the highest release at each step. That is a fixed tie-break so the result is repeatable — not a safety ranking. Architect's route is the fewest updates over Red Hat's real update edges; oc-mirror's shortestPath option is a different thing (it picks which releases to download inside one channel), and Architect does not use it: each stage pins exactly one release."}
+            </p>
+            {(plan.path.reasons || []).filter((r) => r.code !== "NO_RECOMMENDED_PATH" && r.code !== "AVOIDS_ALWAYS_RISK").length ? <ul>{plan.path.reasons.filter((r) => r.code !== "NO_RECOMMENDED_PATH" && r.code !== "AVOIDS_ALWAYS_RISK").map((r) => <li key={r.code + r.message}>{r.message}</li>)}</ul> : null}
+            {result?.alternatives?.length ? (
+              <>
+                <h4>Other equally short routes ({result.alternativesCapped ? "more than 5000" : result.alternativesTotal})</h4>
+                <ul>
+                  {result.alternatives.map((alt) => {
+                    // Recommended vs conditional, per update, from the planning graph itself.
+                    const g = plan.planningChannel ? graphs[key(plan.planningChannel)]?.normalized : null;
+                    const condHops = g ? alt.slice(1).map((to, i) => ({ from: alt[i], to })).filter(({ from, to }) => !g.edges.some(([a, b]) => a === from && b === to) && g.conditional.some((c) => c.from === from && c.to === to)) : [];
+                    return (
+                      <li key={alt.join(">")} className="upgrade-alt-route">
+                        {alt.join(" → ")}{" "}
+                        {condHops.length
+                          ? <span className="upgrade-badge" data-state="WARNING">⚠ known risk: {condHops.map((h) => `${h.from} → ${h.to} (${g.conditional.find((c) => c.from === h.from && c.to === h.to).risks.map((r) => r.name).join(", ")})`).join("; ")}</span>
+                          : g ? <span className="upgrade-badge" data-state="VERIFIED">recommended updates only</span> : null}{" "}
+                        <Button variant="secondary" className="mini" disabled={readOnly} onClick={() => solve(alt)}>Use this route</Button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </>
+            ) : null}
+            {plan.planningChannel && graphs[key(plan.planningChannel)]?.normalized ? (
+              <>
+                <h4>Channel graph <span className="subtle">({plan.planningChannel})</span></h4>
+                <UpgradeGraphView graph={graphs[key(plan.planningChannel)].normalized} path={plan.path} supportedMinors={supportedMinors} />
+              </>
+            ) : null}
+          </CollapsibleSection>
         </section>
       ) : null}
 
@@ -400,12 +416,78 @@ export default function PathTab({ plan, supportedMinors, highSide, onPlanChanged
         onPlanSupportedPart={(from, to) => save({ channelPolicy: "stable", currentChannel: `stable-${getMinorVersion(from)}`, current: from, target: to, strategy: "standard" })}
       />
 
-      {plan.planningChannel && graphs[key(plan.planningChannel)]?.normalized ? (
-        <CollapsibleSection title="Channel graph" subtitle={`${plan.planningChannel} · releases in the supported minors`}>
-          <UpgradeGraphView graph={graphs[key(plan.planningChannel)].normalized} path={plan.path} supportedMinors={supportedMinors} />
-        </CollapsibleSection>
-      ) : null}
     </div>
+  );
+}
+
+/** "3 updates · 1 with a known risk" — the route in one line. */
+export const routeSummary = (path) => {
+  const n = path.hops.length;
+  const risky = path.hops.filter((h) => h.conditional).length;
+  return `${n} update${n === 1 ? "" : "s"} · ${risky ? `${risky} with a known risk` : "all recommended by Red Hat"}`;
+};
+
+/**
+ * T08: a saved route whose graph changed (or aged) says so where it cannot be missed, what changed for each
+ * update on it, and the concrete action. A historical snapshot is never shown as a current recommendation.
+ */
+export function RouteFreshness({ plan, busy, readOnly, onRecompute, onRefresh }) {
+  if (plan.pathStatus === "graph-changed") {
+    const rc = plan.routeChanges;
+    const changed = (rc?.hops || []).filter((h) => h.now !== h.was || h.newRisks.length);
+    return (
+      <Banner variant="warning">
+        <strong>Red Hat&apos;s update graph has changed since this route was computed.</strong>{" "}
+        {changed.length ? (
+          <>What changed for this route:
+            <ul>{changed.map((h) => <li key={`${h.from}>${h.to}`}>{h.from} → {h.to}: {h.now === "missing" ? "no longer in the graph" : h.now === "conditional" && h.was === "recommended" ? `now has a known risk (${h.newRisks.map((r) => r.name).join(", ")})` : h.now === "recommended" && h.was === "conditional" ? "now recommended (its risk was lifted)" : `new risk: ${h.newRisks.map((r) => r.name).join(", ")}`}</li>)}</ul>
+          </>
+        ) : rc ? " The updates on this route are unchanged. " : " "}
+        {rc?.action || "Compute the route again."}{" "}
+        {!readOnly ? <Button variant="secondary" className="mini" disabled={busy === "solve"} onClick={onRecompute}>Compute the route again</Button> : null}
+      </Banner>
+    );
+  }
+  if (plan.pathStatus === "graph-missing") return <Banner variant="warning">The graph this route was computed from is not loaded on this server, so it cannot be checked. {readOnly ? "It is shown as it was planned." : "Load the graph, then compute the route again."}</Banner>;
+  if (plan.pathStatus === "as-of") {
+    return (
+      <p className="note warning" role="note">This route uses a graph snapshot from {plan.graph?.fetchedAt ? new Date(plan.graph.fetchedAt).toLocaleString() : "an earlier time"}; Red Hat may have changed its recommendations since. {onRefresh && !readOnly ? <Button variant="secondary" className="mini" disabled={Boolean(busy)} onClick={onRefresh}>Refresh the graph</Button> : null}</p>
+    );
+  }
+  return null;
+}
+
+/**
+ * T06: the risks of THIS route first — for each, the update it affects, who it applies to, the source, how the
+ * administrator checks their own cluster, and what to do. Acknowledging is a statement, not a safety proof.
+ */
+export function RouteRisks({ plan, hops, acked, readOnly, onAck }) {
+  return (
+    <section className="upgrade-route-risks" aria-labelledby={`upgrade-risks-${plan.id}`}>
+      <h4 id={`upgrade-risks-${plan.id}`}>Known risk{hops.reduce((n, h) => n + (h.risks || []).length, 0) === 1 ? "" : "s"} on this route</h4>
+      <ul className="upgrade-check-list">
+        {hops.flatMap((h) => (h.risks || []).map((r) => {
+          const always = (r.ruleTypes || []).includes("Always");
+          return (
+            <li key={`${h.index}:${r.name}`} className="upgrade-check upgrade-risk">
+              <p className="upgrade-risk-head">
+                <strong>Update {h.index + 1} ({h.from} → {h.to}):</strong> {r.url ? <a href={r.url} target="_blank" rel="noopener noreferrer">{r.name}</a> : r.name}{" "}
+                <span className="upgrade-badge" data-state={always ? "BLOCKED" : "WARNING"}>{always ? "applies to every cluster" : "applies only to some clusters"}</span>
+              </p>
+              {r.message ? <p className="upgrade-risk-text">{r.message}</p> : null}
+              <p className="subtle">
+                <strong>Check your cluster</strong> (when it runs {h.from}): <code>oc adm upgrade recommend --version {h.to}</code> — the cluster evaluates whether the risk applies to it.
+                {" "}<strong>If it applies:</strong> {always ? "do not take this update; choose another target or wait for Red Hat to lift the risk." : "do not take this update; follow the linked article, choose another target, or wait for a fix."}
+              </p>
+              <label className="toggle-row">
+                <input type="checkbox" checked={acked.has(r.name)} disabled={readOnly} onChange={(e) => onAck(r.name, e.target.checked)} />
+                <span>I checked: it does not apply to my cluster <span className="subtle">(your statement — it does not make the update safe)</span></span>
+              </label>
+            </li>
+          );
+        }))}
+      </ul>
+    </section>
   );
 }
 
@@ -447,7 +529,7 @@ export function ConditionalTargetsNote({ current, targets, gates, reviewOn }) {
         <strong>{targets.length} release{targets.length === 1 ? "" : "s"}</strong> ({[...byMinor].map(([m, n]) => `${n} in ${m}`).join(", ")}) can be reached from {current} only through a <strong>conditional update</strong> — an update Red Hat lists with a known risk.
         {blocked ? (blocked.recommendedFrom.length
           ? <> Red Hat recommends updating from {blocked.from} to {blocked.to} only from {versionRanges(blocked.recommendedFrom)}, and {current} reaches {blocked.recommendedFrom.length === 1 ? "that release" : "those releases"} only through a conditional update.</>
-          : <> The graph has no recommended update from {blocked.from} into {blocked.to} at all.</>) : null}
+          : <> Red Hat does not currently list any recommended update from {blocked.from} into {blocked.to}.</>) : null}
       </p>
       <details>
         <summary>Which risks, and do they apply to my cluster?</summary>
@@ -463,9 +545,9 @@ export function ConditionalTargetsNote({ current, targets, gates, reviewOn }) {
             ))}
           </tbody>
         </table>
-        <p>A risk that applies only to matching clusters is evaluated by the cluster itself: <code>oc adm upgrade</code> shows whether the update is recommended for it. Upload the readiness bundle on Readiness (Check my cluster&apos;s readiness) to see that evaluation here. Acknowledging a risk records your judgment; it never makes the update safe, and Architect never generates a command that forces a conditional update.</p>
+        <p>A risk that applies only to matching clusters is evaluated by the cluster itself: <code>oc adm upgrade recommend --version &lt;target&gt;</code> shows whether the update is recommended for it (Receive &amp; update → Check readiness runs it for each update). Acknowledging a risk records your judgment; it never makes the update safe, and Architect never generates a command that forces a conditional update.</p>
       </details>
-      {!reviewOn ? <p>To choose one of them, turn on <strong>Review conditional updates</strong> under Advanced below.</p> : null}
+      {!reviewOn ? <p>To choose one of them, turn on <strong>Review conditional updates</strong> above.</p> : null}
     </div>
   );
 }

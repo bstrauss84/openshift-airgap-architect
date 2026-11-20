@@ -122,12 +122,16 @@ describe("Path", () => {
     render(<UpgradeShell onExit={() => {}} />);
     const timeline = await screen.findByRole("list", { name: /Update route: 4.20.14 to 4.20.44 to 4.21.40 to 4.22.22/ });
     expect(within(timeline).getByRole("button", { name: /Update 2: 4.20.44 to 4.21.40, minor update, channel stable-4.21/ })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Recommended route (as of its graph)" })).toBeInTheDocument();
-    expect(screen.getByText(/not a safety ranking/)).toBeInTheDocument();
-    // Provenance is one compact line; the checksum wording is behind Details (still there, never hidden away).
+    // v2.3.0 minimalist (U01): one heading, the route in one line, and the "as of" warning where it cannot be missed.
+    const route = screen.getByRole("heading", { name: "Route" }).closest("section");
+    expect(within(route).getByText("3 updates · all recommended by Red Hat")).toBeInTheDocument();
+    expect(within(route).getByText(/uses a graph snapshot from/)).toBeInTheDocument();
+    // Provenance, checksum wording and the tie-break note are behind one "Route details" disclosure.
     expect(screen.queryByText(/integrity of this copy only/)).toBeNull();
-    const route = screen.getByRole("heading", { name: "Recommended route (as of its graph)" }).closest("section");
-    fireEvent.click(within(route).getByRole("button", { name: "Details" }));
+    expect(screen.queryByText(/not a safety ranking/)).toBeNull();
+    fireEvent.click(within(route).getByRole("button", { name: /Expand Route details/ }));
+    expect(screen.getByText(/not a safety ranking/)).toBeInTheDocument();
+    expect(screen.getByText(/oc-mirror's shortestPath option is a different thing/)).toBeInTheDocument();
     expect(screen.getAllByText(/imported snapshot \(not fetched by Architect\)/).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/integrity of this copy only; the graph is not signed/).length).toBeGreaterThan(0);
     fireEvent.click(within(timeline).getByRole("button", { name: /Update 3/ }));

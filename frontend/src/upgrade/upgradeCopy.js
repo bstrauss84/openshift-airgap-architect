@@ -79,10 +79,13 @@ export const CHANNEL_STRATEGY_HINT = `How the cluster's channel changes during t
 The cluster only sees updates that are in the channel it is on.
 
 **Format:**
-Per minor (guided): set the channel to each update's minor before that update, as the update documentation describes. Single target channel: stay on the target channel throughout.
+Per minor (guided, the default): set the channel to each update's minor before that update, as the update documentation describes. Single target channel: stay on the target channel throughout.
+
+**What it changes:**
+Only WHEN the channel is changed and which channel each step's check uses. The route itself is the same: both are computed on the target channel's graph.
 
 **Caveats:**
-Every update on the route is checked against the channel the cluster is on for it; a missing update blocks the route.`;
+Every update on the route is checked against the channel the cluster is on for it; a missing update blocks the route. EUS and Control Plane Only routes always stay on the EUS target channel.`;
 
 export const SEQ_MODE_HINT = `How the stages are mirrored.
 
