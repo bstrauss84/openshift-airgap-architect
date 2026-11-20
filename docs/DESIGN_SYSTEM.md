@@ -39,6 +39,12 @@ All semantic colors are defined as CSS custom properties on `body` (light mode d
 Page background: light `#f5f6f8` / dark `#0b1120`.
 Body text: light `#1f2937` / dark `#e2e8f0`.
 
+**Muted text (`.subtle`) — WCAG AA (v2.3.0):** light `#5f6773`, dark `#9ca3af`. The previous single value
+`#6b7280` measured 4.47:1 on the light page background and about 3.0:1 on dark cards. Every text colour must reach
+4.5:1 (3:1 for 24px, or 18.66px bold) against its real background in both themes; check with
+`scripts/contrast-audit.mjs`-style measurement in Chrome, not by eye. Do not dim text with `opacity` (it lowers
+contrast silently; the Collapsible "Expand" label did this).
+
 ### Dark/light theme parity
 
 Every new or modified form control, semantic helper, or annotation state must be verified in **both** light and dark mode. Verification covers:
@@ -67,7 +73,7 @@ Use the `Button` component (`src/components/Button.jsx`). It maps `variant` → 
 
 | State | Light | Dark |
 |---|---|---|
-| `.primary` | `#2563eb` bg, white text | same |
+| `.primary` | `#2563eb` bg, white text (5.2:1) | same — v2.3.0 restored this; the stylesheet had drifted to `#3b82f6` (3.7:1 light, 3.0:1 dark) |
 | `.primary:hover` | `#1d4ed8` | same |
 | `.primary:disabled` | `#93c5fd` bg, `#1e3a8a` text | `#1e3a8a` bg, `#93c5fd` text (inverted) |
 | `.danger:disabled` | `#fecaca` bg, `#7f1d1d` text | `#7f1d1d` bg, `#fca5a5` text (inverted) |
@@ -224,6 +230,30 @@ The browse modal in RunOcMirrorStep uses inline styles with CSS variables:
 - Action buttons: `<Button variant="ghost">Cancel</Button>` and `<Button variant="primary">Select</Button>`
 
 ---
+
+## Server Folder Browser (`ServerFolderBrowser`) — Mirroring and Upgrade (v2.3.0)
+
+Like a native picker, for folders on the server (inside its container when it runs in one):
+- A **Go to folder** location bar opens any absolute path; the listed locations (data directory, `/tmp`, storage
+  locations, mounted volumes, `/`) are **shortcuts only**, never an allow-list.
+- Reading (browse, receive a transfer) works in any folder the server's user can read; system folders (`/etc`,
+  `/proc`, `/usr`, `/root`, …) and the application's own folder are refused on the real path (links cannot escape).
+- `requireWritable` (default `true`) is for choosing storage; pass `false` when the caller only reads (receiving).
+- Install's Run oc-mirror Browse (`/api/fs/ls`) is still limited to the data directory and `/tmp` (owner choice
+  pending).
+
+## Sticky elements
+
+Only the primary step row (and the Upgrade route strip right under it) may be sticky. A secondary tab-like choice
+inside a step (for example OSUS / CLI / Web console) is an ordinary control in the flow: reusing `.mirroring-tabs`
+for it made it slide under the step row (v2.3.0 R05).
+
+## Help instead of permanent explanation panels
+
+A paragraph that explains a rule ("Which button do I need?", "How to read a cell") belongs behind the help icon
+(`FieldLabelWithInfo` with the structured hint template), next to what it explains — not as a permanent block.
+The YAML drawer names its source once: a caller whose header already names it (a stage selector) passes no
+`sourceLabel`.
 
 ## Run/Completion Flow — oc-mirror
 

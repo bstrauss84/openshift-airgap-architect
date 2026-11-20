@@ -8591,3 +8591,31 @@ body[data-theme="dark"] .upgrade-route-images { border-top-color: #1e293b; }
 .server-folder-goto { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; margin: 6px 0 10px; }
 .server-folder-goto label { flex-direction: row; font-weight: 600; margin: 0; }
 .server-folder-goto input { flex: 1 1 220px; min-width: 0; }
+
+/* ---- v2.3.0 D03/D15/U02: WCAG AA text contrast (shared; assessed on Install, Mirroring and Upgrade) ----------
+   Measured in Chrome (scripts/contrast-audit.mjs): primary buttons were 3.68:1 (light) and 2.98:1 (dark); muted
+   text (.subtle, #6b7280) was 3.0:1 on dark cards and 4.47:1 on the light page background. */
+.primary { background: #2563eb; color: #ffffff; }
+.primary:hover:not(:disabled) { background: #1d4ed8; }
+body[data-theme="dark"] .primary { background: #2563eb; color: #ffffff; }
+body[data-theme="dark"] .primary:hover:not(:disabled) { background: #1d4ed8; }
+.subtle { color: #5f6773; }
+body[data-theme="dark"] .subtle { color: #9ca3af; }
+.host-inventory-v2-gather-info-expand-label { opacity: 1; color: #5f6773; }
+body[data-theme="dark"] .host-inventory-v2-gather-info-expand-label { color: #a3adbd; }
+.upgrade-step-num { color: #1d4ed8; }
+.upgrade-step-glyph { color: #4b5563; }
+.upgrade-step-tab[data-state="done"] .upgrade-step-glyph { color: #166534; }
+.upgrade-rail-minor, .upgrade-eus-badge { color: #4b5563; }
+body[data-theme="dark"] .upgrade-step-num { color: #93c5fd; }
+body[data-theme="dark"] .upgrade-step-glyph { color: #cbd5e1; }
+body[data-theme="dark"] .upgrade-step-tab[data-state="done"] .upgrade-step-glyph { color: #86efac; }
+body[data-theme="dark"] .upgrade-rail-minor, body[data-theme="dark"] .upgrade-eus-badge { color: #cbd5e1; }
+body[data-theme="dark"] .mirroring-profile-meta { color: #b6c2d3; }
+.upgrade-step-tab.active .upgrade-step-num { color: #1d4ed8; border-color: #1d4ed8; }
+.upgrade-step-tab.active[data-state="progress"] .upgrade-step-glyph, .upgrade-step-tab[data-state="progress"] .upgrade-step-glyph { color: #1d4ed8; }
+body[data-theme="dark"] .upgrade-step-tab.active .upgrade-step-num { color: #93c5fd; border-color: #93c5fd; }
+body[data-theme="dark"] .upgrade-step-tab[data-state="progress"] .upgrade-step-glyph { color: #93c5fd; }
+/* Landing subtitle: #9ca3af on the light page background was 3.9:1. */
+.landing-subtitle { color: #4b5563; }
+body[data-theme="dark"] .landing-subtitle { color: #9ca3af; }
