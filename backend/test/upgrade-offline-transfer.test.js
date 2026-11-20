@@ -267,6 +267,19 @@ describe("Receive offline transfer (disconnected side)", () => {
     assert.match(r.job.message, /not a regular file/);
   });
 
+  test("media mounted outside the data directory is accepted (any readable folder, owner 2026-11-20); system folders are not", async () => {
+    const { root } = await prepared();
+    const elsewhere = fs.mkdtempSync("/var/tmp/oaa-offline-media-");
+    const media = path.join(elsewhere, path.basename(root));
+    fs.cpSync(root, media, { recursive: true });
+    const r = await receive(media);
+    assert.equal(r.job.status, "completed", r.job.message);
+    const sys = await api("POST", "/api/upgrade/offline-transfer/receive", { dir: "/etc" });
+    assert.equal(sys.status, 400);
+    assert.match(sys.json.error, /System folders/);
+    fs.rmSync(elsewhere, { recursive: true, force: true });
+  });
+
   test("a folder that is not an Architect transfer is refused up front", async () => {
     const dir = path.join(DATA_DIR, "offline-media", "not-a-transfer");
     fs.mkdirSync(dir, { recursive: true });

@@ -158,7 +158,7 @@ export function ReceiveOfflineTransfer({ idPrefix, onReceived = null, onOpenPlan
       ) : null}
       <p className="subtle">Checksums show the files are unchanged since they were prepared; they do not prove who made them (nothing is signed).</p>
       <ServerFolderBrowser isOpen={browsing} onClose={() => setBrowsing(false)} idPrefix={`${idPrefix}-browse`} list={browseStorage} startPath={dir.trim().startsWith("/") ? dir.trim() : null}
-        title="Choose the transfer folder" onSelect={(d) => { setBrowsing(false); setDir(d); }} />
+        title="Choose the transfer folder" requireWritable={false} onSelect={(d) => { setBrowsing(false); setDir(d); }} />
     </div>
   );
 }

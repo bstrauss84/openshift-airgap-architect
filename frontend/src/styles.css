@@ -8588,3 +8588,6 @@ body[data-theme="dark"] .upgrade-route-images { border-top-color: #1e293b; }
 /* D05: the arrowhead (10px tall) sat within 2px of the hop labels above and below it and overlapped them. */
 .upgrade-rail-link { gap: 9px; min-width: 6.5rem; }
 .upgrade-rail-link-kind, .upgrade-rail-link-channel { line-height: 1.25; white-space: nowrap; }
+.server-folder-goto { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; margin: 6px 0 10px; }
+.server-folder-goto label { flex-direction: row; font-weight: 600; margin: 0; }
+.server-folder-goto input { flex: 1 1 220px; min-width: 0; }

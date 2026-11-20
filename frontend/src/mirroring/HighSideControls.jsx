@@ -15,8 +15,9 @@ import React, { useState } from "react";
 import Button from "../components/Button.jsx";
 import FieldLabelWithInfo from "../components/FieldLabelWithInfo.jsx";
 import { useJobWatch } from "./useJobWatch.js";
-import { receiveTransfer } from "./mirroringApi.js";
+import { receiveTransfer, browseStorage } from "./mirroringApi.js";
 import { WORKFLOW_HINT, TRANSFER_DIR_HINT, AIR_GAP_STEPS } from "./mirroringCopy.js";
+import ServerFolderBrowser from "../components/ServerFolderBrowser.jsx";
 
 export const WORKFLOWS = [
   { mode: "mirrorToDisk", title: "Mirror to disk", side: "Connected side", description: "Download the images into archive files in this profile's archive directory, to carry across the air gap." },
@@ -107,6 +108,7 @@ export function WorkflowChooser({ profile, mode, onChange, disabled, idPrefix })
  */
 export function ReceiveTransferForm({ idPrefix, onReceived, onOpenProfile = null, currentProfileId = null, suggestion = null }) {
   const [dir, setDir] = useState("");
+  const [browsing, setBrowsing] = useState(false);
   const [touched, setTouched] = useState(false);
   const [attempted, setAttempted] = useState(false);
   const [jobId, setJobId] = useState(null);
@@ -190,8 +192,11 @@ export function ReceiveTransferForm({ idPrefix, onReceived, onOpenProfile = null
             {visible ? <span id={errorId} className="field-error" role="alert">{localError}</span> : null}
           </div>
         </div>
+        <Button variant="secondary" onClick={() => setBrowsing(true)} disabled={busy}>Browse…</Button>
         <Button variant="secondary" onClick={submit} disabled={busy}>{busy ? "Checking the transfer…" : "Verify and receive"}</Button>
       </div>
+      <ServerFolderBrowser isOpen={browsing} onClose={() => setBrowsing(false)} idPrefix={`${idPrefix}-browse`} list={browseStorage} startPath={dir.trim().startsWith("/") ? dir.trim() : null}
+        title="Choose the transfer folder" requireWritable={false} onSelect={(d) => { setBrowsing(false); setDir(d); setTouched(true); }} />
       {error ? <div className="note warning" role="alert">{error}</div> : null}
       {jobId ? (
         <div role="status" className={`note ${watch.job?.status === "failed" ? "warning" : ""}`}>

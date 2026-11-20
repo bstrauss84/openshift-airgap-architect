@@ -257,9 +257,17 @@ describe("configured storage root, through the API", () => {
     const again = await api("POST", "/api/mirroring/receive", { transferDir: staged });
     assert.equal(again.status, 400);
     assert.equal(again.json.code, "TRANSFER_DIR_IS_RECEIVED_COPY");
-    // Outside every accepted root: refused before anything is read.
+    // v2.3.0 (owner, 2026-11-20): any folder the server can read may hold a transfer, like a native picker — a
+    // volume mounted outside the data directory is accepted (and then verified file by file). System folders are
+    // refused before anything is read, also through a symlink.
     const outside = await api("POST", "/api/mirroring/receive", { transferDir: OTHER });
-    assert.equal(outside.json.code, "TRANSFER_DIR_INVALID");
+    assert.equal(outside.status, 200, "an ordinary folder outside the data directory is accepted for checking");
+    const sys = await api("POST", "/api/mirroring/receive", { transferDir: "/etc" });
+    assert.equal(sys.json.code, "TRANSFER_DIR_INVALID");
+    assert.match(sys.json.error, /System folders/);
+    const toEtc = path.join(OTHER, "to-etc");
+    fs.symlinkSync("/etc", toEtc);
+    assert.equal((await api("POST", "/api/mirroring/receive", { transferDir: toEtc })).json.code, "TRANSFER_DIR_INVALID");
   });
 
   test("an incomplete run says what failed, from the exit status and oc-mirror's own error file", async () => {
@@ -343,7 +351,7 @@ describe("choosing a storage location (like Install's directories)", () => {
 });
 
 describe("folder browser for the storage location", () => {
-  test("lists directories only, under allowed locations; outside, traversal and symlink escapes are refused", async () => {
+  test("lists directories only, anywhere readable (like a native picker); system folders and links into them are refused", async () => {
     fs.mkdirSync(path.join(ROOT2, "site-a"), { recursive: true });
     fs.writeFileSync(path.join(ROOT2, "secret.txt"), "not listed");
     const p = await imagesProfile("browse");
@@ -354,15 +362,22 @@ describe("folder browser for the storage location", () => {
     const listing = (await api("GET", `/api/mirroring/storage/browse?path=${encodeURIComponent(ROOT2)}`)).json;
     assert.ok(listing.entries.includes("site-a"));
     assert.equal(listing.entries.includes("secret.txt"), false, "no files");
-    assert.equal(listing.parent, null, "the top of an allowed location");
+    assert.equal(listing.parent, path.dirname(ROOT2), "walking up is allowed (any readable folder)");
     assert.equal(listing.writable, true);
     const missing = (await api("GET", `/api/mirroring/storage/browse?path=${encodeURIComponent(path.join(ROOT2, "nope", "deeper"))}`)).json;
     assert.equal(missing.path, ROOT2);
     assert.equal(missing.requestedMissing, true);
-    for (const bad of ["/etc", "/usr/share", `${ROOT2}/../..`, LINK.replace("link", "..")]) {
+    assert.ok(start.roots.includes("/"), "the whole filesystem is one shortcut");
+    const top = (await api("GET", "/api/mirroring/storage/browse?path=%2F")).json;
+    assert.equal(top.path, "/");
+    assert.equal(top.entries.includes("etc") || top.entries.includes("proc"), false, "system folders are not offered");
+    for (const bad of ["/etc", "/usr/share", "/proc/self"]) {
       const r = await api("GET", `/api/mirroring/storage/browse?path=${encodeURIComponent(bad)}`);
       assert.equal(r.status, 403, bad);
     }
+    const toEtc = path.join(ROOT2, "to-etc");
+    fs.symlinkSync("/etc", toEtc);
+    assert.equal((await api("GET", `/api/mirroring/storage/browse?path=${encodeURIComponent(toEtc)}`)).status, 403, "a link into a system folder");
     assert.equal((await api("GET", "/api/mirroring/storage/browse?path=relative")).status, 400);
   });
 });

@@ -35,6 +35,25 @@ const APP_DIRS = [...new Set(["/app", path.resolve(path.dirname(new URL(import.m
 
 export const legacyBase = (dataDir) => path.join(path.resolve(dataDir), "oc-mirror");
 
+/**
+ * v2.3.0 (owner, 2026-11-20): reading a folder — browsing it, or receiving a transfer from it — is allowed anywhere
+ * the server's user can read, like a native file picker, except system and application directories. No allow-list
+ * of locations: a volume mounted anywhere (for example /srv/media) must be usable. Callers canonicalise first.
+ * @returns {string} "" when allowed, else the reason
+ */
+export function readablePathProblem(raw, { allowRoot = false } = {}) {
+  if (typeof raw !== "string" || !raw.trim()) return "Name a folder.";
+  if (!path.isAbsolute(raw)) return "Use an absolute path on the server (inside its container when it runs in one).";
+  if (raw.length > 4096 || /[\0\n\r]/.test(raw)) return "That path is not valid.";
+  const norm = path.resolve(raw);
+  if (norm === "/") return allowRoot ? "" : "Name a folder, not the filesystem root.";
+  const sys = SYSTEM_DIRS.find((d) => norm === d || norm.startsWith(`${d}/`));
+  if (sys) return `System folders (${sys}) cannot be used.`;
+  const app = APP_DIRS.find((d) => norm === d || norm.startsWith(`${d}/`));
+  if (app) return "The application's own folder cannot be used.";
+  return "";
+}
+
 const shapeProblem = (raw) => {
   if (typeof raw !== "string" || !raw.trim()) return "is empty";
   if (!path.isAbsolute(raw)) return "must be an absolute path inside the container, for example /mnt/mirror-data";

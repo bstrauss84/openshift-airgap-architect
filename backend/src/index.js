@@ -121,7 +121,7 @@ import { verifyArchiveSet, parseMapping, verifyDestination, probeManifests } fro
 import { openVerifiedCatalog } from "./verifiedCatalog.js";
 import { parseRegistryAuth, combineRegistryAuths, authFileDocument, RegistryAuthError } from "./registryAuth.js";
 import { operationOf, linkOperations, sanitizedLog, contentSummaryOf, runOutcome, readRunErrorFile, snapshotErrorFiles } from "./mirroringOperations.js";
-import { storageConfig, checkStorageBase, profileStorage, newProfileStorageBase, knownBases, isInside, storageChoiceLocked, locationProblem, mountedCandidates, containerLocalWarning } from "./mirroringStorage.js";
+import { storageConfig, checkStorageBase, profileStorage, newProfileStorageBase, knownBases, isInside, storageChoiceLocked, locationProblem, mountedCandidates, containerLocalWarning, readablePathProblem } from "./mirroringStorage.js";
 import {
   runListOperators,
   parsePackageListing,
@@ -5114,12 +5114,16 @@ app.post("/api/mirroring/profiles/:id/transfer", validateBody(mirroringTransferP
 /** Canonical, contained transfer directory, or { error }. */
 const resolveTransferDir = (raw) => {
   if (typeof raw !== "string" || !raw.trim() || raw.length > 4096) return { error: "Name the directory that holds the transfer." };
+  const shape = readablePathProblem(raw.trim());
+  if (shape) return { error: shape };
   let real;
-  try { real = fs.realpathSync(path.resolve(raw.trim())); } catch { return { error: "That directory does not exist on the server." }; }
-  // Transfer media may also sit on the Mirroring storage volume (accepted roots only; realpath, so no link escapes).
-  const mirrorRoots = knownBases(mirrorStorage, Object.values(readMirroringSlice().profiles)).filter((b) => b !== mirrorStorage.legacy).map((b) => { try { return fs.realpathSync(b); } catch { return null; } }).filter(Boolean);
-  if (!isPathAllowed(real) && !mirrorRoots.some((b) => isInside(real, b))) return { error: `The transfer must be under ${[...ALLOWED_BASE_PATHS, ...mirrorRoots].join(" or ")} on the server (mount the transfer media there).` };
+  try { real = fs.realpathSync(path.resolve(raw.trim())); } catch { return { error: "That directory does not exist on the server (in a container: is the media mounted, and is this the path inside the container?)." }; }
+  // Any folder the server can read (owner, 2026-11-20: like a native picker; no allow-list), judged on the REAL path
+  // so a link cannot point into a system folder. Every file inside is still checked by name and checksum.
+  const problem = readablePathProblem(real);
+  if (problem) return { error: problem };
   if (!fs.statSync(real).isDirectory()) return { error: "That path is not a directory." };
+  try { fs.accessSync(real, fs.constants.R_OK | fs.constants.X_OK); } catch { return { error: `The server's user cannot read ${real}. Check its permissions (and :Z on SELinux hosts for a container volume).` }; }
   return { dir: real };
 };
 
@@ -5334,28 +5338,32 @@ app.get("/api/mirroring/storage", (req, res) => {
  * canonical (no symlink escapes); no file names, sizes or contents are listed.
  */
 app.get("/api/mirroring/storage/browse", (req, res) => {
-  const roots = [...new Set([path.resolve(process.env.DATA_DIR || "/data"), "/tmp", ...knownBases(mirrorStorage, Object.values(readMirroringSlice().profiles)), ...mountedCandidates()])]
+  // Shortcuts only (data directory, /tmp, storage locations, mounted volumes, the filesystem root); any other
+  // readable folder can be opened by path or by walking from "/" (owner, 2026-11-20: like a native picker).
+  const roots = [...new Set([path.resolve(process.env.DATA_DIR || "/data"), "/tmp", ...knownBases(mirrorStorage, Object.values(readMirroringSlice().profiles)), ...mountedCandidates(), "/"])]
     .filter((r) => fs.existsSync(r)).map((r) => { try { return fs.realpathSync(r); } catch { return null; } }).filter(Boolean);
   const requested = typeof req.query.path === "string" && req.query.path ? req.query.path : null;
   if (!requested) return res.json({ path: null, parent: null, roots: [...new Set(roots)], entries: [] });
-  if (!path.isAbsolute(requested) || requested.length > 1024) return res.status(400).json({ error: "Use an absolute path.", code: "BROWSE_PATH_INVALID" });
+  if (!path.isAbsolute(requested) || requested.length > 4096) return res.status(400).json({ error: "Use an absolute path.", code: "BROWSE_PATH_INVALID" });
   let probe = path.resolve(requested);
   while (!fs.existsSync(probe) && probe !== path.dirname(probe)) probe = path.dirname(probe);
   let real;
   try { real = fs.realpathSync(probe); } catch { return res.status(404).json({ error: "That folder does not exist.", code: "BROWSE_NOT_FOUND" }); }
-  const root = roots.find((r) => isInside(real, r));
-  if (!root) return res.status(403).json({ error: "Only the data directory, /tmp, mounted volumes and existing profile locations can be browsed. Type any other path directly.", code: "BROWSE_OUTSIDE" });
+  const problem = readablePathProblem(real, { allowRoot: true });
+  if (problem) return res.status(403).json({ error: problem, code: "BROWSE_OUTSIDE" });
   let entries = [];
   try {
     entries = fs.readdirSync(real, { withFileTypes: true })
       .filter((e) => e.isDirectory() && !e.name.startsWith("."))
-      .map((e) => e.name).sort((a, b) => a.localeCompare(b)).slice(0, 500);
+      .map((e) => e.name)
+      .filter((n) => !readablePathProblem(path.join(real, n), { allowRoot: true }))
+      .sort((a, b) => a.localeCompare(b)).slice(0, 500);
   } catch (err) {
     return res.status(403).json({ error: `The server's user cannot list ${real} (${err.code || err.message}).`, code: "BROWSE_DENIED" });
   }
   let writable = false;
   try { fs.accessSync(real, fs.constants.W_OK | fs.constants.X_OK); writable = true; } catch { /* reported */ }
-  res.json({ path: real, requestedMissing: real !== path.resolve(requested), parent: real === root ? null : path.dirname(real), root, roots: [...new Set(roots)], entries, writable });
+  res.json({ path: real, requestedMissing: real !== path.resolve(requested), parent: real === "/" ? null : path.dirname(real), root: roots.find((r) => isInside(real, r)) || "/", roots: [...new Set(roots)], entries, writable });
 });
 
 /**
