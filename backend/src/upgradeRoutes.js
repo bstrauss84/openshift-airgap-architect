@@ -52,7 +52,14 @@ export const upgradePlanUpdateSchema = z.object({
   conditionalReview: z.object({
     enabled: z.boolean(),
     acknowledgedRisks: z.array(z.string().max(128)).max(64).optional()
-  }).strict().optional()
+  }).strict().optional(),
+  // v2.3.0 T09: the administrator's deliberate decision to leave an operator out of a stage whose catalog does
+  // not publish it (it cannot be mirrored there). A statement, recorded with the minor it was made for.
+  omittedOperators: z.array(z.object({
+    key: z.string().regex(/^(redhat|certified|community)\|[a-z0-9][a-z0-9._-]{0,127}$/),
+    minor: z.string().regex(/^\d+\.\d+$/),
+    reason: z.string().max(300).optional()
+  }).strict()).max(256).optional()
 }).strict();
 export const upgradeGraphRefreshSchema = z.object({ channel: channelField, arch: z.enum(GRAPH_ARCHES) }).strict();
 export const upgradeGraphImportSchema = z.object({
@@ -312,6 +319,7 @@ export function registerUpgradeRoutes(app, deps) {
     const bad = unsupportedMinorIn(patch);
     if (bad) return unsupported(res, bad);
     const next = { ...plan, ...patch };
+    if (patch.omittedOperators) next.omittedOperators = patch.omittedOperators.map((o) => ({ ...o, at: new Date().toISOString() }));
     if (patch.conditionalReview) {
       next.conditionalReview = {
         enabled: patch.conditionalReview.enabled,

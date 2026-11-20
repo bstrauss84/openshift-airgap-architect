@@ -95,7 +95,7 @@ describe("stage cells after every catalog is scanned (owner QA 3b)", () => {
     mount();
     await waitFor(() => expect(cells("odf-operator")[2].textContent).toMatch(/Catalog default: stable-4\.22 \(scan\)/));
     const [c1, c2, c3] = cells("odf-operator");
-    expect(c1.textContent).toMatch(/stable-4\.20.*verified · default/);
+    expect(c1.textContent).toMatch(/stable-4\.20.*in catalog · default/);
     expect(c1.textContent).not.toMatch(/Catalog default/);
     expect(c2.dataset.state).toBe("WARNING");
     expect(c2.textContent).toMatch(/stable-4\.20.*not this catalog's default.*Catalog default: stable-4\.21 \(live check\)/);
@@ -133,7 +133,7 @@ describe("stage cells after every catalog is scanned (owner QA 3b)", () => {
     expect(within(find).getByRole("searchbox", { name: "Filter operators" })).toBeInTheDocument();
     expect(within(find).getByText("2 operators")).toBeInTheDocument();
     expect(screen.queryByRole("group", { name: "Note several operators at once" })).toBeNull();
-    fireEvent.click(screen.getByRole("switch", { name: "Note which operators are already installed" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Show personal notes: which operators are installed (changes nothing generated)" }));
     expect(within(find).getByRole("combobox", { name: "Show note" })).toBeInTheDocument();
     const bulk = screen.getByRole("group", { name: "Note several operators at once" });
     expect(within(bulk).getByText(/Tick operators in the table/)).toBeInTheDocument();

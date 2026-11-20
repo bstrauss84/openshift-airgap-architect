@@ -219,3 +219,45 @@ export const OFFLINE_FOLDER_HINT = `The folder you copied from the connected sid
 
 **If it arrived on several drives:** put the parts back into one folder, keeping its structure, then name that folder.`;
 
+
+/** Choose content (U03): the one truthful rule, behind a helper icon instead of a permanent panel. */
+export const OPERATORS_RULE_HINT = `Mirroring an operator is not the same as updating it on the cluster.
+
+**Before each minor update:**
+Every installed operator must allow the next minor. OLM blocks the update for any operator that declares a lower maximum OpenShift version; the readiness checks before each update show which.
+
+**Some need action first:**
+Operators whose channel is named after the OpenShift version (for example OpenShift Data Foundation stable-4.y), or that their vendor ties to the platform minor, are updated right after each platform minor — so each stage carries them from its own catalog.
+
+**Dependencies:**
+oc-mirror mirrors only the packages listed; it does not add packages an operator requires. Quick Picks include the packages Red Hat documents for that product; for other operators, check their documentation for required operators and add them.
+
+**Not a compatibility check:**
+"In catalog" means the stage's catalog publishes the package or channel. It does not mean it is installed or compatible with your cluster.`;
+
+/** Choose content (U03): which toolbar button does what. */
+export const CONTENT_BUTTONS_HINT = `Three different jobs, in this order.
+
+**Catalog data (discover):**
+Loads the list of operators Red Hat publishes for each OpenShift minor, so you can browse and pick them. Needed once per minor; several hundred MB each.
+
+**Check selected operators (validate):**
+Asks each stage's catalog whether the operators and channels you picked exist there. Run it after choosing.
+
+**Mirroring (copy the content):**
+Happens on the next phase, Mirror & export. Nothing here downloads operator images.`;
+
+/** Choose content (U03): how to read a stage cell. */
+export const CELL_LEGEND_HINT = `Each stage cell has three lines.
+
+**First line:**
+The selected channel — what this stage mirrors.
+
+**Second line:**
+What this stage's own catalog says: ✓ in catalog · ≠ not this catalog's default · ? not confirmed here (run Check selected operators) · ○ not scanned · ✕ not in this catalog (or the channel is missing).
+
+**Third line:**
+This stage's catalog default when it differs, or "copied from stage N". Details on a row explains every stage.
+
+**Not a compatibility check:**
+None of these says the operator is compatible with your running cluster; that is a readiness check before each update.`;

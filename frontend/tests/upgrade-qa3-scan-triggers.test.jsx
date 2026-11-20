@@ -131,7 +131,7 @@ describe("scans start only when they should", () => {
   it("changing an operator's “on the cluster” note never starts a scan", async () => {
     fake.status = {};
     render(<ContentTab plan={plan} onPlanChanged={() => {}} credentialKey={planCredentialKey(plan.id)} />);
-    fireEvent.click(await screen.findByRole("switch", { name: "Note which operators are already installed" }));
+    fireEvent.click(await screen.findByRole("switch", { name: "Show personal notes: which operators are installed (changes nothing generated)" }));
     const sel = await screen.findByRole("combobox", { name: /kiali-ossm on the cluster/ });
     fireEvent.change(sel, { target: { value: "installed" } });
     await waitFor(() => expect(fake.intentPosts.length).toBe(1));

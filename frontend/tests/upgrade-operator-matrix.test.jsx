@@ -119,14 +119,14 @@ const mount = () => render(<Host />);
 const matrix = () => screen.getByRole("table", { name: /Operators on each stage of the route/ });
 const row = (name) => within(matrix()).getByRole("rowheader", { name: new RegExp(name) }).closest("tr");
 const cells = (name) => within(row(name)).getAllByRole("cell").filter((td) => td.classList.contains("upgrade-matrix-cell"));
-const notesOn = () => fireEvent.click(screen.getByRole("switch", { name: "Note which operators are already installed" }));
+const notesOn = () => fireEvent.click(screen.getByRole("switch", { name: "Show personal notes: which operators are installed (changes nothing generated)" }));
 
 describe("the optional “on the cluster” note (owner QA 4: categories changed nothing Architect generates)", () => {
   it("is off by default; provenance stays visible; turned on, nothing is assumed and cluster evidence is told apart from a statement", async () => {
     mount();
     await waitFor(() => expect(within(matrix()).getAllByRole("row").length).toBe(3));
     expect(within(matrix()).queryByRole("columnheader", { name: "On the cluster" })).toBeNull();
-    expect(screen.getByText(/does not change what is mirrored, the channels, readiness or the update instructions/)).toBeInTheDocument();
+    expect(screen.getByRole("switch", { name: /changes nothing generated/ }).closest("label").getAttribute("title")).toMatch(/does not change what is mirrored, the channels, readiness or the update instructions/);
     const odf = row("odf-operator");
     expect(odf.textContent).toMatch(/Quick Pick · copied from stage 1/);
     notesOn();
@@ -151,7 +151,7 @@ describe("per-stage catalog evidence", () => {
     expect(cells("odf-operator")[1].textContent).toMatch(/stable-4\.20.*not confirmed here.*Catalog default: stable-4\.21 \(scan\)/);
     expect(cells("odf-operator")[1].querySelector(".upgrade-cell-channel").title).toMatch(/copied from stage 1/);
     expect(cells("odf-operator")[2].textContent).toMatch(/—/);
-    expect(cells("kiali-ossm")[2].textContent).toMatch(/verified/);
+    expect(cells("kiali-ossm")[2].textContent).toMatch(/channel in catalog/);
     expect(cells("odf-operator")[1].querySelector(".sr-only").textContent).toMatch(/not the 4\.21 catalog's default \(stable-4\.21\).*whether stable-4\.20 exists in the 4\.21 catalog is not known/);
   });
   it("a live check for a different channel is stale and is not shown as verification", () => {

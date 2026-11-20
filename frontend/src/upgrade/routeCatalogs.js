@@ -112,7 +112,7 @@ export function cellEvidence(op, minor, status, scan, details = null, ctx = {}) 
   });
   if (live?.status === "verified") {
     if (catalogDefault && ch && catalogDefault !== ch) return notDefault(`Live catalog check: the channel exists in the ${minor} catalog.`);
-    return { ...base, state: "VERIFIED", mark: "✓", label: ch && catalogDefault === ch ? "verified · default" : "verified", detail: `Live catalog check: ${op.name}${ch ? ` channel ${ch}` : ""} is in the ${minor} catalog.${listed ? ` Channels listed: ${listed.join(", ")}${catalogDefault ? ` (default ${catalogDefault})` : ""}.` : ""}` };
+    return { ...base, state: "VERIFIED", mark: "✓", label: ch && catalogDefault === ch ? "in catalog · default" : "channel in catalog", detail: `Live catalog check: ${op.name}${ch ? ` channel ${ch}` : ""} is in the ${minor} catalog.${listed ? ` Channels listed: ${listed.join(", ")}${catalogDefault ? ` (default ${catalogDefault})` : ""}.` : ""}` };
   }
   if (live?.status === "channel-not-found") return { ...base, state: "BLOCKED", mark: "✕", label: "channel missing", detail: `Live catalog check: the ${minor} catalog has ${op.name}, but not channel ${ch}.${listed ? ` Channels listed: ${listed.join(", ")}.` : ""} Choose another channel for this stage.`, ...(catalogDefault ? { suggest: { channel: catalogDefault, pretick: true, why: `${ch} is not in the ${minor} catalog; ${catalogDefault} is its default there` } } : {}) };
   if (live?.status === "package-not-found") return { ...base, state: "BLOCKED", mark: "✕", label: "not in catalog", detail: `Live catalog check: ${op.name} is not in the ${minor} catalog.` };

@@ -14,6 +14,8 @@
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Button from "../components/Button.jsx";
+import FieldLabelWithInfo from "../components/FieldLabelWithInfo.jsx";
+import { OPERATORS_RULE_HINT, CONTENT_BUTTONS_HINT, CELL_LEGEND_HINT } from "./upgradeCopy.js";
 import Banner from "../components/Banner.jsx";
 import Modal from "../components/Modal.jsx";
 import CollapsibleSection from "../components/CollapsibleSection.jsx";
@@ -26,7 +28,7 @@ import PresetImporter, { SOURCE_TO_KIND } from "./OperatorsTab.jsx";
 import OperatorMatrix from "./OperatorMatrix.jsx";
 import RouteCatalogScan from "./RouteCatalogScan.jsx";
 import { buildScanPlan, scannedAt } from "./routeCatalogs.js";
-import { prepareStages, saveOperatorIntent, copyStageOperators, fetchStageConfig, fetchCatalogStatus, fetchChannelEvidence, syncRouteOperators } from "./upgradeApi.js";
+import { prepareStages, saveOperatorIntent, copyStageOperators, fetchStageConfig, fetchCatalogStatus, fetchChannelEvidence, syncRouteOperators, updatePlan } from "./upgradeApi.js";
 import SideBadge from "./SideBadge.jsx";
 
 export const checkTiming = { pollMs: 1500 };
@@ -312,9 +314,10 @@ export default function ContentTab({ plan, onPlanChanged, onShowOperation = null
             <h3 id={`upgrade-matrix-${plan.id}`}>Operators for this update</h3>
             <SideBadge side="connected" />
           </div>
-          <p className="subtle">
-            Choose each operator <strong>once</strong>. Architect adds it to every stage ({views.map((v) => v.release).join(", ")}) from that release&apos;s own catalog, so channels that follow OpenShift (for example OpenShift Data Foundation <code>stable-4.y</code>) follow each stage automatically. The table shows exactly what each stage will mirror.
-          </p>
+          <div className="upgrade-help-line">
+            <span className="subtle">Choose each operator once; every stage gets it from its own catalog (when that catalog publishes it).</span>
+            <FieldLabelWithInfo label="How operators and updates relate" hint={OPERATORS_RULE_HINT} />
+          </div>
 
           <div className="upgrade-content-toolbar" role="region" aria-label="Catalog status and checks">
             <div className="upgrade-content-toolbar-status" role="status">
@@ -329,14 +332,10 @@ export default function ContentTab({ plan, onPlanChanged, onShowOperation = null
               {!received ? <Button variant="secondary" className="mini" onClick={() => setImportOpen(true)}>Import previous configuration…</Button> : null}
             </div>
           </div>
-          <details className="upgrade-which-button">
-            <summary>Which button do I need?</summary>
-            <ul>
-              <li><strong>Catalog data</strong> (discover) — loads the list of operators Red Hat publishes for each OpenShift minor, so you can browse and pick them. Needed once per minor; several hundred MB each.</li>
-              <li><strong>Check selected operators</strong> (validate) — asks each stage&apos;s catalog whether the operators and channels you picked really exist there. Run it after choosing operators.</li>
-              <li><strong>Mirroring</strong> (copy the content) — happens on the next step, <em>Mirror</em>. Nothing on this step downloads operator images.</li>
-            </ul>
-          </details>
+          <div className="upgrade-help-line upgrade-help-line-end">
+            <FieldLabelWithInfo label="Which button does what" hint={CONTENT_BUTTONS_HINT} />
+            <FieldLabelWithInfo label="Reading a stage cell" hint={CELL_LEGEND_HINT} />
+          </div>
 
           {!received ? (
             <details id={`upgrade-catalog-panel-${plan.id}`} className="upgrade-content-panel" open={catalogOpen || needsCatalogPanel}>
@@ -347,7 +346,9 @@ export default function ContentTab({ plan, onPlanChanged, onShowOperation = null
 
           <OperatorMatrix plan={plan} views={views} profiles={profiles} readOnly={received} onSaveIntent={saveIntent} statusByMinor={statusByMinor} scans={scans} detailsFor={(op) => channelEvidence[`${op.catalogImage}|${op.name}`] || null} onApplyChannels={applyChannels}
             onRecordInstalled={!received && plan.inventory?.operators?.length ? recordInstalled : null} clusterOperatorCount={plan.inventory?.operators?.length || 0}
-            onRemoveRoute={received ? null : removeRoute} emptyText="No operators chosen yet. Add them below (Quick Picks or the catalog list), or import a previous configuration." />
+            onRemoveRoute={received ? null : removeRoute}
+            onOmit={received ? null : async (omittedOperators) => { try { onPlanChanged(await updatePlan(plan.id, { omittedOperators })); } catch (err) { setError(String(err.message || err)); } }}
+            emptyText="No operators chosen yet. Add them below (Quick Picks or the catalog list), or import a previous configuration." />
 
           {!received && browseProfile ? (
             <details className="upgrade-content-panel" open={!anySelected || addOpen}>
@@ -368,16 +369,6 @@ export default function ContentTab({ plan, onPlanChanged, onShowOperation = null
             </details>
           ) : null}
 
-          <details className="upgrade-op-sequencing">
-            <summary>Do operators need updating at every minor?</summary>
-            <p>No. Before each minor update, every installed operator must <em>allow</em> the next minor; the others may stay where they are. Plan an operator into the stages when:</p>
-            <ul>
-              <li>it declares a maximum OpenShift version below a stage&apos;s minor (OLM blocks the update — the readiness checks before each update show it);</li>
-              <li>its channel is named after an OpenShift version (for example OpenShift Data Foundation <code>stable-4.y</code>);</li>
-              <li>its vendor ties it to the platform minor (for example OpenShift Virtualization and OpenShift Data Foundation, updated right after each platform minor).</li>
-            </ul>
-            <p className="subtle">An operator without a declared maximum is not blocked, but that does not prove it is supported on the new minor — check its documentation. Mirrored catalogs contain channel heads only; if an installed version cannot reach the head in one update path, widen that operator&apos;s version range for that stage (Stage files and settings, below).</p>
-          </details>
         </section>
       ) : null}
 

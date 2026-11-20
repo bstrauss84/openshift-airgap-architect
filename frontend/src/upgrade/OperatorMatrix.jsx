@@ -26,7 +26,18 @@ const NOT_NOTED = "";
 /** preset-mirrored (imported files) is provenance, not a statement; retained was "installed, kept". */
 export const noteOf = (e) => (!e ? NOT_NOTED : e.category === "installed" || e.category === "retained" ? "installed" : e.category === "requested" ? "requested" : NOT_NOTED);
 
-export default function OperatorMatrix({ plan, views, profiles, readOnly, onSaveIntent, statusByMinor, scans, detailsFor = () => null, onApplyChannels = null, onRecordInstalled = null, clusterOperatorCount = 0, onRemoveRoute = null, emptyText = null }) {
+/**
+ * v2.3.0 T09: an operator chosen for the route but NOT published in one stage's (scanned) catalog. That stage
+ * cannot mirror it. It used to look exactly like "not chosen" ("—"); now it is a visible state with a decision:
+ * leave it out of that stage (recorded, with the minor) or remove it from every stage. Unscanned: unknown.
+ */
+export const absentFromCatalog = (row, minor, statusByMinor) => {
+  const st = statusByMinor?.[minor];
+  if (!st?.[row.catalog]?.updatedAt) return false;
+  return !scannedDefault(st, { name: row.name, catalog: row.catalog });
+};
+
+export default function OperatorMatrix({ plan, views, profiles, readOnly, onSaveIntent, statusByMinor, scans, detailsFor = () => null, onApplyChannels = null, onRecordInstalled = null, clusterOperatorCount = 0, onRemoveRoute = null, onOmit = null, emptyText = null }) {
   const [filter, setFilter] = useState("");
   const [noteFilter, setNoteFilter] = useState("all");
   const [notesOn, setNotesOn] = useState(false);
@@ -67,6 +78,11 @@ export default function OperatorMatrix({ plan, views, profiles, readOnly, onSave
     return r.cells.every(Boolean) ? [...p.filter((x) => !x.startsWith("copied from stage")), "in every stage"] : p;
   };
   const toggleOpen = (key) => setOpen((s) => { const n = new Set(s); if (n.has(key)) n.delete(key); else n.add(key); return n; });
+  // T09: every (operator, stage) where the operator is on the route but not in that stage's catalog.
+  const omitted = new Set((plan.omittedOperators || []).map((o) => `${o.key}@${o.minor}`));
+  const absences = rows.flatMap((r) => r.cells.some(Boolean) ? views.map((v, i) => (!r.cells[i] && absentFromCatalog(r, v.minor, statusByMinor) ? { r, v, decided: omitted.has(`${r.key}@${v.minor}`) } : null)).filter(Boolean) : []);
+  const undecided = absences.filter((a) => !a.decided);
+  const omitAll = async (list) => onOmit && onOmit([...(plan.omittedOperators || []).map(({ key, minor, reason }) => ({ key, minor, ...(reason ? { reason } : {}) })), ...list.map((a) => ({ key: a.r.key, minor: a.v.minor, reason: `Not published in the ${a.v.minor} catalog` }))]);
 
   // One evidence computation per cell, with the copied-from stage's catalog default (owner QA 3b).
   const evidence = (r, i) => {
@@ -133,13 +149,11 @@ export default function OperatorMatrix({ plan, views, profiles, readOnly, onSave
           ) : null}
           <span className="subtle upgrade-matrix-count" role="status">{shown.length === rows.length ? `${rows.length} operator${rows.length === 1 ? "" : "s"}` : `Showing ${shown.length} of ${rows.length}`}</span>
         </div>
-        <div className="upgrade-matrix-notes-toggle">
-          <Switch checked={notesOn} onChange={setNotesOn} aria-label="Note which operators are already installed" />
-          <span>
-            <strong>Note which operators are already installed</strong> <span className="subtle">(optional{notedCount ? ` · ${notedCount} noted` : ""})</span>
-            <span className="subtle upgrade-matrix-notes-why">A note for you and the handoff. It does not change what is mirrored, the channels, readiness or the update instructions.</span>
-          </span>
-        </div>
+        {/* U04: a personal note only — it changes no generated output — so it is one small, quiet control. */}
+        <label className="upgrade-matrix-notes-toggle upgrade-matrix-notes-quiet" title="A note for you and the handoff. It does not change what is mirrored, the channels, readiness or the update instructions, and it does not stop OLM from updating anything.">
+          <Switch checked={notesOn} onChange={setNotesOn} aria-label="Show personal notes: which operators are installed (changes nothing generated)" />
+          <span className="subtle">Personal notes{notedCount ? ` (${notedCount})` : ""}</span>
+        </label>
         {notesOn && !readOnly ? (
           <div className="upgrade-matrix-bulk-panel" role="group" aria-labelledby={`upgrade-bulk-title-${plan.id}`}>
             <div className="upgrade-matrix-bulk-head">
@@ -174,6 +188,14 @@ export default function OperatorMatrix({ plan, views, profiles, readOnly, onSave
         <p className="upgrade-matrix-feedback" role="status">
           {feedback.text} {feedback.undo ? <Button variant="tertiary" className="mini" onClick={undo}>Undo</Button> : null}
         </p>
+      ) : null}
+      {undecided.length ? (
+        <Banner variant="warning">
+          <strong>{undecided.length === 1 ? "1 operator is" : `${new Set(undecided.map((a) => a.r.key)).size} operators are`} not in a later stage&apos;s catalog</strong>{" "}
+          ({undecided.slice(0, 4).map((a) => `${a.r.display} — ${a.v.minor}`).join("; ")}{undecided.length > 4 ? "; …" : ""}). That stage cannot mirror {undecided.length === 1 ? "it" : "them"}, so the cluster will not get {undecided.length === 1 ? "it" : "them"} from that update&apos;s catalog.
+          {" "}Check the product&apos;s release notes for a replacement, then decide: remove it from every stage (row Details), or leave it out of that stage.
+          {onOmit && !readOnly ? <> <Button variant="secondary" className="mini" onClick={() => omitAll(undecided)}>Leave {undecided.length === 1 ? "it" : "them"} out of {undecided.length === 1 ? "that stage" : "those stages"}</Button></> : null}
+        </Banner>
       ) : null}
       {copiedStale.length ? (
         <Banner variant="warning">
@@ -222,6 +244,19 @@ export default function OperatorMatrix({ plan, views, profiles, readOnly, onSave
                       </td>
                     ) : null}
                     {r.cells.map((op, i) => {
+                      if (!op && r.cells.some(Boolean) && absentFromCatalog(r, views[i].minor, statusByMinor)) {
+                        const decided = omitted.has(`${r.key}@${views[i].minor}`);
+                        return (
+                          <td key={views[i].id} className="upgrade-matrix-cell" data-state={decided ? "NOT_CHECKED" : "BLOCKED"}>
+                            <div className="upgrade-cell">
+                              <span className="upgrade-cell-sel"><span className="upgrade-cell-mark" data-state={decided ? "NOT_CHECKED" : "BLOCKED"} aria-hidden="true">✕</span><span className="upgrade-cell-channel">not in {views[i].minor} catalog</span></span>
+                              <span className="upgrade-cell-label" data-state={decided ? "NOT_CHECKED" : "BLOCKED"}>{decided ? "left out (your decision)" : "not mirrored here — decide"}</span>
+                              <span className="upgrade-cell-default"> </span>
+                            </div>
+                            <span className="sr-only">Red Hat does not publish {r.name} in the scanned {views[i].minor} catalog, so this stage does not mirror it.</span>
+                          </td>
+                        );
+                      }
                       if (!op) return <td key={views[i].id} className="upgrade-matrix-cell upgrade-mx-empty"><span className="subtle" aria-label="not selected for this stage">—</span></td>;
                       const ev = evs[i];
                       const third = ev.catalogDefault && ev.catalogDefault !== ev.selected
@@ -252,6 +287,11 @@ export default function OperatorMatrix({ plan, views, profiles, readOnly, onSave
                             <React.Fragment key={views[i].id}>
                               <dt>Stage {views[i].id.slice(1)} · {views[i].release}</dt>
                               <dd>{evs[i].detail}{evs[i].copiedFrom ? ` Copied from stage ${evs[i].copiedFrom.slice(1)}.` : ""}{evs[i].catalogDefault ? ` Catalog default: ${evs[i].catalogDefault} (from the ${evs[i].defaultFrom}).` : ""}</dd>
+                            </React.Fragment>
+                          ) : absentFromCatalog(r, views[i].minor, statusByMinor) ? (
+                            <React.Fragment key={views[i].id}>
+                              <dt>Stage {views[i].id.slice(1)} · {views[i].release}</dt>
+                              <dd>Red Hat does not publish {r.name} in the scanned {views[i].minor} catalog, so this stage does not mirror it. {omitted.has(`${r.key}@${views[i].minor}`) ? "You chose to leave it out of this stage." : "Check the product's release notes for a replacement, or remove it from every stage."}</dd>
                             </React.Fragment>
                           ) : null))}
                         </dl>
@@ -302,20 +342,6 @@ export default function OperatorMatrix({ plan, views, profiles, readOnly, onSave
           </details>
         );
       })() : null}
-      <details className="upgrade-matrix-legend">
-        <summary>How to read a stage cell</summary>
-        <ul>
-          <li><strong>First line</strong> — the selected channel: what this stage will mirror.</li>
-          <li><strong>Second line</strong> — what this stage&apos;s own catalog says about it (below).</li>
-          <li><strong>Third line</strong> — this stage&apos;s catalog default when it differs, or “copied from stage N”. <strong>Details</strong> on a row explains every stage.</li>
-          <li><span className="upgrade-cell-mark" data-state="VERIFIED">✓</span> verified — the Live catalog check confirmed the channel in this stage&apos;s catalog, or it is the scanned catalog&apos;s default</li>
-          <li><span className="upgrade-cell-mark" data-state="WARNING">≠</span> not this catalog&apos;s default — the channel exists (Live check) or may exist, but this catalog defaults to another one; for version-named channels (for example ODF stable-4.y) you usually want this stage&apos;s default</li>
-          <li><span className="upgrade-cell-mark" data-state="NOT_CHECKED">?</span> not confirmed here — a scan knows only default channels; run “Check channels in every stage”</li>
-          <li><span className="upgrade-cell-mark" data-state="NOT_CHECKED">○</span> not scanned · <span className="upgrade-cell-mark" data-state="PENDING">…</span> scanning · <span className="upgrade-cell-mark" data-state="WARNING">!</span> scan failed · <span className="upgrade-cell-mark" data-state="WARNING">⚠</span> no version in range</li>
-          <li><span className="upgrade-cell-mark" data-state="BLOCKED">✕</span> not in this stage&apos;s catalog, or the channel is missing there</li>
-          <li>None of these says the operator is compatible with your running cluster; that is a readiness item.</li>
-        </ul>
-      </details>
     </div>
   );
 }
