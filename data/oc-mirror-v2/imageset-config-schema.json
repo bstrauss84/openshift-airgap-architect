@@ -1,6 +1,6 @@
 {
   "_purpose": "Canonical structural authority for the oc-mirror v2 ImageSetConfiguration document. ONE file for every workflow: the Install generator's output, the Install external-config preflight, Mirroring profile previews and Mirroring imports are all validated against it at runtime by backend/src/imagesetConfigValidator.js. Also consumed by backend/test/imageset-config-schema.test.js.",
-  "_authorityScope": "GLOBAL. This schema belongs to oc-mirror v2, NOT to any OpenShift minor. oc-mirror is resolved from clients/ocp/latest, the latest available globally, independent of the target cluster minor (CLAUDE.md 'External tool version policy'). Do NOT copy this file under data/params/<minor>/ — per-minor copies would encode a dependency that does not exist and would reproduce the clone-and-drift pattern that produced 810 stale citations.",
+  "_authorityScope": "GLOBAL. This schema belongs to oc-mirror v2, NOT to any OpenShift minor. The shipped oc-mirror is resolved from clients/ocp/latest-<newest supported minor> (currently latest-4.22), SHA-verified at build (CLAUDE.md 'External tool version policy'); clients/ocp/latest itself moved to OpenShift 5 and is not used. Do NOT copy this file under data/params/<minor>/ — per-minor copies would encode a dependency that does not exist and would reproduce the clone-and-drift pattern that produced 810 stale citations.",
   "_doNotInfer": "A key's absence from this file means oc-mirror rejects it, not that it is merely undocumented. oc-mirror decodes with DisallowUnknownFields, so any unlisted key is a hard parse failure.",
   "_relatedBacklog": "DOC-166. Slice 1 (Tranche 1.5) established this file as the global structural authority. v2.2.0 M4 made it a runtime authority: typed `fields`, binary-checked and Architect-policy `rules`, re-verified against the then-current global oc-mirror binary. The relocation of data/params/4.20/oc-mirror-v2.json into this scope is still deliberately NOT done (see docs/minor-release/4.22/DOC166_OC_MIRROR_V2_AUTHORITY.md §6).",
   "provenance": {
@@ -15,7 +15,9 @@
       "channel": "https://mirror.openshift.com/pub/openshift-v4/x86_64/clients/ocp/latest",
       "channelReleaseName": "4.22.17",
       "componentVersion": "4.22.0-202609301304.p2.g3f66eda.assembly.stream.el9-3f66eda",
-      "binarySha256": "e03f81341d1186a03504a1be8f356265b974004782f07a35123e9cf6e35808d8"
+      "binarySha256": "e03f81341d1186a03504a1be8f356265b974004782f07a35123e9cf6e35808d8",
+      "historical": true,
+      "note": "Historical: verified when clients/ocp/latest still pointed at 4.22.z. That channel moved to OpenShift 5 on 2026-11-19."
     },
     "verifiedOn": "2026-10-07",
     "method": "Every path below was either read from the pinned API source or probed directly with `oc-mirror --v2 -c <file> --dry-run`. Rejected paths carry the verbatim error.",
@@ -33,7 +35,22 @@
       "binarySha256": "55b55cf1627426dca1910c71c177e3696e0984616ef36f9543fde269ae924a3a",
       "apiFilesAtCommit": "ed9ff0d: type_config.go, type_config_include.go and type_platform.go are byte-identical to the hashes above (fetched from github.com/openshift/oc-mirror at ed9ff0d)",
       "verifiedOn": "2026-10-26",
-      "method": "36 probe documents run through `oc-mirror --v2 -c <file> file://<dir> --dry-run` with an isolated HOME; verdicts are recorded per rule below and as fixtures in backend/test/fixtures/imageset-config/binary-probes.json."
+      "method": "36 probe documents run through `oc-mirror --v2 -c <file> file://<dir> --dry-run` with an isolated HOME; verdicts are recorded per rule below and as fixtures in backend/test/fixtures/imageset-config/binary-probes.json.",
+      "historical": true,
+      "note": "Historical (see shippedBinaryVerified for the current release line). The probe fixtures still record these 4.22.19 verdicts."
+    },
+    "shippedBinaryVerified": {
+      "channel": "https://mirror.openshift.com/pub/openshift-v4/x86_64/clients/ocp/latest-4.22",
+      "channelReleaseName": "4.22.22",
+      "tarballSha256": "da10d6736b52b17570f17d5f706c3c516b757adfc2f3306a8f58297bc149bb97",
+      "tarballChecksumVerifiedAgainst": "the channel's own sha256sum.txt (sha256sum --check --strict), before use",
+      "componentVersion": "4.22.0-202611031655.p2.g7860a5e.assembly.stream.el9-7860a5e",
+      "binarySha256": "ec0135624f3d63e95ed045fbbb46321e4dd371dddcd61eab10a2a3054ec71ae6",
+      "apiFilesAtCommit": "7860a5e: type_config.go, type_config_include.go, type_platform.go, load.go, validate.go and defaults.go are byte-identical to the hashes above (also at release-4.22).",
+      "probes": "All 37 probe documents in backend/test/fixtures/imageset-config/binary-probes.json give the same configuration-stage verdict as 4.22.19 (rejected with the same error, or decoded). Run offline: no network, isolated HOME, empty authfile, --dry-run.",
+      "apiIdenticalRange": "4.22.17–4.22.22",
+      "verifiedOn": "2026-11-20",
+      "notInThisLine": "platform.platforms[], targetImageRepo, targetComponentRepo and per-content platforms[] exist only on oc-mirror main (the OpenShift 5 line); every 4.22.z binary rejects them. mirror.platform.architectures (plural) is the only valid form for 4.20–4.22."
     }
   },
   "apiVersion": "mirror.openshift.io/v2alpha1",

@@ -58,7 +58,7 @@ const extract = (doc) => {
       });
     }
     const archs = arr(m.platform.architectures).filter((a) => typeof a === "string");
-    if (archs.length) releases.forEach((r) => { r.architectures = archs.slice(0, 4); });
+    if (archs.length) releases.forEach((r) => { r.architectures = archs.slice(0, 5); });
   }
   const operators = [];
   for (const op of arr(m.operators)) {

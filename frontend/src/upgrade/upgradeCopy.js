@@ -13,7 +13,7 @@ export const ARCH_HINT = `The CPU architecture of the cluster's release payload.
 The OpenShift update graph is published separately for each architecture, and release images differ by architecture.
 
 **Format:**
-x86_64, aarch64 (arm64), s390x, ppc64le, or multi for heterogeneous clusters.
+x86_64, aarch64 (arm64), s390x, ppc64le, or multi for heterogeneous clusters. With multi, Architect plans the route only: it does not prepare mirroring stages.
 
 **Example:**
 x86_64 for most clusters.`;

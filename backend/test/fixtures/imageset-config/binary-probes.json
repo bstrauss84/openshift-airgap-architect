@@ -1,5 +1,6 @@
 {
  "_about": "Verdicts of the exact global oc-mirror binary (4.22.19, component ed9ff0d, binary sha256 55b55cf1...) for each probe document, recorded 2026-10-26 with `oc-mirror --v2 -c <file> file://<dir> --dry-run` and an isolated HOME. 'decoded-then-failed-at-run' means the configuration loaded and validated, then failed while collecting content (often for lack of registry access in the probe). `architect` is what backend/src/imagesetConfigValidator.js must return. Regenerate only by re-running the probes against a verified binary.",
+ "_reverified": "2026-11-20: every probe re-run offline (unshare -rn, isolated HOME, empty authfile, --dry-run) against oc-mirror 4.22.22 from clients/ocp/latest-4.22 (component 7860a5e, binary sha256 ec013562…): 37/37 identical configuration-stage verdicts (same rejection error, or decoded). Network-dependent run outcomes were not re-recorded.",
  "probes": [
   {
    "id": "01-valid",

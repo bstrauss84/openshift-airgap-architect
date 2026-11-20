@@ -39,7 +39,9 @@ export const MAX_IMPORT_TOTAL_BYTES = 6 * 1024 * 1024;
 export const IMPORT_MODES = Object.freeze(["separate", "merge", "into"]);
 
 const CATALOG_RE = /^registry\.redhat\.io\/redhat\/(redhat|certified|community)-operator-index:v(\d+\.\d+)$/;
-const ARCH_FROM_MIRROR = { amd64: "x86_64", arm64: "aarch64" };
+// oc-mirror architecture names → a profile's architecture (v2.3.0 T02: ppc64le and s390x are valid oc-mirror values and
+// valid profile architectures; only "multi" and several architectures at once cannot be one profile).
+const ARCH_FROM_MIRROR = { amd64: "x86_64", arm64: "aarch64", ppc64le: "ppc64le", s390x: "s390x" };
 
 /** Display-safe file name: basename only, no control characters, bounded. */
 export const sanitizeFileName = (name) => {
@@ -97,7 +99,7 @@ export const mapDocumentToProfile = (doc, { importId, fileName }) => {
         let archOk = true;
         if (archs.length > 1 || (archs.length === 1 && !ARCH_FROM_MIRROR[archs[0]])) {
           archOk = false;
-          unresolved.push(item("mirror.platform.architectures", "UNREPRESENTABLE", `Architectures ${archs.join(", ")} cannot be represented; a profile mirrors one architecture (amd64 or arm64).`));
+          unresolved.push(item("mirror.platform.architectures", "UNREPRESENTABLE", `Architectures ${archs.join(", ")} cannot be represented; a profile mirrors one architecture (amd64, arm64, ppc64le or s390x; multi is not supported).`));
         } else if (archs.length === 1) {
           architecture = ARCH_FROM_MIRROR[archs[0]];
         }

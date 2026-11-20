@@ -2,8 +2,9 @@
  * F12 (v2.2.0 M5) — parallel images / layers offered and accepted only within
  * the range the shipped oc-mirror binary accepts (1–10), not 1–32.
  *
- * Exact-binary evidence (oc-mirror 4.22.19, clients/ocp/latest, binary sha256
- * 55b55cf1…, re-probed 2026-10-27): 0, 11 and 32 are refused before any
+ * Exact-binary evidence (oc-mirror 4.22.19, binary sha256 55b55cf1…, re-probed
+ * 2026-10-27; and oc-mirror 4.22.22 from clients/ocp/latest-4.22, binary sha256
+ * ec013562…, re-probed offline 2026-11-20): 0, 11 and 32 are refused before any
  * network access with "the flag parallel-images must be between the range 1
  * to 10" (likewise parallel-layers); 10 is accepted.
  */

@@ -195,7 +195,7 @@ export default function PathTab({ plan, supportedMinors, highSide, onPlanChanged
                 {ARCHES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
               </select>
             </FieldLabelWithInfo>
-            <div className="field-control-support" />
+            <div className="field-control-support">{plan.arch === "multi" ? <span className="field-helper">Route planning only: mirroring stages are not prepared for multi.</span> : null}</div>
           </div>
           <div className="field-control-stack">
             <FieldLabelWithInfo label="Current channel" hint={CURRENT_CHANNEL_HINT}>

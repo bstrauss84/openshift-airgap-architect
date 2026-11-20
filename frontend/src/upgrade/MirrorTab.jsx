@@ -74,7 +74,8 @@ export function StageFiles({ plan, view, profile, onOpenRun, onProfileChanged, m
       {cc ? (
         <div className="note warning" role="status">
           <strong>This stage changed after it was mirrored{cc.mirroredAt ? ` (${when(cc.mirroredAt)})` : ""}.</strong>{" "}
-          {lacks.length ? <>The existing archive does not contain {lacks.length} operator{lacks.length === 1 ? "" : "s"} selected now ({lacks.slice(0, 6).join(", ")}{lacks.length > 6 ? `, and ${lacks.length - 6} more` : ""}). </> : "Its existing content no longer matches the stage. "}
+          {lacks.length ? <>The existing archive does not contain {lacks.length} operator{lacks.length === 1 ? "" : "s"} selected now ({lacks.slice(0, 6).join(", ")}{lacks.length > 6 ? `, and ${lacks.length - 6} more` : ""}). </> : cc.change?.graphChanged ? null : "Its existing content no longer matches the stage. "}
+          {cc.change?.graphChanged === "added" ? "This stage now carries the update-graph image for the OpenShift Update Service; the existing archive does not. " : cc.change?.graphChanged === "removed" ? "The update-graph image moved to another stage; this archive still carries it. " : null}
           {cc.archiveDir ? <>Old archive: <code>{cc.archiveDir}</code>. </> : null}Mirror this stage again before carrying it across; the old files are kept until you remove them.
         </div>
       ) : null}

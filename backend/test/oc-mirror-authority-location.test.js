@@ -6,9 +6,9 @@
  * the complementary property, which nothing else asserts: that the authority
  * stays GLOBAL and is never re-coupled to a target OpenShift minor.
  *
- * Why it needs its own guard. oc-mirror is resolved from `clients/ocp/latest` —
- * the latest build available globally, independent of the cluster minor being
- * mirrored (CLAUDE.md, "External tool version policy"). Its schema is therefore
+ * Why it needs its own guard. oc-mirror is resolved from
+ * `clients/ocp/latest-<newest supported minor>` (latest-4.22 since 2026-11-19),
+ * independent of the cluster minor being mirrored (CLAUDE.md, "External tool version policy"). Its schema is therefore
  * a property of the TOOL. The obvious-looking "consistency" fix is to give each
  * minor its own `data/params/<minor>/oc-mirror-v2.json`; that would encode a
  * dependency that does not exist and reproduce the clone-and-drift pattern that
@@ -62,6 +62,23 @@ describe("ImageSetConfig authority is global, not per-minor", () => {
     assert.match(schema._authorityScope, /^GLOBAL\./);
     assert.match(schema._authorityScope, /NOT to any OpenShift minor/);
     assert.ok(Array.isArray(schema.paths) && schema.paths.length > 0);
+  });
+
+  // v2.3.0 T01: the provenance names the channel the product actually ships from (latest-<newest supported
+  // minor>, SHA-verified) — not the old global clients/ocp/latest, which moved to OpenShift 5 — and the UI never
+  // claims a run "verified with oc-mirror X" when it only checked structure against this schema.
+  test("provenance names the shipped channel and binary; no stale 'verified with oc-mirror' claim", () => {
+    const schema = JSON.parse(fs.readFileSync(GLOBAL_SCHEMA_PATH, "utf8"));
+    assert.match(schema._authorityScope, /clients\/ocp\/latest-<newest supported minor> \(currently latest-4\.22\)/);
+    assert.doesNotMatch(schema._authorityScope, /resolved from clients\/ocp\/latest,/);
+    const shipped = schema.provenance.shippedBinaryVerified;
+    assert.match(shipped.channel, /\/clients\/ocp\/latest-4\.22$/);
+    assert.match(shipped.binarySha256, /^[a-f0-9]{64}$/);
+    assert.match(shipped.tarballSha256, /^[a-f0-9]{64}$/);
+    assert.equal(schema.provenance.reverifiedAgainst.historical, true);
+    assert.equal(schema.provenance.binaryVerifiedAgainst.historical, true);
+    const index = fs.readFileSync(path.join(path.dirname(GLOBAL_SCHEMA_PATH), "..", "..", "backend", "src", "index.js"), "utf8");
+    assert.doesNotMatch(index, /verified with oc-mirror \$\{/);
   });
 
   test("exactly one per-minor oc-mirror catalog survives, and it is the legacy 4.20 file", () => {

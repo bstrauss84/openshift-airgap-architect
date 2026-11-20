@@ -4368,7 +4368,9 @@ app.post("/api/mirroring/profiles/:id/preview", validateBody(mirroringEmptySchem
   const resolvedOps = p.operators.selected.filter((op) => op.catalogImage && op.defaultChannel);
   const unverified = p.content.operators ? resolvedOps.filter((op) => op.verifiedMinor !== p.operators.catalogMinor).length : 0;
   const schema = loadImageSetConfigSchema();
-  const checkedWith = schema.provenance?.reverifiedAgainst?.channelReleaseName || schema.provenance?.binaryVerifiedAgainst?.channelReleaseName;
+  // v2.3.0 T01: the preview checks STRUCTURE against the schema; it does not run a binary. Say so, and keep the
+  // binary provenance (the range of oc-mirror releases whose API the schema matches) as a detail only.
+  const checkedWith = schema.provenance?.shippedBinaryVerified?.apiIdenticalRange || null;
   res.json({
     profileId: p.id,
     imagesetConfig: generated.yaml,
@@ -4376,10 +4378,10 @@ app.post("/api/mirroring/profiles/:id/preview", validateBody(mirroringEmptySchem
     // is a different question and is reported as such, never implied.
     validation: {
       structure: "valid",
-      schemaCheckedWith: checkedWith ? `oc-mirror ${checkedWith}` : null,
+      schemaCheckedWith: checkedWith ? `oc-mirror v2 API as in oc-mirror ${checkedWith}` : null,
       catalogVerification: !p.content.operators ? "not-applicable" : unverified ? "pending" : "verified",
       unverifiedOperators: unverified,
-      summary: `Structure checked against the oc-mirror v2 ImageSetConfiguration schema${checkedWith ? ` (verified with oc-mirror ${checkedWith})` : ""}.${
+      summary: `Structure checked against the oc-mirror v2 ImageSetConfiguration schema.${
         !p.content.operators ? "" : unverified
           ? ` ${unverified} operator(s) have not been seen in scanned OpenShift ${p.operators.catalogMinor} catalogs yet; valid structure does not mean a package or channel exists.`
           : ` Every included operator was found in the scanned OpenShift ${p.operators.catalogMinor} catalogs.`}`
@@ -6145,7 +6147,7 @@ const buildUpgradeArtifacts = (plan) => {
     "---", "apiVersion: operators.coreos.com/v1", "kind: OperatorGroup", "metadata:", "  name: update-service-operator-group", "  namespace: openshift-update-service", "spec:", "  targetNamespaces:", "  - openshift-update-service",
     "---", "apiVersion: operators.coreos.com/v1alpha1", "kind: Subscription", "metadata:", "  name: update-service-subscription", "  namespace: openshift-update-service", "spec:", "  channel: v1", "  installPlanApproval: Manual", "  name: cincinnati-operator", "  source: <mirrored-redhat-operator-catalogsource>", "  sourceNamespace: openshift-marketplace", ""
   ].join("\n") });
-  files.push({ name: "updateservice.yaml", label: "TEMPLATE", description: "UpdateService resource. Prefer the updateService.yaml oc-mirror wrote for stage 1 (PRODUCED_BY_RUN below, once that run exists). The route name derived from metadata.name must stay within 63 characters.", content: [
+  files.push({ name: "updateservice.yaml", label: "TEMPLATE", description: "UpdateService resource (documented shape; named `service`). oc-mirror writes its own updateService.yaml (named update-service-oc-mirror, no namespace) when stage 1 is loaded into the registry; use one or the other, in openshift-update-service. The route name derived from metadata.name must stay within 63 characters.", content: [
     "apiVersion: updateservice.operator.openshift.io/v1", "kind: UpdateService", "metadata:", "  name: service", "  namespace: openshift-update-service", "spec:", "  replicas: 2", `  releases: ${reg}/openshift/release-images`, `  graphDataImage: ${reg}/openshift/graph-image:latest`, ""
   ].join("\n") });
   files.push({ name: "registry-ca-configmap.yaml", label: "TEMPLATE", description: "Trust for the mirror registry under the key the update service reads (updateservice-registry). Paste your registry's CA certificate; Architect does not store it.", content: [

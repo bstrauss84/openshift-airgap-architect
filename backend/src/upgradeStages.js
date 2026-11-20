@@ -62,6 +62,9 @@ const configShape = (text) => {
   }
   return {
     platform: ch.map((c) => `${c.name}:${c.minVersion || ""}-${c.maxVersion || ""}`).join(";"),
+    // v2.3.0 T03: whether the stage carries the OSUS graph-data image. When a re-plan moves it to another stage,
+    // the change summary must say so instead of showing "changed" with nothing listed.
+    graph: m.platform?.graph === true,
     packages,
     additionalImages: (Array.isArray(m.additionalImages) ? m.additionalImages : []).map((i) => i?.name).filter(Boolean)
   };
@@ -81,6 +84,7 @@ export const summarizeConfigChange = (mirroredYaml, currentYaml) => {
   const bImgs = new Set(b.additionalImages);
   return {
     platformChanged: a.platform !== b.platform,
+    graphChanged: a.graph !== b.graph ? (b.graph ? "added" : "removed") : null,
     operatorsMirrored: a.packages.length,
     operatorsNow: b.packages.length,
     notMirrored: b.packages.filter((p) => !aKeys.has(p.key)).map((p) => p.name),

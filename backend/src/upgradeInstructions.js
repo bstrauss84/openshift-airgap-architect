@@ -109,11 +109,11 @@ export function buildInstructions(plan, { readiness, registry = "", clusterResou
         cmd("Check the operator is installed (read-only)", "oc get csv -n openshift-update-service")
       ] },
     { title: "Provide the graph data", doc: docRef("disconnected-osus", targetMinor), kind: "info",
-      body: plan.stages[0] ? `Stage 1 (${plan.stages[0].release}) mirrors the graph-data image (graph: true); oc-mirror then writes cluster-resources/updateService.yaml naming it. Without it, build the graph-data image as the documentation describes.` : "Prepare the stages first; stage 1 mirrors the graph-data image." },
+      body: plan.stages[0] ? `Only stage 1 (${plan.stages[0].release}) carries the update-graph image (graph: true): one image, openshift/graph-image:latest, holding Red Hat's whole public update graph as of when stage 1 was mirrored. It serves every stage, because the update service only offers releases that are in your registry. Load stage 1 into the registry first; when it is loaded (disk to mirror) or mirrored straight into the registry, oc-mirror writes cluster-resources/updateService.yaml naming it. Loading an older stage 1 archive later rolls the graph back; if the route was re-planned or Red Hat published new risks since, mirror stage 1 again. Without it, build the graph-data image as the documentation describes.` : "Prepare the stages first; stage 1 carries the update-graph image." },
     { title: "Create the UpdateService", doc: docRef("disconnected-osus", targetMinor), kind: "template",
-      body: "Prefer the updateService.yaml that oc-mirror wrote for stage 1 (it names your registry). The template in the artifacts is equivalent.",
+      body: "Use the updateService.yaml oc-mirror wrote when stage 1 was loaded (it names your registry and graph image), or the updateservice.yaml template in the plan files — not both: they create two UpdateServices with different names (update-service-oc-mirror and service). oc-mirror's file has no namespace, so apply it in openshift-update-service.",
       commands: [
-        cmd("Apply oc-mirror's UpdateService", `oc apply -f ${clusterResources.s1 ? `${clusterResources.s1}/updateService.yaml` : "<stage-1 cluster-resources>/updateService.yaml"}`),
+        cmd("Apply oc-mirror's UpdateService (in the update service's namespace)", `oc apply -n openshift-update-service -f ${clusterResources.s1 ? `${clusterResources.s1}/updateService.yaml` : "<stage-1 cluster-resources>/updateService.yaml"}`),
         cmd("Wait for the policy engine URI", "oc get updateservice -n openshift-update-service -o jsonpath='{.items[0].status.policyEngineURI}{\"\\n\"}'")
       ] },
     { title: "Point the cluster at the update service", doc: docRef("disconnected-osus", targetMinor), kind: "command",
