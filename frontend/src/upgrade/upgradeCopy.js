@@ -273,3 +273,30 @@ From each update's own operator catalog — chosen in the table above.
 
 **Extra images:**
 Any other image your cluster needs from outside (by full reference, for example registry.example.com/team/tool:1.2). Entered once here, they go into every update; a stage that needs something different keeps its own under that stage.`;
+
+/** D12: the terms a first-time user meets in Upgrade, in plain English (one structured help, reused). */
+export const GLOSSARY_HINT = `Words used in this workflow.
+
+**Update graph:**
+Red Hat's list of which OpenShift release can update to which. Architect plans only along it.
+
+**Known risk (conditional update):**
+An update Red Hat lists with a risk that applies to every cluster or only to some. The cluster checks whether it applies (oc adm upgrade recommend).
+
+**ImageSetConfiguration:**
+The file that tells oc-mirror what to download for one stage: the release, operators and extra images.
+
+**Archive:**
+The mirror_000001.tar files oc-mirror writes; carried across, then loaded into your registry.
+
+**OLM / CatalogSource:**
+Operator Lifecycle Manager installs and updates operators; a CatalogSource is where it finds them (your mirrored catalog).
+
+**IDMS / ITMS:**
+ImageDigestMirrorSet / ImageTagMirrorSet: tell the cluster to pull images from your mirror registry instead of the internet.
+
+**OSUS:**
+OpenShift Update Service: serves the update graph inside the disconnected network so the cluster sees its updates.
+
+**MachineHealthCheck (MHC):**
+Replaces unhealthy nodes automatically; paused during updates so it does not replace nodes that are only rebooting.`;

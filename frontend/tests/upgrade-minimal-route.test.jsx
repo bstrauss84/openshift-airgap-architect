@@ -86,3 +86,10 @@ describe("Back / Next (D14)", () => {
     expect(stepBlocker({ kind: "received", path: null, stages: [] }, "route")).toBeNull();
   });
 });
+
+import { GLOSSARY_HINT } from "../src/upgrade/upgradeCopy.js";
+describe("plain-English terms (D12)", () => {
+  it("defines every term the workflow uses", () => {
+    for (const t of ["Update graph", "Known risk", "ImageSetConfiguration", "Archive", "OLM / CatalogSource", "IDMS / ITMS", "OSUS", "MachineHealthCheck"]) expect(GLOSSARY_HINT).toContain(`**${t}`);
+  });
+});

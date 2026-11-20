@@ -31,6 +31,8 @@ import ReadinessTab from "./ReadinessTab.jsx";
 import { PlanFiles } from "./ReviewTab.jsx";
 import { ReceiveOfflineTransfer, ReceiveOfflineTransferDialog } from "./OfflineTransfer.jsx";
 import SideBadge from "./SideBadge.jsx";
+import FieldLabelWithInfo from "../components/FieldLabelWithInfo.jsx";
+import { GLOSSARY_HINT } from "./upgradeCopy.js";
 // Same sticky-tab mechanism as Mirroring: measured header height + reveal on deliberate tab change.
 import { revealTabStart } from "../mirroring/ProfileWorkspace.jsx";
 import { setActiveProfile, fetchMirroring } from "../mirroring/mirroringApi.js";
@@ -422,7 +424,7 @@ export default function UpgradeShell({ onExit, onOpenMirroring = null }) {
                               })}
                             </div>
                             <RouteStrip plan={plan} />
-                            <p className="upgrade-step-intro" aria-live="polite"><SideBadge side={STEP_SIDE[tab]} /> <span>{STEP_INTRO[tab]}</span></p>
+                            <div className="upgrade-step-intro upgrade-help-line" aria-live="polite"><SideBadge side={STEP_SIDE[tab]} /> <span>{STEP_INTRO[tab]}</span> <FieldLabelWithInfo label="Terms" hint={GLOSSARY_HINT} /></div>
                             {STEPS.map(([k]) => (
                               <div key={k} role="tabpanel" id={`upgrade-tabpanel-${k}`} aria-labelledby={`upgrade-tab-${k}`} hidden={tab !== k} className="mirroring-tabpanel">
                                 {k === "route" ? <PathTab key={plan.id} plan={plan} supportedMinors={slice.supportedMinors} highSide={slice.highSide} onPlanChanged={onPlanChanged} /> : null}
