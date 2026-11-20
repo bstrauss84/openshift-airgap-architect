@@ -154,15 +154,17 @@ describe("Path", () => {
     render(<UpgradeShell onExit={() => {}} />);
     const target = await screen.findByLabelText("Target release", { selector: "select" });
     await waitFor(() => expect(within(target).getByRole("option", { name: /4.22.22/ })).toBeInTheDocument());
-    expect(within(target).queryByRole("option", { name: /4.22.1 — via a conditional update/ })).toBeNull();
-    // Owner QA 4: says the target is reached THROUGH a conditional update, and how to choose it.
-    expect(screen.getByRole("note", { name: "Why some targets need a conditional update" }).textContent).toMatch(/1 release \(1 in 4\.22\) can be reached from .* only through a conditional update/);
-    expect(screen.getByRole("note", { name: "Why some targets need a conditional update" }).textContent).toMatch(/turn on Review conditional updates/);
+    expect(within(target).queryByRole("option", { name: /4.22.1 ⚠ known risk/ })).toBeNull();
+    // One line says how many targets need an update with a known risk and how to choose one. Owner review
+    // 2026-11-20: no pooled risk table of OTHER targets' routes (those risks are not on the chosen route).
+    expect(screen.getByText(/1 more release is reachable only through an update Red Hat lists with a known risk/)).toBeInTheDocument();
+    expect(screen.queryByRole("note", { name: "Why some targets need a conditional update" })).toBeNull();
+    expect(screen.queryByText(/Which risks, and do they apply to my cluster/)).toBeNull();
     cleanup();
     mock(basePlan({ conditionalReview: { enabled: true, acknowledgedRisks: [] } }));
     render(<UpgradeShell onExit={() => {}} />);
     const t2 = await screen.findByLabelText("Target release", { selector: "select" });
-    await waitFor(() => expect(within(t2).getByRole("option", { name: /4.22.1 — via a conditional update \((a risk applies to every cluster|risk applies only to some clusters)\)/ })).toBeInTheDocument());
+    await waitFor(() => expect(within(t2).getByRole("option", { name: /4.22.1 ⚠ known risk/ })).toBeInTheDocument());
   });
 
   it("the channel graph has an accessible table and keyboard zoom", () => {
@@ -183,24 +185,32 @@ describe("Instructions and readiness", () => {
     ok: true, status: { state: "incomplete", message: "This procedure is conditional: 2 readiness check(s) are blocked or not checked (etcd-backup, cvo-health).", clusterReadiness: "not verified (no cluster evidence)" },
     target: "4.22.22", targetMinor: "4.22", route: ["4.20.14", "4.20.44"], selectedBy: "default-convention", tieBreakNote: "Among equally short recommended routes, the one with the highest release at each step is shown by convention. That is not a safety ranking; you may choose another route.",
     never: ["--force", "--allow-upgrade-with-warnings", "--allow-not-recommended", "oc adm upgrade accept"],
-    methods: Object.fromEntries(["osus", "cli", "web"].map((m) => [m, { method: m, recommended: m === "osus", note: `${m} note`, setup: [], before: [], after: [], cpo: null,
+    methods: Object.fromEntries(["osus", "cli", "web"].map((m) => [m, { method: m, recommended: m === "osus", note: `${m} note`, setup: m === "osus" ? [{ title: "Install the OpenShift Update Service Operator", kind: "command", commands: [] }] : [], before: [], after: [], cpo: null,
       hops: [{ index: 0, from: "4.20.14", to: "4.20.44", channel: "stable-4.20", kind: "z-stream", conditional: false, docs: [], steps: [{ title: "Update to 4.20.44", kind: "command", requires: ["etcd-backup"], commands: [{ label: "Start the update", text: m === "cli" ? `oc adm upgrade --allow-explicit-upgrade --to-image r/openshift/release-images@sha256:${"b".repeat(64)}` : "oc adm upgrade --to=4.20.44" }], doc: { title: "Updating a cluster in a disconnected environment (OpenShift 4.20)", url: "https://docs.redhat.com/en/documentation/openshift_container_platform/4.20/html/disconnected_environments/updating-a-cluster-in-a-disconnected-environment", humanVerified: false } }] }] }]))
   };
   it("three methods, OSUS first; conditional status and open checks are spelled out", async () => {
     sessionStorage.setItem("oaa.upgrade.step.v2", "update");
     mock(basePlan({ mirror: { registryUrl: "mirror.example.com:8443/ocp", method: "mirrorToDisk", catalogTag: "source" } }), { instructions: INS });
     render(<UpgradeShell onExit={() => {}} />);
-    expect(await screen.findByRole("tab", { name: "OpenShift Update Service (recommended)" })).toHaveAttribute("aria-selected", "true");
+    // v2.3.0 R05: the method is a plain (non-sticky) radio group, not a second sticky tab row.
+    expect(await screen.findByRole("radio", { name: "OpenShift Update Service (recommended)" })).toHaveAttribute("aria-checked", "true");
+    expect(document.querySelector(".upgrade-instructions .mirroring-tabs")).toBeNull();
+    // R01: the next update leads, in the first viewport.
+    expect(screen.getByRole("heading", { name: /^Next: update 1 of \d+ — / })).toBeInTheDocument();
     // Administrator-run instructions, said plainly; the plan's registry is shown, never asked for again.
-    expect(screen.getByText(/These are instructions for an administrator to run/)).toBeInTheDocument();
+    expect(screen.getByText(/Instructions for an administrator to run/)).toBeInTheDocument();
     expect(screen.getAllByText("mirror.example.com:8443/ocp").length).toBeGreaterThan(0);
     expect(within(document.getElementById("upgrade-tabpanel-update")).queryByLabelText(/Mirror registry/, { selector: "input" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Download these instructions" })).toBeInTheDocument();
+    // R06: one optional copy (the transfer already carries the instructions), not a download per update.
+    expect(screen.getAllByRole("button", { name: /^Download/ })).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "Download a copy" })).toBeInTheDocument();
     expect(screen.getByText(/This procedure is conditional/)).toBeInTheDocument();
-    expect(screen.getByText(/Run only after these readiness checks are confirmed: etcd-backup/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("tab", { name: "CLI without OSUS" }));
+    // R04: one-time setup is its own collapsible section (open while the first update is next).
+    expect(screen.getByRole("button", { name: /Set up once: OpenShift Update Service/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("radio", { name: "CLI without OSUS" }));
     expect(screen.getByText(/--to-image r\/openshift\/release-images@sha256:/)).toBeInTheDocument();
-    expect(screen.getByText(/link not yet confirmed by a person/)).toBeInTheDocument();
+    // Documentation provenance labels moved out of the task text (into the link's title).
+    expect(screen.queryByText(/link not yet confirmed by a person/)).toBeNull();
   });
   it("readiness states are words and icons; attested is never 'verified'", async () => {
     sessionStorage.setItem("oaa.upgrade.step.v2", "readiness");

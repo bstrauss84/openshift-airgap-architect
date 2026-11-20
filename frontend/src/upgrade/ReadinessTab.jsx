@@ -185,6 +185,7 @@ export default function ReadinessTab({ plan, onPlanChanged, credentialKey = null
   const onAction = (a) => {
     // Every cluster check is covered by the one bundle; individual imports stay under Advanced.
     if (a.kind === "import") {
+      if (bundleRef.current && "open" in bundleRef.current) bundleRef.current.open = true;
       bundleRef.current?.scrollIntoView?.({ behavior: "smooth", block: "start" });
       bundleRef.current?.querySelector("button")?.focus();
     }
@@ -220,6 +221,10 @@ export default function ReadinessTab({ plan, onPlanChanged, credentialKey = null
   const allChecks = Array.isArray(data.checks) ? data.checks : [];
   const routeChecks = allChecks.filter((c) => c.group === "route");
   const clusterChecks = allChecks.filter((c) => c.group !== "route");
+  // R01/R02: what needs action first; the rest one click away.
+  const ACT = new Set(["BLOCKED", "WARNING", "PENDING", "NOT_CHECKED"]);
+  const actionable = clusterChecks.filter((c) => ACT.has(c.state));
+  const rest = clusterChecks.filter((c) => !ACT.has(c.state));
   const todo = local.filter((c) => c.state === "PENDING").length + routeChecks.filter((c) => c.state === "BLOCKED" || c.state === "PENDING").length;
   const s = data.summary || {};
   return (
@@ -242,9 +247,21 @@ export default function ReadinessTab({ plan, onPlanChanged, credentialKey = null
           {" "}Cluster readiness: {s.clusterReadiness}.
         </p>
         {data.cpo ? <Banner variant={data.cpo.eligible ? "info" : "warning"}>{data.cpo.eligible ? "Control Plane Only prerequisites are verified or attested." : `Control Plane Only steps stay withheld until these are verified or attested: ${data.cpo.missing.join(", ")}.`}</Banner> : null}
-        <div className="upgrade-bundle" ref={bundleRef} aria-labelledby={`upgrade-bundle-${plan.id}`} role="group">
-          <h4 id={`upgrade-bundle-${plan.id}`}>Check my cluster&apos;s readiness</h4>
-          <p className="subtle">Architect never connects to your cluster. One read-only script, run on the disconnected side, checks the cluster for you. Each update below shows its exact command: the script prints <strong>Ready</strong>, <strong>Not ready</strong> or <strong>Unable to confirm</strong> for that update on the spot — nothing has to be brought back. If you can bring its file back, upload it here and these checks fill in.</p>
+        <ul className="upgrade-check-list">
+          {actionable.map((c) => <CheckRow part={part} key={c.id} c={c} plan={plan} onAction={onAction} onAttest={toggle} attestText={data.attestable?.[c.id]} readOnly={readOnly} />)}
+        </ul>
+        {!actionable.length ? <p className="subtle">Nothing needs action right now.</p> : null}
+        {rest.length ? (
+          <details className="upgrade-checks-rest">
+            <summary>The other {rest.length} check{rest.length === 1 ? "" : "s"} (verified, your statements, not applicable)</summary>
+            <ul className="upgrade-check-list">
+              {rest.map((c) => <CheckRow part={part} key={c.id} c={c} plan={plan} onAction={onAction} onAttest={toggle} attestText={data.attestable?.[c.id]} readOnly={readOnly} />)}
+            </ul>
+          </details>
+        ) : null}
+        <details className="upgrade-bundle" ref={bundleRef} aria-labelledby={`upgrade-bundle-${plan.id}`} open={Boolean(plan.inventory) || undefined}>
+          <summary id={`upgrade-bundle-${plan.id}`}>The readiness script, and uploading its result (optional)</summary>
+          <p className="subtle">Architect never connects to your cluster. The read-only script is in the offline transfer (<code>plan/readiness/oaa-readiness-collector.sh</code>); each update above shows its exact command, and it prints the result on the spot. Upload its file here only if files can come back to Architect.</p>
           <ol className="upgrade-bundle-steps">
             <li>
               <strong>Download the collector</strong>
@@ -291,10 +308,7 @@ export default function ReadinessTab({ plan, onPlanChanged, credentialKey = null
             <p className="subtle">For when the script cannot run. Paste or upload the JSON output of one read-only command at a time (ClusterVersion, subscriptions, operator versions, machine config pools). Exports imported this way are combined with each other, but not with an uploaded bundle.</p>
             <Button variant="secondary" onClick={() => setImportKind("clusterversion")} disabled={readOnly}>Import one command&apos;s output…</Button>
           </details>
-        </div>
-        <ul className="upgrade-check-list">
-          {clusterChecks.map((c) => <CheckRow part={part} key={c.id} c={c} plan={plan} onAction={onAction} onAttest={toggle} attestText={data.attestable?.[c.id]} readOnly={readOnly} />)}
-        </ul>
+        </details>
       </section>
       ) : null}
 

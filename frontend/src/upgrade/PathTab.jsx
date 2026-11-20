@@ -183,7 +183,7 @@ export default function PathTab({ plan, supportedMinors, highSide, onPlanChanged
   const OSUS_CURL = `curl -sS --fail -H 'Accept: application/json' "https://<your-osus-route>/api/upgrades_info/v1/graph?channel=${plan.currentChannel || newest}&arch=${plan.arch}" -o graph.json`;
 
   return (
-    <div className="upgrade-path">
+    <div className="upgrade-route-step">
       {readOnly ? <Banner variant="info">This plan was received from the connected side and is read-only. Its route and graph are the snapshot it was planned with (“as of” that time).</Banner> : null}
       {error ? <Banner variant="error">{error}</Banner> : null}
       <section className="card" aria-labelledby={`upgrade-select-${plan.id}`}>
@@ -237,7 +237,7 @@ export default function PathTab({ plan, supportedMinors, highSide, onPlanChanged
                 </optgroup>
                 {plan.conditionalReview?.enabled ? (
                   <optgroup label="Only through conditional updates">
-                    {conditionalTargets.map((t) => <option key={t.version} value={t.version}>{t.version} — via a conditional update ({t.alwaysRisk ? "a risk applies to every cluster" : "risk applies only to some clusters"})</option>)}
+                    {conditionalTargets.map((t) => <option key={t.version} value={t.version}>{t.version} ⚠ known risk</option>)}
                   </optgroup>
                 ) : null}
               </select>
@@ -248,7 +248,7 @@ export default function PathTab({ plan, supportedMinors, highSide, onPlanChanged
                   ? <span className="field-helper">Targets are computed in {newest}. <Button variant="secondary" onClick={() => refresh(newest)} disabled={Boolean(busy)}>{busy === `refresh:${newest}` ? "Loading…" : `Load ${newest}`}</Button></span>
                   : <span className="field-helper">Import the {newest} graph to list targets. <Button variant="secondary" onClick={() => { setImportChannel(newest); setImportOpen(true); }}>Import graph…</Button></span>
               ) : null}
-              {targets && unreachable.length ? <span className="field-helper">{unreachable.length} newer release(s) are not reachable from {plan.current} in this graph.</span> : null}
+              {(() => { const sel = conditionalTargets.find((t) => t.version === plan.target); return sel ? <span className="field-helper">Reached through an update with a known risk that applies to {sel.alwaysRisk ? "every cluster" : "only some clusters"} — see Route below.</span> : null; })()}
             </div>
           </div>
           <div className="field-control-stack">
@@ -269,10 +269,10 @@ export default function PathTab({ plan, supportedMinors, highSide, onPlanChanged
             <OptionRow title="Review conditional updates" description={`${conditionalTargets.length} more release${conditionalTargets.length === 1 ? " is" : "s are"} reachable only through an update Red Hat lists with a known risk. Turn this on to choose one; Architect shows the risk and never forces the update.`}>
               <Switch id={`upgrade-cond-${plan.id}`} checked={Boolean(plan.conditionalReview?.enabled)} disabled={readOnly} onChange={(on) => save({ conditionalReview: { enabled: on, acknowledgedRisks: [] } })} aria-label="Review conditional updates" />
             </OptionRow>
-            <details className="upgrade-explore-targets">
-              <summary>Explore other targets and their risks</summary>
-              <ConditionalTargetsNote current={plan.current} targets={conditionalTargets} gates={gates} reviewOn={Boolean(plan.conditionalReview?.enabled)} />
-            </details>
+            {/* Owner review 2026-11-20: the old research table pooled the risks of the routes to every OTHER target (for
+                example three "every cluster" risks), none of which were on the chosen route — so it looked as if risks were
+                being ignored. It is gone: each conditional target in the Target list names its own risk class, and the
+                route below lists exactly the risks it contains, each with its acknowledgement. */}
           </div>
         ) : null}
         <CollapsibleSection title="Advanced" subtitle={cpoEligible ? "Control Plane Only, channel strategy" : "Channel strategy"} wrapInCard={false}>

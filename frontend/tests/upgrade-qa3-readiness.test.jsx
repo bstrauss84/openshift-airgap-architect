@@ -47,7 +47,9 @@ const Host = () => {
 describe("one readiness bundle (P4)", () => {
   it("download, run and upload one file; the result shows its collection time and what could not be read", async () => {
     render(<Host />);
-    const box = (await screen.findByRole("heading", { name: "Check my cluster's readiness" })).closest("[role=group]");
+    // v2.3.0 R02: the script and the optional upload sit in one collapsed section (the per-update command is the default path).
+    const box = (await screen.findByText("The readiness script, and uploading its result (optional)")).closest("details");
+    box.open = true;
     expect(within(box).getByRole("button", { name: "Download oaa-readiness-collector.sh" })).toBeInTheDocument();
     expect(within(box).getByText("bash oaa-readiness-collector.sh")).toBeInTheDocument();
     const reads = [...box.querySelectorAll("details li code")].map((c) => c.textContent).join("\n");
@@ -68,7 +70,9 @@ describe("one readiness bundle (P4)", () => {
 
   it("a file over 20 MiB is refused in the browser", async () => {
     render(<Host />);
-    const box = (await screen.findByRole("heading", { name: "Check my cluster's readiness" })).closest("[role=group]");
+    // v2.3.0 R02: the script and the optional upload sit in one collapsed section (the per-update command is the default path).
+    const box = (await screen.findByText("The readiness script, and uploading its result (optional)")).closest("details");
+    box.open = true;
     const big = new File(["x"], "big.json");
     Object.defineProperty(big, "size", { value: 21 * 1024 * 1024 });
     fireEvent.change(box.querySelector('input[type="file"]'), { target: { files: [big] } });

@@ -8537,3 +8537,54 @@ body[data-theme="dark"] .upgrade-shell button:focus-visible { outline-color: #93
 .upgrade-carry-stages > li { border: 1px solid var(--border-color); border-radius: 8px; padding: 8px 10px; }
 .upgrade-hop-check { border: 1px dashed var(--state-attested); border-radius: 8px; padding: 8px 12px; margin: 8px 0 12px; }
 .upgrade-hop-check p { margin: 4px 0; }
+
+/* ---- v2.3.0 minimalist redesign (Upgrade) ------------------------------------------------------------- */
+/* R05: the update-method choice is an ordinary control in the page flow (it used .mirroring-tabs, which is sticky
+   at the header height and slid under the step bar). */
+.upgrade-method-switch { display: inline-flex; flex-wrap: wrap; gap: 0; margin: 8px 0; border: 1px solid #cbd5e1; border-radius: 8px; overflow: hidden; }
+.upgrade-method-option { appearance: none; border: 0; border-right: 1px solid #cbd5e1; background: #fff; color: #1f2937; padding: 6px 12px; font: inherit; font-size: 0.875rem; cursor: pointer; }
+.upgrade-method-option:last-child { border-right: 0; }
+.upgrade-method-option.selected { background: #1d4ed8; color: #fff; font-weight: 600; }
+.upgrade-method-option:focus-visible { outline: 2px solid var(--accent-path); outline-offset: -2px; }
+body[data-theme="dark"] .upgrade-method-switch { border-color: #475569; }
+body[data-theme="dark"] .upgrade-method-option { background: #0f172a; color: #e5e7eb; border-right-color: #475569; }
+body[data-theme="dark"] .upgrade-method-option.selected { background: #3b82f6; color: #0b1120; }
+/* R01: the next update leads; later ones are one line each. */
+.upgrade-next-update h3 { margin: 0; }
+.upgrade-next-status { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0; }
+.upgrade-update-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.upgrade-update-head h4 { margin: 0; flex: 1 1 260px; }
+.upgrade-update-next { border-left: 4px solid var(--accent-path); }
+.upgrade-instructions-foot { margin-top: 4px; }
+/* Helper-icon lines replacing permanent explanation panels (U03). */
+.upgrade-help-line { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; margin: 4px 0 8px; }
+.upgrade-help-line-end { justify-content: flex-end; }
+.upgrade-help-line .field-label, .upgrade-help-line label { margin: 0; font-weight: 500; }
+/* Route (U01/T06/D02): everything wraps; nothing overflows its card. */
+.upgrade-route-summary { font-size: 0.9rem; color: inherit; opacity: 0.85; }
+.upgrade-route-why, .upgrade-risk-text, .upgrade-cond-note, .upgrade-alt-route { overflow-wrap: anywhere; }
+.upgrade-route-risks .upgrade-risk-head { margin: 0 0 4px; display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; }
+.upgrade-route-risks .upgrade-risk-text { margin: 0 0 4px; }
+.upgrade-cond-line { margin: 8px 0; }
+.upgrade-explore-targets > summary { cursor: pointer; font-size: 0.9rem; }
+.upgrade-cond-risks { display: block; max-width: 100%; overflow-x: auto; }
+/* Offline transfer (P02–P04) and extra images (U06). */
+.upgrade-offline-status { margin: 4px 0; }
+.upgrade-offline-missing { margin: 4px 0 8px; padding-left: 1.2rem; overflow-wrap: anywhere; }
+.upgrade-receive-stages { margin: 6px 0 0; padding-left: 1.2rem; }
+.upgrade-route-images { margin-top: 12px; padding-top: 12px; border-top: 1px solid #e5e7eb; }
+body[data-theme="dark"] .upgrade-route-images { border-top-color: #1e293b; }
+.upgrade-image-list { margin: 4px 0; padding-left: 1.2rem; overflow-wrap: anywhere; }
+.upgrade-image-add { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.upgrade-image-add input { flex: 1 1 260px; min-width: 0; }
+.upgrade-stage-output { overflow-wrap: anywhere; margin: 4px 0 0; }
+.upgrade-stage-dialog { width: min(1100px, 96vw); }
+.upgrade-step-footer .upgrade-step-blocker { font-size: 0.875rem; }
+.upgrade-matrix-notes-quiet { display: inline-flex; gap: 6px; align-items: center; flex-direction: row; font-size: 0.85rem; }
+/* D02: the Plan route container once shared the .upgrade-path class of the <pre> folder boxes (white-space: pre),
+   so no text on the page could wrap. It has its own class now; selects never exceed their column. */
+.upgrade-route-step { min-width: 0; }
+.upgrade-browse-from select, .upgrade-fields select, .upgrade-route-step select { max-width: 100%; }
+/* D05: the arrowhead (10px tall) sat within 2px of the hop labels above and below it and overlapped them. */
+.upgrade-rail-link { gap: 9px; min-width: 6.5rem; }
+.upgrade-rail-link-kind, .upgrade-rail-link-channel { line-height: 1.25; white-space: nowrap; }

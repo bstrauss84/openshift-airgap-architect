@@ -452,8 +452,9 @@ export default function UpgradeShell({ onExit, onOpenMirroring = null }) {
                                     ) : (
                                       <p className="note subtle upgrade-preview-note">Preview: on the disconnected side, <em>Receive offline transfer…</em> opens this plan here, ready to load the content and update the cluster.</p>
                                     )}
-                                    <ReadinessTab key={`ready-${plan.id}`} part="cluster" plan={plan} onPlanChanged={onPlanChanged} credentialKey={credentialKey} onGoToStep={activateTab} />
+                                    {/* R01: the next update first; the readiness details it summarises come after it. */}
                                     <InstructionsTab key={plan.id} plan={plan} onPlanChanged={onPlanChanged} onGoToStep={activateTab} />
+                                    <ReadinessTab key={`ready-${plan.id}`} part="cluster" plan={plan} onPlanChanged={onPlanChanged} credentialKey={credentialKey} onGoToStep={activateTab} />
                                   </>
                                 ) : null}
                               </div>
