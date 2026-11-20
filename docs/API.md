@@ -683,9 +683,12 @@ bodies are strict (unknown fields are refused). Nothing here contacts a cluster.
 |---|---|---|
 | GET | `/api/upgrade` | Plans (with route status, stage views, graph freshness), supported minors, high-side flag |
 | POST | `/api/upgrade/plans` | Create a plan `{ name? }` |
-| POST | `/api/upgrade/plans/:id` | Update selections (`arch`, `currentChannel`, `current`, `target`, `channelPolicy`, `strategy`, `channelStrategy`, `graphSource`, `conditionalReview`, …); unsupported minors → 422 `UNSUPPORTED_VERSION`; a selection change clears the route |
+| POST | `/api/upgrade/plans/:id` | Update selections (`arch`, `currentChannel`, `current`, `target`, `channelPolicy`, `strategy`, `channelStrategy`, `graphSource`, `conditionalReview`, v2.3.0 `omittedOperators: [{ key: "<catalog>|<package>", minor, reason? }]` — operators deliberately left out of a stage whose catalog does not publish them, …); unsupported minors → 422 `UNSUPPORTED_VERSION`; a selection change clears the route |
 | DELETE | `/api/upgrade/plans/:id?removeStageProfiles=true\|false` | Delete the plan record; stage profile records only when asked; refused while a stage or sequence runs |
 | GET | `/api/upgrade/plans/:id/deletion-preview` | What deletion would touch (no change) |
+| GET | `/api/upgrade/plans/:id/offline-transfer` | v2.3.0: what an offline transfer would contain now (each stage included / excluded with reason and next action), totals, running flag, the last prepared folder |
+| POST | `/api/upgrade/plans/:id/offline-transfer` | v2.3.0: `{ allowCopy? }` → `{ jobId }`; prepares missing stage transfers, then assembles one folder (`oaa.upgrade.transfer/v1`); 409 `NOTHING_TO_CARRY` / `TRANSFER_RUNNING` / `PLAN_READ_ONLY` |
+| POST | `/api/upgrade/offline-transfer/receive` | v2.3.0: `{ dir }` (strict) → `{ jobId }`; verifies the folder and receives the plan and each stage; 400 `TRANSFER_DIR_INVALID` (system folder, missing, unreadable) / `NOT_A_TRANSFER` |
 | POST | `/api/upgrade/active` | Remember the open plan `{ planId }` |
 | GET | `/api/upgrade/graph?channel&arch&source=public\|imported` | Cached normalized graph + provenance |
 | POST | `/api/upgrade/graph/refresh` | Fetch from `api.openshift.com` `{ channel, arch }` (409 `GRAPH_OFFLINE_SIDE` on the high side) |
@@ -694,7 +697,7 @@ bodies are strict (unknown fields are refused). Nothing here contacts a cluster.
 | POST | `/api/upgrade/plans/:id/solve` | Compute (or validate a chosen `{ route }`) and persist the route |
 | POST | `/api/upgrade/plans/:id/stages` | Create/reuse one Upgrade-owned Mirroring profile per required release |
 | POST | `/api/upgrade/plans/:id/sequence/preview` | Exact scope for one stage (`stageIds`) or several + token (no secrets); mirror to mirror lists what each stage writes (`writes.releases`, `writes.catalogs`) |
-| POST | `/api/upgrade/plans/:id/sequence` | Start a reviewed sequence (token required; credentials held in memory for the sequence only); mirror to mirror needs every existing-or-unchecked catalog tag in `acknowledgedOverwrites` (409 `CATALOG_OVERWRITE_NOT_ACKNOWLEDGED`) |
+| POST | `/api/upgrade/plans/:id/sequence` | Start a reviewed sequence (token required; credentials held in memory for the sequence only); mirror to mirror needs every existing-or-unchecked catalog tag in `acknowledgedOverwrites` (409 `CATALOG_OVERWRITE_NOT_ACKNOWLEDGED`); optional `advanced` run options for every stage and v2.3.0 `stageAdvanced: { s<n>: {…} }` per-stage overrides merged over them (each run validates the merged options) |
 | GET | `/api/upgrade/plans/:id/readiness` | Checks (VERIFIED/BLOCKED/WARNING/ATTESTED/NOT_CHECKED/PENDING) with `group` and `action`, CPO eligibility |
 | POST/DELETE | `/api/upgrade/plans/:id/inventory` | Import (projected) / remove read-only cluster exports `{ kind, text }` |
 | POST | `/api/upgrade/plans/:id/attest` | Administrator statement for an attestable check `{ checkId, attested, note? }` |
@@ -1683,3 +1686,10 @@ This API is currently **unversioned**. All endpoints are subject to change.
 - [STATE_SCHEMA.md](STATE_SCHEMA.md) - Application state structure (TBD)
 - [ARCHITECTURE.md](ARCHITECTURE.md) - System architecture (TBD)
 - [README.md](../README.md) - Setup and deployment
+
+### v2.3.0 notes (minimalist redesign, 2026-11-20)
+- `GET /api/upgrade` plans carry `routeChanges` when the route's graph changed: per update `{ from, to, was, now: recommended|conditional|missing, newRisks }`, a `summary` and the next `action`.
+- Solve: with conditional review on, a route needing an update whose risk applies to every cluster is replaced by a longer route that avoids it when one exists (reason `AVOIDS_ALWAYS_RISK`); `alternativesCapped` is true when more than 5000 equally short routes exist.
+- `GET /api/mirroring/storage/browse` lists any folder the server can read except system folders (`/etc`, `/proc`, `/usr`, `/root`, …) and the application's folder; the listed locations are shortcuts. `POST /api/mirroring/receive` and the Upgrade receive accept any readable non-system folder (judged on the real path).
+- Readiness checks: `cluster-operators` is titled "Cluster operators (OpenShift platform)", `operator-compat` "Installed Operators (OLM)"; blockers carry `fix: { why, inspect[], who, recheck }`; a bundle not produced by Architect's collector adds `evidence-source` (WARNING, `synthetic` when it says so).
+

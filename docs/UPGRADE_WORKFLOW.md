@@ -30,30 +30,54 @@ A **plan** is one cluster update. Choose **Upgrade** on the landing page, then
 never changes another plan, a Mirroring profile or the Install workflow. The
 plan header has **Rename** and **Delete plan…**.
 
-Five numbered steps in the order the work happens (v2.3.0 consolidation, owner
-items 5–8 and 12); a glyph shows where each stands (✓ done · ● needs attention ·
-◐ in progress · ○ not started), and a one-line intro under the route strip says
-what the step is for and **where it happens** (Connected side · Carry across ·
-Disconnected side):
+Four phases (v2.3.0 minimalist redesign, 2026-11-20; supersedes the five consolidation steps). A glyph shows where
+each stands (✓ done · ● needs attention · ◐ in progress · ○ not started); a one-line intro says what the phase is for,
+**where it happens**, and offers a **Terms** help (plain-English definitions). **Back / Next** sit at the bottom as in
+Install; Next is refused, with the reason, while the phase's blocker stands (no route; stages not prepared or stale).
 
-1. **Route** (connected side) — where am I going, and by which updates?
-2. **Content** (connected side) — which operators come along? Chosen **once** for
-   the whole route; each stage takes them from its own minor's catalog.
-3. **Mirror** (connected side; Disk to mirror on the disconnected side) — opens
-   with the "Before mirroring" checks; each stage row shows where its files are,
-   what to carry and the next action.
-4. **Carry across** — the plan package and each stage's transfer folder, with the
-   checksum command and the disconnected-side steps in order. It comes **before**
-   the updates because everything must be on the disconnected side first.
-5. **Update the cluster** (disconnected side) — opens with "Before updating the
-   cluster"; each update shows its own read-only readiness command (Ready / Not
-   ready / Unable to confirm, printed on the bastion), its steps, a completion
-   check and "I have completed this update".
+1. **Plan route** (connected side) — current and target release; the route; **only this route's own known risks**,
+   each with the update it affects, who it applies to, the source link, the check command and what to do. Provenance,
+   tie-break, alternatives and the channel graph are behind one **Route details**. A changed graph names what changed
+   for this route (A1).
+2. **Choose content** (connected side) — operators chosen **once**; each stage takes them from its own catalog. An
+   operator missing from a later stage's catalog is shown as such and needs a decision (leave it out of that stage, or
+   remove it everywhere). **Extra images** are entered once for the route. A stage's own differences are listed
+   compactly; the full catalog controls for one stage are one disclosure deeper.
+3. **Mirror & export** (connected side) — exactly two choices: **Make an offline transfer** (most sites) or **Copy
+   directly to registry**. **Mirror this stage…** / **Mirror all N stages…** open one review (jobs, output, run options
+   for all jobs plus optional per-stage overrides, preflight, credentials, failure rule). Then **Prepare offline
+   transfer…** builds **one folder** to carry (A4a). History and options open in a dialog.
+4. **Receive & update** (disconnected side) — **Receive offline transfer…** (also in the Plans panel) checks the folder
+   and opens the plan here; each received stage is loaded into the registry; then **Next: update k of n** with
+   1 Check readiness (the collector command) · 2 Update (steps) · 3 Confirm. Only the next update is expanded;
+   one-time OSUS setup is its own collapsed "Set up once" section. On the connected side this phase is a preview.
 
-Readiness is no longer a step of its own: its checks are shown where they matter
-(A3). Steps saved by earlier versions open their new home (Readiness → Update the
-cluster, Handoff → Carry across). Sections A3–A6 below keep their detailed
-content; their headings name the old steps where they describe the same checks.
+**One wizard for both sides:** a received plan opens in Receive & update with phases 1–3 read-only. The side follows
+the plan (received → disconnected); Architect never detects it (P05). Steps saved by earlier versions open their new
+home (Readiness / Carry across → Receive & update / Mirror & export). Sections A1–A6 below keep their detailed content;
+headings name the earlier steps where the checks are the same.
+
+### A4a. The offline transfer (one folder)
+
+**Prepare offline transfer…** (Mirror & export) assembles, next to the stage archives:
+
+```
+oaa-upgrade-<plan-id>-<UTC stamp>/
+  README-FIRST.txt   what this is, what to copy, sha256sum commands, what to do on arrival, COMPLETE / INCOMPLETE
+  manifest.json      oaa.upgrade.transfer/v1: plan, route, every stage (included, or excluded with the reason)
+  SHA256SUMS         every file except the image archives (each stage's own SHA256SUMS covers those; its hash is here)
+  plan/              the plan (instructions, readiness collector, stage files, templates) with its own SHA256SUMS
+  stages/<n>-<release>/  each stage's verified Mirroring transfer set, untouched (mirror_*.tar, SHA256SUMS, oaa-transfer/)
+```
+
+- Archives are **hard-linked** (no extra space; nothing moved or deleted); across filesystems they are copied only
+  with your consent. A stage not mirrored, out of date or not ready is listed as missing, with the next action, and
+  the folder is marked **INCOMPLETE**. No single giant archive: the folder may travel on several drives.
+- **Receive offline transfer…** takes a folder path on the server (Browse… or Go to folder; any readable folder,
+  not system folders). It checks the manifest and every checksum (fixed file names only; no traversal, no links),
+  opens the plan read-only (or reuses an identical received copy; a different copy is added, never overwritten), and
+  receives each stage with the verified Mirroring receive. Running it again resumes: stages already received are kept.
+- Checksums prove the files are unchanged, not who made them: nothing is signed.
 
 The step row and a compact **route strip** (route, content in the registry,
 cluster updates recorded) stay visible while you scroll. Choosing a step brings

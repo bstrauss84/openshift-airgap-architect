@@ -9,6 +9,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 > Detailed notes: [docs/releases/v2.3.0.md](docs/releases/v2.3.0.md)
 
+### Changed (minimalist redesign, 2026-11-20 — supersedes the five steps below)
+- **Four phases:** Plan route · Choose content · Mirror & export · Receive & update, with Back / Next that respect
+  each phase's blocker and a plain-English **Terms** help. Carry across is gone: its two jobs became actions.
+- **One offline transfer:** **Prepare offline transfer** builds one self-describing folder (README-FIRST.txt,
+  manifest.json, SHA256SUMS, plan/, stages/<n>-<release>/; archives hard-linked; missing stages named, folder marked
+  INCOMPLETE). **Receive offline transfer** (Plans panel and Receive & update) checks every file, opens the plan
+  read-only and receives each stage; running it again resumes. Never signed: checksums prove integrity only.
+- **Plan route:** only the chosen route's own risks, each with the affected update, who it applies to, how to check
+  and what to do; a route needing an every-cluster risk is replaced by one that avoids it when possible; a changed
+  graph names what changed for the route; details behind one disclosure; text wraps (it could not before); channel
+  graph drag/pinch zoom; an uncached channel loads by itself on the connected side.
+- **Choose content:** operators missing from a later stage's catalog are shown and decided (recorded); helper icons
+  replace three explanation panels and state the operator rule truthfully (oc-mirror v2 does not add dependencies);
+  extra images once for the route; a stage's differences instead of a second full picker; "in catalog" never reads
+  as "verified".
+- **Mirror & export:** two choices (Make an offline transfer / Copy directly to registry); one review with run
+  options for all jobs plus per-stage overrides; history in a dialog; same-page "Go" actions focus their field.
+- **Receive & update:** the next update leads (1 Check readiness · 2 Update · 3 Confirm, also on the disconnected
+  side); one-time OSUS setup collapsed; the method choice is no longer sticky; one optional download; platform
+  cluster operators vs installed OLM Operators kept apart with why / inspect / who / recheck; synthetic evidence
+  labelled.
+- **oc-mirror authority:** schema provenance on clients/ocp/latest-4.22 (4.22.22 verified; 37 probes re-run);
+  previews no longer claim "verified with oc-mirror 4.22.19"; ppc64le/s390x configurations import; OSUS graph image
+  on stage 1 explained, `updateService.yaml` applied in openshift-update-service.
+- **Folders:** browsing and receiving work in any readable folder (Go to folder; system folders refused), in
+  Mirroring and Upgrade.
+- **Accessibility:** WCAG AA text contrast in both themes (primary buttons restored to the documented #2563eb;
+  muted text darkened/lightened per theme).
+
 ### Changed (owner consolidation pass, 2026-11-19)
 - **Five chronological Upgrade steps:** Route, Content, Mirror, Carry across, Update the cluster. Each says where it
   happens (connected side / carry across / disconnected side). Readiness is no longer a step: "Before mirroring" opens
