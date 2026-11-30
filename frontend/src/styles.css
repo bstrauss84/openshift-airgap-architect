@@ -8619,3 +8619,20 @@ body[data-theme="dark"] .upgrade-step-tab[data-state="progress"] .upgrade-step-g
 /* Landing subtitle: #9ca3af on the light page background was 3.9:1. */
 .landing-subtitle { color: #4b5563; }
 body[data-theme="dark"] .landing-subtitle { color: #9ca3af; }
+/* Owner Quick Start P1: the rail arrowhead met the line badly (its 12px box put the tip ~3px short of the end, and
+   a conditional hop had a blue head on an orange dashed line). Exact geometry: a 2px line that stops 7px early, and a
+   7px triangle vertically centred on it whose tip is the line's end, in the line's colour. */
+.upgrade-rail-link-line { height: 2px; border-top: 0; background: var(--accent-path); width: calc(100% - 7px); align-self: flex-start; margin-left: 0; }
+.upgrade-rail-link-line::after { right: -7px; top: 50%; transform: translateY(-50%); border-style: solid; border-width: 5px 0 5px 7px; border-color: transparent transparent transparent var(--accent-path); }
+.upgrade-rail-link-line[data-conditional="true"] { background: repeating-linear-gradient(90deg, var(--state-warning) 0 6px, transparent 6px 10px); }
+.upgrade-rail-link-line[data-conditional="true"]::after { border-left-color: var(--state-warning); }
+@media (max-width: 768px) {
+  .upgrade-rail-link-line { width: 0; height: 1.2rem; background: none; border-left: 2px solid var(--accent-path); }
+  .upgrade-rail-link-line[data-conditional="true"] { background: none; border-left: 2px dashed var(--state-warning); }
+}
+/* Owner Quick Start P1: no text selection while dragging the channel graph (only during the drag). */
+.upgrade-graph-svg.is-dragging, .upgrade-graph-svg.is-dragging * { user-select: none; -webkit-user-select: none; cursor: grabbing; }
+/* Compute route scrolls the result into view below the sticky step bar and route strip (owner Quick Start P1). */
+.upgrade-route-step > section { scroll-margin-top: calc(var(--mirroring-header-h, 0px) + var(--upgrade-tabs-h, 46px) + var(--upgrade-strip-h, 32px) + 16px); }
+.upgrade-route-step h3[tabindex="-1"]:focus { outline: none; }
+.upgrade-route-step h3[tabindex="-1"]:focus-visible { outline: 2px solid var(--accent-path); outline-offset: 2px; }

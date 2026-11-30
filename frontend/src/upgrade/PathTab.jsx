@@ -64,6 +64,16 @@ export default function PathTab({ plan, supportedMinors, highSide, onPlanChanged
   const [error, setError] = useState("");
   const [result, setResult] = useState(null);
   const [selectedHop, setSelectedHop] = useState(null);
+  const [revealRoute, setRevealRoute] = useState(0);
+  const routeHeadingRef = useRef(null);
+  useEffect(() => {
+    if (!revealRoute) return;
+    const el = routeHeadingRef.current;
+    if (!el) return;
+    const reduce = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+    el.closest("section")?.scrollIntoView?.({ behavior: reduce ? "auto" : "smooth", block: "start" });
+    el.focus?.({ preventScroll: true });
+  }, [revealRoute]);
   const [importOpen, setImportOpen] = useState(false);
   const [importText, setImportText] = useState("");
   const [importOrigin, setImportOrigin] = useState("customer-osus");
@@ -181,6 +191,9 @@ export default function PathTab({ plan, supportedMinors, highSide, onPlanChanged
       setResult(r);
       setSelectedHop(null);
       onPlanChanged(r.plan);
+      // Owner Quick Start P1: show the result once, after it rendered — below the sticky step bar, with keyboard focus
+      // on its heading; instant when the user prefers reduced motion; never again unless Compute is pressed again.
+      setRevealRoute((n) => n + 1);
     } catch (err) {
       const conditionalHint = err.payload?.conditionalAvailable ? " A route exists only through conditional updates; open “Review conditional updates” to see it." : "";
       setError(`${err.message}${conditionalHint}`);
@@ -369,7 +382,7 @@ export default function PathTab({ plan, supportedMinors, highSide, onPlanChanged
       {plan.path ? (
         <section className="card" aria-labelledby={`upgrade-route-${plan.id}`}>
           <div className="upgrade-card-head">
-            <h3 id={`upgrade-route-${plan.id}`}>Route</h3>
+            <h3 id={`upgrade-route-${plan.id}`} ref={routeHeadingRef} tabIndex={-1}>Route</h3>
             <span className="upgrade-route-summary">{routeSummary(plan.path)}</span>
           </div>
           <RouteFreshness plan={plan} busy={busy} readOnly={readOnly} onRecompute={() => solve()} onRefresh={source === "public" && !highSide && plan.planningChannel ? () => refresh(plan.planningChannel) : null} />

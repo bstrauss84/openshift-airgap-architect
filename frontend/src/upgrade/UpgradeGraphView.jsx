@@ -49,9 +49,15 @@ export default function UpgradeGraphView({ graph, path = null, supportedMinors =
   // wheel is left alone so the page keeps scrolling normally; arrow buttons and the keyboard remain the fallback.
   const svgRef = React.useRef(null);
   const drag = React.useRef(null);
+  const [dragging, setDragging] = useState(false);
   const onPointerDown = (e) => {
     if (e.button !== 0 || e.target.closest?.(".upgrade-graph-node")) return;
+    // Owner Quick Start P1: dragging selected the lane and release labels. preventDefault on the press stops the
+    // browser starting a text selection; the is-dragging class (user-select: none) covers the drag itself. Nodes keep
+    // their own clicks and keyboard; the accessible table and text elsewhere stay selectable.
+    e.preventDefault();
     drag.current = { x: e.clientX, y: e.clientY, view };
+    setDragging(true);
     e.currentTarget.setPointerCapture?.(e.pointerId);
   };
   const onPointerMove = (e) => {
@@ -61,7 +67,7 @@ export default function UpgradeGraphView({ graph, path = null, supportedMinors =
     const k = rect?.width ? (layout.width / d.view.scale) / rect.width : 1;
     setView({ ...d.view, x: d.view.x - (e.clientX - d.x) * k, y: d.view.y - (e.clientY - d.y) * k });
   };
-  const onPointerUp = () => { drag.current = null; };
+  const onPointerUp = () => { drag.current = null; setDragging(false); };
   React.useEffect(() => {
     const el = svgRef.current;
     if (!el) return undefined;
@@ -108,7 +114,7 @@ export default function UpgradeGraphView({ graph, path = null, supportedMinors =
       </div>
       {mode === "graph" ? (
         <svg
-          className="upgrade-graph-svg"
+          className={`upgrade-graph-svg${dragging ? " is-dragging" : ""}`}
           viewBox={`${view.x} ${view.y} ${vbW} ${vbH}`}
           role="group"
           aria-label={`${graph.channel} update graph, ${graph.versions.length} releases in the supported minors`}
@@ -119,7 +125,7 @@ export default function UpgradeGraphView({ graph, path = null, supportedMinors =
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
           onPointerCancel={onPointerUp}
-          style={{ touchAction: "pan-y", cursor: drag.current ? "grabbing" : "grab" }}
+          style={{ touchAction: "pan-y", cursor: dragging ? "grabbing" : "grab" }}
         >
           {supportedMinors.map((m, i) => <text key={m} className="upgrade-graph-lane-label" x={40 + i * LANE_W} y={20}>OpenShift {m}</text>)}
           {shown.map((e) => {

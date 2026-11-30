@@ -74,6 +74,7 @@ const mock = (plan, { deletion = { stageProfiles: [] }, instructions = null, rea
     if (p.startsWith("/api/upgrade/plans/") && opts.method === "DELETE") return Promise.resolve({ ok: true });
     if (p === "/api/upgrade/active") return Promise.resolve({});
     if (p === "/api/mirroring") return Promise.resolve({ profiles: [] });
+    if (p.endsWith("/solve") && opts.method === "POST") return Promise.resolve({ plan: { ...plan, path: basePlan().path, pathStatus: "current" }, ok: true, alternatives: [], alternativesTotal: 0 });
     if (p.includes("/presets/analyze")) return Promise.resolve(PRESET_ANALYSIS);
     if (p.endsWith("/operator-intent/apply-to-stages")) return Promise.resolve({ plan, report: [{ stageId: "s1", added: ["kubevirt-hyperconverged"], kept: [] }] });
     if (p.endsWith("/operator-intent")) {
@@ -136,6 +137,25 @@ describe("Path", () => {
     expect(screen.getAllByText(/integrity of this copy only; the graph is not signed/).length).toBeGreaterThan(0);
     fireEvent.click(within(timeline).getByRole("button", { name: /Update 3/ }));
     expect(await screen.findByRole("heading", { name: "Update 3: 4.21.40 → 4.22.22" })).toBeInTheDocument();
+  });
+
+  it("owner Quick Start P1: Compute the route scrolls to the result and focuses it, once, after it rendered", async () => {
+    const spy = vi.fn();
+    const orig = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = spy;
+    try {
+      mock(basePlan());
+      render(<UpgradeShell onExit={() => {}} />);
+      const btn = await screen.findByRole("button", { name: /Compute the route again/ });
+      spy.mockClear();
+      fireEvent.click(btn);
+      await waitFor(() => expect(document.activeElement?.textContent).toBe("Route"));
+      expect(spy.mock.calls.length).toBe(1);
+      expect(spy.mock.instances[0].tagName).toBe("SECTION");
+      // Nothing pulls the page back afterwards (no repeat on re-render).
+      await new Promise((r) => setTimeout(r, 50));
+      expect(spy.mock.calls.length).toBe(1);
+    } finally { Element.prototype.scrollIntoView = orig; }
   });
 
   it("Target release is usable at once: reachable releases are computed from the loaded graph, never fetched after each change", async () => {

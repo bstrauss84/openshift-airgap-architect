@@ -93,3 +93,20 @@ describe("plain-English terms (D12)", () => {
     for (const t of ["Update graph", "Known risk", "ImageSetConfiguration", "Archive", "OLM / CatalogSource", "IDMS / ITMS", "OSUS", "MachineHealthCheck"]) expect(GLOSSARY_HINT).toContain(`**${t}`);
   });
 });
+
+import UpgradeGraphView from "../src/upgrade/UpgradeGraphView.jsx";
+import { act } from "@testing-library/react";
+describe("graph drag does not select text (owner Quick Start P1)", () => {
+  it("the press is prevented and the svg is marked dragging only during the drag", () => {
+    if (!window.PointerEvent) window.PointerEvent = class extends MouseEvent { constructor(t, i = {}) { super(t, i); this.pointerId = i.pointerId; } };
+    const graph = { channel: "stable-4.22", arch: "amd64", versions: ["4.21.40", "4.22.22"], nodes: { "4.21.40": {}, "4.22.22": {} }, edges: [["4.21.40", "4.22.22"]], conditional: [] };
+    render(<UpgradeGraphView graph={graph} path={{ path: ["4.21.40", "4.22.22"], hops: [{ from: "4.21.40", to: "4.22.22" }] }} supportedMinors={["4.20", "4.21", "4.22"]} />);
+    const svg = screen.getByRole("group", { name: /update graph/ });
+    const down = new PointerEvent("pointerdown", { button: 0, clientX: 10, clientY: 10, pointerId: 1, bubbles: true, cancelable: true });
+    act(() => { svg.dispatchEvent(down); });
+    expect(down.defaultPrevented).toBe(true);
+    expect(svg.getAttribute("class")).toMatch(/is-dragging/);
+    fireEvent.pointerUp(svg, { pointerId: 1 });
+    expect(svg.getAttribute("class")).not.toMatch(/is-dragging/);
+  });
+});
