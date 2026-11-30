@@ -192,3 +192,25 @@ describe("a received plan on the disconnected side (E2E findings)", () => {
     expect(screen.queryByRole("heading", { name: "Offline transfer" })).toBeNull();
   });
 });
+
+describe("one Mirror all action, top right of Stages (owner Quick Start P1)", () => {
+  it("is the only Mirror all button, sits in the Stages header, works for platform-only stages, and opens the review", async () => {
+    mockApi({ "/offline-transfer": () => scope, "/sequence/preview": (b) => ({ mode: b.mode, token: "t".repeat(64), stopsOnFirstFailure: true, stages: [{ stageId: "s1", release: "4.20.44", operators: 0, catalogMinor: "4.20", destination: "/d/s1" }, { stageId: "s2", release: "4.21.40", operators: 0, catalogMinor: "4.21", destination: "/d/s2" }, { stageId: "s3", release: "4.22.22", operators: 0, catalogMinor: "4.22", destination: "/d/s3" }] }) });
+    const platformOnly = plan({ contentScope: "platform", stageViews: [stage("s1", "4.20.44", { operatorsSelected: 0 }), stage("s2", "4.21.40", { operatorsSelected: 0 }), stage("s3", "4.22.22", { operatorsSelected: 0 })] });
+    render(<MirrorTab plan={platformOnly} highSide={false} onPlanChanged={() => {}} credentialKey={planCredentialKey("u-minplan0001")} />);
+    const all = await screen.findAllByRole("button", { name: /^Mirror all 3 stages to disk/ });
+    expect(all).toHaveLength(1);
+    expect(all[0].closest(".upgrade-stages-head")).not.toBeNull();
+    fireEvent.click(all[0]);
+    expect(await screen.findByRole("heading", { name: "Mirror 3 stages to disk?" })).toBeInTheDocument();
+  });
+  it("says why when no stage can run yet", async () => {
+    mockApi({ "/offline-transfer": () => scope });
+    const blocked = plan({ stageViews: [stage("s1", "4.20.44", { configBlockers: [{ message: "Select at least one operator." }] }), stage("s2", "4.21.40", { configBlockers: [{ message: "Select at least one operator." }] }), stage("s3", "4.22.22", { configBlockers: [{ message: "Select at least one operator." }] })] });
+    render(<MirrorTab plan={blocked} highSide={false} onPlanChanged={() => {}} credentialKey={planCredentialKey("u-minplan0001")} />);
+    const btn = await screen.findByRole("button", { name: /^Mirror all 3 stages/ });
+    expect(btn).toBeDisabled();
+    expect(screen.getByText("No stage is ready yet (see each stage).")).toBeInTheDocument();
+    expect(screen.getAllByText(/Choose operators, or choose “OpenShift releases only”/).length).toBe(3);
+  });
+});

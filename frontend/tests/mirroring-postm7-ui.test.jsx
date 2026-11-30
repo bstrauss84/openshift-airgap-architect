@@ -310,7 +310,7 @@ describe("run panel order follows the workflow", () => {
       return Promise.resolve(planned({ storageBase: body.base }));
     });
     render(<MirroringRunPanel profile={planned()} onProfileChanged={onProfileChanged} onProfilesChanged={vi.fn()} />);
-    const input = await screen.findByRole("textbox", { name: /Storage location/ });
+    const input = await screen.findByRole("textbox", { name: /Storage root/ });
     expect(input).toHaveValue("/mnt/mirror-data");
     expect(screen.getByText(/Any directory the server can write/)).toBeInTheDocument();
     fireEvent.change(input, { target: { value: "relative/path" } });
@@ -335,7 +335,7 @@ describe("run panel order follows the workflow", () => {
     const chosen = [];
     mockStorage(storageReply(), (body) => { chosen.push(body.base); return Promise.resolve(planned({ storageBase: body.base })); });
     render(<MirroringRunPanel profile={planned()} onProfileChanged={vi.fn()} onProfilesChanged={vi.fn()} />);
-    const input = await screen.findByRole("textbox", { name: /Storage location/ });
+    const input = await screen.findByRole("textbox", { name: /Storage root/ });
     fireEvent.change(input, { target: { value: "" } });
     fireEvent.click(screen.getByRole("button", { name: "Browse…" }));
     const dialog = await screen.findByRole("dialog", { name: "Choose a folder on the server" });

@@ -183,6 +183,30 @@ describe("Prepare offline transfer (connected side)", () => {
     assert.ok(after.stages.every((s) => s.prepared));
   });
 
+  test("owner Quick Start P0: only allowlisted files (no workspace, cache, logs or credentials); stays verifiable after the stage is mirrored again", async () => {
+    const plan = await stagedPlan();
+    await mirrorToDisk(plan);
+    const { meta } = await prepareTransfer(plan);
+    const root = meta.rootDir;
+    const { isAllowedTransferPath } = await import("../src/upgradeTransfer.js");
+    const files = [];
+    const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const f = path.join(d, e.name); if (e.isDirectory()) walk(f); else files.push(path.relative(root, f)); } };
+    walk(root);
+    for (const rel of files) assert.ok(rel === "SHA256SUMS" || isAllowedTransferPath(rel) || /^stages\/\d+-\d+\.\d+\.\d+\/mirror_\d{6}\.tar$/.test(rel), `unexpected file in the transfer: ${rel}`);
+    assert.equal(files.some((f) => /workspace|cache|\.log$|auth|kubeconfig|pull-secret/i.test(f)), false);
+    const all = files.filter((f) => !f.endsWith(".tar")).map((f) => fs.readFileSync(path.join(root, f), "utf8")).join("\n");
+    assert.equal(all.includes("offline-canary-7a2e"), false, "the pull secret never reaches the folder");
+    assert.equal(all.includes(Buffer.from("u:offline-canary-7a2e").toString("base64")), false);
+    const sums = () => fs.readFileSync(path.join(root, "SHA256SUMS"), "utf8").trim().split("\n").map((l) => l.split("  "));
+    const verify = () => { for (const [sum, rel] of sums()) assert.equal(sha256(fs.readFileSync(path.join(root, rel))), sum, rel); const m = JSON.parse(fs.readFileSync(path.join(root, "manifest.json"), "utf8")); for (const st of m.stages) for (const a of st.archives) assert.equal(sha256(fs.readFileSync(path.join(root, "stages", st.folder, a.file))), a.sha256, `${st.folder}/${a.file}`); };
+    verify();
+    // Mirror every stage again and prepare again: the earlier folder's hard-linked archives and copied metadata are unchanged.
+    await mirrorToDisk(plan);
+    const again = await prepareTransfer(plan);
+    assert.notEqual(again.meta.rootDir, root, "a new folder, never the old one rewritten");
+    verify();
+  });
+
   test("a stage not mirrored is named as missing; the folder is marked INCOMPLETE", async () => {
     const plan = await stagedPlan();
     await mirrorToDisk(plan, ["s1"]);

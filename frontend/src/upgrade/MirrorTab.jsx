@@ -92,7 +92,7 @@ export function StageFiles({ plan, view, profile, onOpenRun, onProfileChanged, m
       ) : null}
       {!out && !cc && profile && method === "mirrorToDisk" && plan.kind !== "received" ? (
         <details className="upgrade-storage-where">
-          <summary>Where this stage&apos;s archives will be written</summary>
+          <summary>Where this stage&apos;s archives will be written{profile?.paths?.archivePath ? <> — <code>{profile.paths.archivePath}/</code> <span className="subtle">(this stage only; each run in its own sub-folder)</span></> : null}</summary>
           <StorageSummary profile={profile} idPrefix={`upgrade-storage-${plan.id}-${view.id}`} onProfileChanged={onProfileChanged} />
         </details>
       ) : null}
@@ -305,6 +305,7 @@ export default function MirrorTab({ plan, highSide, onPlanChanged, credentialKey
   const views = plan.stageViews || [];
   const canRunAll = !received && !plan.stagesStale && (method === "mirrorToDisk" || method === "mirrorToMirror") && views.length > 0;
   const needsRegistry = method !== "mirrorToDisk";
+  const notReady = views.filter((v) => v.configBlockers?.length || !v.linkedProfileId);
 
   const openReview = async (stageIds = null) => {
     setReviewError("");
@@ -423,7 +424,17 @@ export default function MirrorTab({ plan, highSide, onPlanChanged, credentialKey
       </section>
 
       <section className="card" aria-labelledby={`upgrade-stagetable-${plan.id}`}>
-        <h3 id={`upgrade-stagetable-${plan.id}`}>Stages</h3>
+        <div className="upgrade-card-head upgrade-stages-head">
+          <h3 id={`upgrade-stagetable-${plan.id}`}>Stages</h3>
+          {/* Owner Quick Start P1: the one "Mirror all" action, at the top right; it opens the review dialog. */}
+          {canRunAll ? (
+            <div className="upgrade-stages-head-actions">
+              {notReady.length ? <span className="subtle upgrade-mirror-all-why" id={`upgrade-mirror-all-why-${plan.id}`}>{notReady.length === views.length ? "No stage is ready yet (see each stage)." : `${notReady.length} stage(s) not ready — the review shows why.`}</span> : null}
+              {running ? <Button variant="destructive" onClick={() => stopJob(jobId)}>Stop</Button> : null}
+              <Button variant="primary" disabled={running || notReady.length === views.length} aria-describedby={notReady.length ? `upgrade-mirror-all-why-${plan.id}` : undefined} onClick={() => openReview(null)}>{running ? "Mirroring…" : `Mirror all ${views.length} stage${views.length === 1 ? "" : "s"} ${method === "mirrorToMirror" ? "to the registry" : "to disk"}…`}</Button>
+            </div>
+          ) : null}
+        </div>
         {plan.stagesStale ? (
           <Banner variant="warning">These stages were prepared for a different route, so they cannot be mirrored as this plan&apos;s content. {onGoToStep ? <Button variant="secondary" className="mini" onClick={() => onGoToStep("content")}>Prepare them again on Content</Button> : null}</Banner>
         ) : null}
@@ -458,8 +469,7 @@ export default function MirrorTab({ plan, highSide, onPlanChanged, credentialKey
           </ul>
         )}
         <div className="actions">
-          {canRunAll && views.length > 1 ? <Button variant="primary" disabled={running} onClick={() => openReview(null)}>Mirror all {views.length} stages {method === "mirrorToMirror" ? "to the registry" : "to disk"}…</Button> : null}
-          {running ? <Button variant="destructive" onClick={() => stopJob(jobId)}>Stop</Button> : null}
+          {running && !canRunAll ? <Button variant="destructive" onClick={() => stopJob(jobId)}>Stop</Button> : null}
           {received ? <Button variant="tertiary" onClick={() => setReceiveOpen(true)}>Receive one stage folder only…</Button> : null}
         </div>
         {received ? <p className="subtle">Load each received stage into your registry, in update order. Each load runs its own preflight first.</p> : null}

@@ -787,7 +787,7 @@ export function StorageSummary({ profile, idPrefix, onProfileChanged }) {
       {p ? (
         <>
           <div className="field-control-stack">
-            <FieldLabelWithInfo label="Storage location" hint={STORAGE_HINT}>
+            <FieldLabelWithInfo label="Storage root" hint={STORAGE_HINT}>
               {canChoose ? (
                 <input
                   id={`${idPrefix}-storage-root`}
@@ -809,6 +809,8 @@ export function StorageSummary({ profile, idPrefix, onProfileChanged }) {
             </FieldLabelWithInfo>
             <div className="field-control-support">
               {shownError ? <span id={errorId} className="field-error" role="alert">{shownError}</span> : null}
+              {/* Owner Quick Start P1: the root is shared; each profile writes only below its own folder. */}
+              {profile?.paths?.root ? <span className="field-helper upgrade-own-folder">This profile&apos;s own folder: <code>{profile.paths.root}/</code> — archives, workspace and cache; each mirror-to-disk run keeps its archives in its own <code>archives/sets/&lt;run&gt;/</code>.</span> : null}
               <span className="subtle">
                 {p.choiceLocked
                   ? `Fixed for this profile: ${p.choiceLocked} Nothing is moved; create a new profile to use another location.`

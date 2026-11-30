@@ -8636,3 +8636,7 @@ body[data-theme="dark"] .landing-subtitle { color: #9ca3af; }
 .upgrade-route-step > section { scroll-margin-top: calc(var(--mirroring-header-h, 0px) + var(--upgrade-tabs-h, 46px) + var(--upgrade-strip-h, 32px) + 16px); }
 .upgrade-route-step h3[tabindex="-1"]:focus { outline: none; }
 .upgrade-route-step h3[tabindex="-1"]:focus-visible { outline: 2px solid var(--accent-path); outline-offset: 2px; }
+.upgrade-stages-head { flex-wrap: wrap; }
+.upgrade-stages-head-actions { margin-left: auto; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: flex-end; }
+.upgrade-mirror-all-why { font-size: 0.85rem; }
+.upgrade-storage-where summary code { overflow-wrap: anywhere; }
