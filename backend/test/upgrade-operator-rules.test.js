@@ -66,4 +66,17 @@ describe("per-operator guidance", () => {
     assert.equal(after.operatorRules.items[0].need, "required");
     assert.ok(hop0.steps.indexOf(after) > hop0.steps.findIndex((s) => /^Confirm 4\.21\.42 finished/.test(s.title)), "after comes after the platform update is confirmed");
   });
+
+  test("a conditional final update still carries 'Operators after' (found in the browser verification)", () => {
+    const plan = {
+      current: "4.20.46", target: "4.22.22", arch: "amd64", currentChannel: "stable-4.20", strategy: "standard", method: "osus", mirror: { registryUrl: "m.example.com/ocp" },
+      path: { path: ["4.20.46", "4.21.42", "4.22.22"], conditional: true, hops: [{ ...h1, channel: "stable-4.21", risks: [], payload: null }, { ...h2, channel: "stable-4.22", conditional: true, risks: [{ name: "SomeRisk", message: "m", ruleTypes: ["PromQL"] }], payload: null }] },
+      stages: [{ id: "s1", release: "4.21.42", minor: "4.21" }, { id: "s2", release: "4.22.22", minor: "4.22" }]
+    };
+    const out = buildInstructions(plan, { readiness: { checks: [], summary: {} }, operators: ["odf-operator"] });
+    const hop1 = out.methods.osus.hops[1];
+    const after = hop1.steps.find((s) => /^Operators after updating to 4\.22/.test(s.title));
+    assert.ok(after, hop1.steps.map((s) => s.title).join(" | "));
+    assert.equal(after.operatorRules.items[0].need, "recommended");
+  });
 });

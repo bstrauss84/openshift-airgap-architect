@@ -192,6 +192,11 @@ export function buildInstructions(plan, { readiness, registry = "", clusterResou
         body: `No executable update command is generated for a conditional update. ${evaluate} Follow the documentation. Acknowledging a risk here records your judgment; it does not make the update safe for your cluster.`,
         risks: hop.risks,
         commands: method === "osus" ? [cmd("Evaluate on the cluster (read-only)", `oc adm upgrade recommend --version ${hop.to}`)] : [] });
+      // Owner Quick Start verification: the operator steps after the update apply to a conditional update too, if the
+      // administrator takes it (the early return used to drop them).
+      if (hopOperatorsAfter) steps.push({ title: `Operators after updating to ${minor}`, kind: "info", doc: docRef("operators-admin", minor),
+        body: `If you take this update: update these from the ${minor} catalog (stage ${stage?.id?.slice(1) || "?"} carries their ${minor} channels). With Automatic approval OLM updates them by itself once the new catalog is in place; with Manual approval you approve each InstallPlan. Architect never approves InstallPlans.`,
+        operatorRules: hopOperatorsAfter });
       return { index: i, from: hop.from, to: hop.to, channel: hop.channel, kind: hop.kind, conditional: true, docs, steps };
     }
     if (method === "web") {
