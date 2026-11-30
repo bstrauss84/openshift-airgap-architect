@@ -66,6 +66,8 @@ const recordingOcMirror = () => {
   fs.writeFileSync(bin, `#!/usr/bin/env node
 require("fs").writeFileSync(${JSON.stringify(log)}, JSON.stringify({ argv: process.argv.slice(2), env: process.env }));
 console.log("NAME DISPLAY NAME DEFAULT CHANNEL");
+// One package: an empty listing is a failed scan since the owner Quick Start fix (2026-11-30); this test is about argv/auth.
+console.log("web-terminal Web Terminal fast");
 `, { mode: 0o755 });
   return { dir, bin, call: () => JSON.parse(fs.readFileSync(log, "utf8")) };
 };
