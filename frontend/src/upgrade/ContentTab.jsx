@@ -15,14 +15,13 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Button from "../components/Button.jsx";
 import FieldLabelWithInfo from "../components/FieldLabelWithInfo.jsx";
-import RouteImages from "./RouteImages.jsx";
+import RouteImages, { StageImageExceptions } from "./RouteImages.jsx";
 import StageDifferences from "./StageDifferences.jsx";
 import { OPERATORS_RULE_HINT, CONTENT_BUTTONS_HINT, CELL_LEGEND_HINT } from "./upgradeCopy.js";
 import Banner from "../components/Banner.jsx";
 import Modal from "../components/Modal.jsx";
 import CollapsibleSection from "../components/CollapsibleSection.jsx";
 import OperatorsSection from "../mirroring/OperatorsSection.jsx";
-import AdditionalImagesEditor from "../mirroring/AdditionalImagesEditor.jsx";
 import { fetchMirroring, updateProfile, verifyCatalogs, fetchJob } from "../mirroring/mirroringApi.js";
 import { useSourceCredential } from "../mirroring/sourceCredentialSession.js";
 import { useProfilePreview } from "../mirroring/useProfilePreview.js";
@@ -269,6 +268,16 @@ export default function ContentTab({ plan, onPlanChanged, onShowOperation = null
     try { replaceProfile(await updateProfile(p.id, { content: { ...p.content, additionalImages: false } })); onPlanChanged({ ...plan }); } catch (err) { setError(String(err.message || err)); }
   };
 
+  // Owner Quick Start P0: what every stage mirrors — an explicit plan choice; older plans derive it from the stages.
+  const selectionsCount = views.reduce((n, v) => n + (profiles[v.linkedProfileId]?.operators?.selected?.length || 0), 0);
+  const operatorsOn = views.some((v) => profiles[v.linkedProfileId]?.content?.operators);
+  const scope = plan.contentScope || (selectionsCount || operatorsOn ? "operators" : null);
+  const keptSelections = scope === "platform" ? selectionsCount : 0;
+  const chooseScope = async (k) => {
+    setBusy("scope");
+    setError("");
+    try { onPlanChanged(await updatePlan(plan.id, { contentScope: k })); await loadProfiles(); } catch (err) { setError(String(err.message || err)); } finally { setBusy(""); }
+  };
   const scanPlan = buildScanPlan(views, profiles, statusByMinor, statusLoaded);
   const scansDone = scanPlan.filter((e) => e.cached).length;
   const scanBusy = Object.values(scans).some((x) => x.state === "running" || x.state === "queued");
@@ -311,6 +320,26 @@ export default function ContentTab({ plan, onPlanChanged, onShowOperation = null
       ) : null}
 
       {views.length ? (
+        <section className="card upgrade-scope" aria-labelledby={`upgrade-scope-${plan.id}`}>
+          <div className="upgrade-card-head">
+            <h3 id={`upgrade-scope-${plan.id}`}>What each update mirrors</h3>
+            <SideBadge side="connected" />
+          </div>
+          <div className="upgrade-method-cards" role="radiogroup" aria-label="What each update mirrors">
+            {[["platform", "OpenShift releases only", "Each update mirrors its OpenShift release. No operators. A complete, valid choice."], ["operators", "Releases and Operators", "Choose operators once; each update gets them from its own catalog."]].map(([k, title, desc]) => (
+              <button key={k} type="button" role="radio" aria-checked={scope === k} disabled={received || busy === "scope"} className={`select-card upgrade-method-card${scope === k ? " selected" : ""}`} onClick={() => scope !== k && chooseScope(k)}>
+                <span className="card-title">{title}</span>
+                <span className="subtle">{desc}</span>
+                {scope === k ? <span className="select-card-check" aria-hidden="true">✓ Selected</span> : null}
+              </button>
+            ))}
+          </div>
+          {!scope ? <p className="subtle" role="status">Choose one to continue. Extra images (below) can be added with either.</p> : null}
+          {scope === "platform" && keptSelections ? <p className="subtle">{keptSelections} earlier operator selection{keptSelections === 1 ? " is" : "s are"} kept but not mirrored; choose “Releases and Operators” to use {keptSelections === 1 ? "it" : "them"} again.</p> : null}
+        </section>
+      ) : null}
+
+      {views.length && scope === "operators" ? (
         <section className="card" aria-labelledby={`upgrade-matrix-${plan.id}`}>
           <div className="upgrade-card-head">
             <h3 id={`upgrade-matrix-${plan.id}`}>Operators for this update</h3>
@@ -370,6 +399,11 @@ export default function ContentTab({ plan, onPlanChanged, onShowOperation = null
               )}
             </details>
           ) : null}
+        </section>
+      ) : null}
+
+      {views.length ? (
+        <section className="card" aria-label="Extra images">
           <RouteImages views={views} profiles={profiles} readOnly={received} onProfilesChanged={(list) => { list.forEach(replaceProfile); if (list.length) onPlanChanged(null); }} />
         </section>
       ) : null}
@@ -411,23 +445,8 @@ export default function ContentTab({ plan, onPlanChanged, onShowOperation = null
                   <Button variant="secondary" className="mini" onClick={() => fixEmptyImages(profile)}>Switch off the empty Additional images section</Button>
                 </div>
               ) : null}
-              {!received ? (
-                <CollapsibleSection title={`Stage ${view.id.slice(1)} only: extra images`} subtitle={profile.additionalImages?.length ? `${profile.additionalImages.length} in this stage (shared ones included)` : "None in this stage"} defaultCollapsed wrapInCard={false}>
-                  {profile.content?.additionalImages ? (
-                    <AdditionalImagesEditor key={`images-${profile.id}`} profile={profile} onProfileChanged={async (p) => {
-                      // Removing the last image switches the section off: an empty section would block the stage
-                      // ("Add at least one additional image") with nothing the user meant to mirror (owner audit).
-                      if (p.content?.additionalImages && !(p.additionalImages || []).length) {
-                        try { replaceProfile(await updateProfile(p.id, { content: { ...p.content, additionalImages: false } })); return; } catch { /* keep the editor's copy */ }
-                      }
-                      replaceProfile(p);
-                    }} />
-                  ) : (
-                    <div className="actions"><Button variant="secondary" onClick={async () => replaceProfile(await updateProfile(profile.id, { content: { ...profile.content, platform: true, additionalImages: true } }))}>Add additional images to this stage</Button></div>
-                  )}
-                </CollapsibleSection>
-              ) : null}
-              {!received ? (
+              <StageImageExceptions view={view} profile={profile} views={views} profiles={profiles} readOnly={received} onProfileChanged={(p) => { replaceProfile(p); onPlanChanged(null); }} />
+              {!received && scope === "operators" ? (
                 <CollapsibleSection title={`Stage ${view.id.slice(1)} only: differences from the route`} subtitle="Only what differs in this stage; usually nothing" defaultCollapsed wrapInCard={false}>
                   <StageDifferences view={view} profile={profile} others={views.filter((v) => v.id !== view.id).map((v) => profiles[v.linkedProfileId]).filter(Boolean)} readOnly={received} onProfileChanged={replaceProfile}
                     statusByMinor={statusByMinor} />

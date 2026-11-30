@@ -449,7 +449,7 @@ export default function MirrorTab({ plan, highSide, onPlanChanged, credentialKey
                     </div>
                   </div>
                   <StageProgress view={v} compact />
-                  {v.configBlockers?.length && !received ? <p className="note warning" role="status">Not ready to mirror: {v.configBlockers.map((b) => b.message).join(" ")} {onGoToStep ? <Button variant="secondary" className="mini" onClick={() => onGoToStep("content")}>Fix on Content</Button> : null}</p> : null}
+                  {v.configBlockers?.length && !received ? <p className="note warning" role="status">Not ready to mirror: {v.configBlockers.map((b) => b.message).join(" ")}{v.configBlockers.some((b) => /operator/i.test(b.message)) ? " Choose operators, or choose “OpenShift releases only” on Choose content." : ""} {onGoToStep ? <Button variant="secondary" className="mini" onClick={() => onGoToStep("content")}>Fix on Choose content</Button> : null}</p> : null}
                   <StageFiles plan={plan} view={v} profile={p} method={method} onProfileChanged={(np) => { setProfiles((all) => ({ ...all, [np.id]: np })); seenRef.current?.([np]); onPlanChanged(null); }}
                     onOpenRun={() => setDetails(v.id)} />
                 </li>

@@ -195,6 +195,9 @@ export const normalizePlan = (p) => {
         .filter(([k]) => /^[a-z0-9-]{1,48}$/.test(k)).slice(0, 64)
         .map(([k, v]) => [k, { at: iso(v?.at), note: str(v?.note, 500) }]))
     },
+    // Owner Quick Start P0 (2026-11-30): what every stage mirrors. "platform" = OpenShift releases only (an intentional,
+    // valid choice); "operators" = releases and Operators; null = not chosen yet (older plans; derived in the UI).
+    contentScope: oneOf(p?.contentScope, ["platform", "operators"], null),
     // T09: operators deliberately left out of a stage whose catalog does not publish them (administrator statement).
     omittedOperators: Array.isArray(p?.omittedOperators) ? p.omittedOperators.slice(0, 256)
       .filter((o) => typeof o?.key === "string" && /^(redhat|certified|community)\|[a-z0-9][a-z0-9._-]{0,127}$/.test(o.key) && /^\d+\.\d+$/.test(String(o.minor || "")))

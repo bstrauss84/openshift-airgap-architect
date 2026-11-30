@@ -20,13 +20,25 @@ export const CATALOG_KINDS = ["redhat", "certified", "community"];
 const KIND_LABEL = { redhat: "Red Hat", certified: "Certified", community: "Community" };
 export const catalogKindLabel = (k) => KIND_LABEL[k] || k;
 
-/** A minor counts as scanned only when every catalog of that minor has cached results. */
+/**
+ * A catalog counts as scanned only when it has a scan time AND lists packages (owner Quick Start, 2026-11-30: a scan
+ * recorded with 0 packages made the toolbar say "3 of 3 loaded" while the picker said "not scanned" and every
+ * chosen operator looked "not in catalog"). A real Red Hat catalog always lists packages.
+ */
+export const kindUsable = (status, k) => Boolean(status?.[k]?.updatedAt) && Array.isArray(status[k].results) && status[k].results.length > 0;
+/** Catalogs of a minor that were "scanned" but list nothing — never treated as evidence. */
+export const emptyKinds = (status) => CATALOG_KINDS.filter((k) => Boolean(status?.[k]?.updatedAt) && !kindUsable(status, k));
+/**
+ * A minor counts as scanned when every catalog has a scan time AND the minor lists packages at all (a scan with no
+ * packages anywhere is unusable). One empty catalog never proves an operator is absent (kindUsable is per catalog).
+ */
 export const scannedAt = (status) => {
   if (!status) return null;
   const times = CATALOG_KINDS.map((k) => status[k]?.updatedAt).filter(Boolean).map((t) => (typeof t === "number" ? t : Date.parse(t))).filter(Number.isFinite);
-  return times.length === CATALOG_KINDS.length ? Math.min(...times) : null;
+  if (times.length !== CATALOG_KINDS.length || !CATALOG_KINDS.some((k) => kindUsable(status, k))) return null;
+  return Math.min(...times);
 };
-export const partlyScanned = (status) => Boolean(status && CATALOG_KINDS.some((k) => status[k]?.updatedAt));
+export const partlyScanned = (status) => Boolean(status && CATALOG_KINDS.some((k) => status[k]?.updatedAt) && !CATALOG_KINDS.every((k) => status[k]?.updatedAt));
 
 /**
  * @param {Array} views - plan.stageViews
@@ -60,6 +72,8 @@ export function buildScanPlan(views, profiles, statusByMinor = {}, loaded = null
       checking,
       partial: !at && partlyScanned(status),
       missingCatalogs: at ? [] : CATALOG_KINDS.filter((k) => !status?.[k]?.updatedAt),
+      // Only a COMPLETE scan that listed nothing at all is reported as unusable; a partial scan keeps its own label.
+      emptyCatalogs: !at && CATALOG_KINDS.every((k) => status?.[k]?.updatedAt) ? emptyKinds(status) : [],
       reason: e.operators.size
         ? `${e.stages.map((s) => `stage ${s.id.slice(1)} (${s.release})`).join(", ")}: ${e.operators.size} operator${e.operators.size === 1 ? "" : "s"} to check`
         : `${e.stages.map((s) => `stage ${s.id.slice(1)} (${s.release})`).join(", ")}: no operators yet — scan to browse and choose them`
@@ -77,7 +91,7 @@ const liveCheck = (op) => {
 
 /** The default channel of `name` in a minor's scanned catalog, or null. */
 export const scannedDefault = (status, op) => {
-  if (!scannedAt(status) && !status?.[op?.catalog || "redhat"]?.updatedAt) return null;
+  if (!kindUsable(status, op?.catalog || "redhat")) return null;
   const hit = (status?.[op?.catalog || "redhat"]?.results || []).find((e) => String(e.name || "").toLowerCase() === String(op?.name || "").toLowerCase());
   return hit?.defaultChannel || null;
 };
@@ -130,7 +144,7 @@ export function cellEvidence(op, minor, status, scan, details = null, ctx = {}) 
     return { ...base, state: "NOT_CHECKED", mark: "○", label: "not scanned", detail: `The ${minor} catalogs have not been scanned. ${ch ? `Channel ${ch} is the selection, not confirmed for this stage.` : "No channel chosen yet."}`.trim() };
   }
   if (!scanDef) {
-    const kindScanned = Boolean(status?.[op.catalog || "redhat"]?.updatedAt);
+    const kindScanned = kindUsable(status, op.catalog || "redhat");
     if (kindScanned) return { ...base, state: "BLOCKED", mark: "✕", label: "not in catalog", detail: `${op.name} is not in the scanned ${catalogKindLabel(op.catalog || "redhat")} catalog for ${minor}.` };
     return { ...base, state: "NOT_CHECKED", mark: "○", label: "not scanned", detail: `The ${catalogKindLabel(op.catalog || "redhat")} catalog for ${minor} has not been scanned.` };
   }

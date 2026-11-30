@@ -18,7 +18,7 @@ import React, { useMemo, useState } from "react";
 import Button from "../components/Button.jsx";
 import Banner from "../components/Banner.jsx";
 import Switch from "../components/Switch.jsx";
-import { cellEvidence, provenanceOf, scannedDefault } from "./routeCatalogs.js";
+import { cellEvidence, provenanceOf, scannedDefault, kindUsable } from "./routeCatalogs.js";
 
 /** The optional note. Stored values from earlier plans map onto it (see noteOf). */
 export const NOTE_LABEL = { installed: "Installed (your statement)", requested: "New — not installed yet" };
@@ -33,7 +33,7 @@ export const noteOf = (e) => (!e ? NOT_NOTED : e.category === "installed" || e.c
  */
 export const absentFromCatalog = (row, minor, statusByMinor) => {
   const st = statusByMinor?.[minor];
-  if (!st?.[row.catalog]?.updatedAt) return false;
+  if (!kindUsable(st, row.catalog)) return false;
   return !scannedDefault(st, { name: row.name, catalog: row.catalog });
 };
 

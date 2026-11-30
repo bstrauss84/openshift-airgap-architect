@@ -84,37 +84,58 @@ describe("one stage's differences, not a second picker (U05)", () => {
   });
 });
 
-describe("extra images once for the route (U06)", () => {
+describe("extra images: one editor, two scopes (U06; owner Quick Start P1)", () => {
   const img = (n) => ({ id: `i-${n}`, name: n, source: "user" });
   const withImages = (id, names) => ({ id, content: { platform: true, operators: false, additionalImages: names.length > 0 }, additionalImages: names.map(img), operators: { selected: [] } });
   it("splits shared images from stage-only ones", () => {
     const profs = { p1: withImages("p1", ["r.io/a/x:1", "r.io/a/y:1"]), p2: withImages("p2", ["r.io/a/x:1"]), p3: withImages("p3", ["r.io/a/x:1"]) };
-    const { shared, differences } = splitImages(views, profs);
-    expect(shared).toEqual(["r.io/a/x:1"]);
+    const { sharedNames, differences } = splitImages(views, profs);
+    expect(sharedNames).toEqual(["r.io/a/x:1"]);
     expect(differences.map((d) => [d.view.id, d.only])).toEqual([["s1", ["r.io/a/y:1"]]]);
   });
-  it("adds to every stage, and removing the last image switches the section off (never enabled-and-empty)", async () => {
+  it("every update: Add image / Add several / Remove, written to every stage; the last removal switches each section off", async () => {
     const profs = { p1: withImages("p1", []), p2: withImages("p2", []), p3: withImages("p3", []) };
     const bodies = [];
     vi.mocked(apiFetch).mockImplementation((p, o = {}) => { const b = JSON.parse(o.body || "{}"); bodies.push([p, b]); return Promise.resolve({ ...profs[p.split("/").pop()], ...b }); });
     const changed = vi.fn();
     const { rerender } = render(<RouteImages views={views} profiles={profs} readOnly={false} onProfilesChanged={changed} />);
-    fireEvent.change(screen.getByLabelText("Image to add to every stage"), { target: { value: "registry.example.com/team/tool:1.2" } });
-    fireEvent.click(screen.getByRole("button", { name: "Add to every stage" }));
+    expect(screen.getByRole("button", { name: "Add several…" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Add image" }));
+    const input = screen.getByLabelText(/Image 1/, { selector: "input" });
+    fireEvent.change(input, { target: { value: "registry.example.com/team/tool:1.2" } });
+    fireEvent.blur(input);
     await waitFor(() => expect(changed).toHaveBeenCalled());
     expect(bodies.map(([p]) => p.split("/").pop())).toEqual(["p1", "p2", "p3"]);
     expect(bodies.every(([, b]) => b.content.additionalImages === true && b.additionalImages[0].name === "registry.example.com/team/tool:1.2")).toBe(true);
     const after = Object.fromEntries(Object.keys(profs).map((k) => [k, withImages(k, ["registry.example.com/team/tool:1.2"])]));
     bodies.length = 0;
     rerender(<RouteImages views={views} profiles={after} readOnly={false} onProfilesChanged={changed} />);
-    fireEvent.click(screen.getByRole("button", { name: "Remove registry.example.com/team/tool:1.2 from every stage" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Remove image 1" }));
     await waitFor(() => expect(bodies).toHaveLength(3));
     expect(bodies.every(([, b]) => b.content.additionalImages === false && b.additionalImages.length === 0)).toBe(true);
   });
+  it("this stage only: the same editor keeps the shared images and adds the exception", async () => {
+    const { StageImageExceptions } = await import("../src/upgrade/RouteImages.jsx");
+    const profs = { p1: withImages("p1", ["r.io/a/x:1"]), p2: withImages("p2", ["r.io/a/x:1"]), p3: withImages("p3", ["r.io/a/x:1"]) };
+    const bodies = [];
+    vi.mocked(apiFetch).mockImplementation((p, o = {}) => { const b = JSON.parse(o.body || "{}"); bodies.push([p, b]); return Promise.resolve({ ...profs.p2, ...b }); });
+    const changed = vi.fn();
+    render(<StageImageExceptions view={views[1]} profile={profs.p2} views={views} profiles={profs} readOnly={false} onProfileChanged={changed} />);
+    expect(screen.getByText(/Extra images for stage 2 only/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Add image for this stage" }));
+    const input = screen.getByLabelText(/Image 1/, { selector: "input" });
+    fireEvent.change(input, { target: { value: "r.io/a/only-s2:1" } });
+    fireEvent.blur(input);
+    await waitFor(() => expect(changed).toHaveBeenCalled());
+    expect(bodies[0][0]).toMatch(/p2$/);
+    expect(bodies[0][1].additionalImages.map((i) => i.name)).toEqual(["r.io/a/x:1", "r.io/a/only-s2:1"]);
+  });
   it("refuses an invalid reference with a message", async () => {
     render(<RouteImages views={views} profiles={{ p1: withImages("p1", []), p2: withImages("p2", []), p3: withImages("p3", []) }} readOnly={false} onProfilesChanged={() => {}} />);
-    fireEvent.change(screen.getByLabelText("Image to add to every stage"), { target: { value: "no spaces allowed" } });
-    fireEvent.click(screen.getByRole("button", { name: "Add to every stage" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add image" }));
+    const input = screen.getByLabelText(/Image 1/, { selector: "input" });
+    fireEvent.change(input, { target: { value: "no spaces allowed" } });
+    fireEvent.blur(input);
     expect(await screen.findByRole("alert")).toBeInTheDocument();
   });
 });

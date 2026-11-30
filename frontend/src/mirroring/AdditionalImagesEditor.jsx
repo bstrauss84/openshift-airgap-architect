@@ -32,13 +32,18 @@ export { validateImageRef };
 
 const newRowId = () => `img-${Math.random().toString(36).slice(2, 12)}`;
 
-const AdditionalImagesEditor = ({ profile, onProfileChanged }) => {
-  const [rows, setRows] = useState(() => profile.additionalImages.map((img) => ({ ...img })));
+/**
+ * One image-list editor (v2.3.0 owner Quick Start P1): Add image, Add several…, edit and Remove, validated with the
+ * server's policy. Used by Mirroring's "Additional images" card and by Upgrade for "every update" and "this stage
+ * only", so both scopes edit the same way. `onSave(payload)` persists a valid list (rows with names only).
+ */
+export const ImageListEditor = ({ images, onSave, idPrefix, emptyText = "No additional images yet.", addLabel = "Add image" }) => {
+  const [rows, setRows] = useState(() => (images || []).map((img) => ({ ...img })));
   const [touched, setTouched] = useState({});
   const [attempted, setAttempted] = useState(false);
   const [saveError, setSaveError] = useState("");
   const [bulkOpen, setBulkOpen] = useState(false);
-  const savedRef = useRef(JSON.stringify(profile.additionalImages));
+  const savedRef = useRef(JSON.stringify((images || []).map((r) => ({ id: r.id, name: r.name, source: r.source || "user", ...(r.userModified ? { userModified: true } : {}) }))));
 
   const errors = useMemo(() => {
     const out = {};
@@ -69,10 +74,9 @@ const AdditionalImagesEditor = ({ profile, onProfileChanged }) => {
     const serialized = JSON.stringify(payload);
     if (serialized === savedRef.current) return;
     try {
-      const updated = await updateProfile(profile.id, { additionalImages: payload });
+      await onSave(payload);
       savedRef.current = serialized;
       setSaveError("");
-      onProfileChanged(updated);
     } catch (e) {
       setSaveError(e.message || String(e));
     }
@@ -102,13 +106,9 @@ const AdditionalImagesEditor = ({ profile, onProfileChanged }) => {
   const invalidCount = Object.keys(errors).length;
 
   return (
-    <section className="card" aria-labelledby={`mirroring-images-heading-${profile.id}`}>
-      <h3 id={`mirroring-images-heading-${profile.id}`}>Additional images</h3>
-      <p className="card-subtitle mirroring-card-subtitle">
-        Container images to mirror alongside, or instead of, platform and operator content. No OpenShift version is needed.
-      </p>
-      {saveError ? <Banner variant="error">Could not save additional images: {saveError}</Banner> : null}
-      {rows.length === 0 ? <p className="subtle">No additional images yet.</p> : null}
+    <div className="image-list-editor">
+      {saveError ? <Banner variant="error">Could not save the images: {saveError}</Banner> : null}
+      {rows.length === 0 ? <p className="subtle">{emptyText}</p> : null}
       <ul className="mirroring-image-rows">
         {rows.map((r, i) => (
           <li key={r.id} className="mirroring-image-row" data-image-source={r.source}>
@@ -116,7 +116,7 @@ const AdditionalImagesEditor = ({ profile, onProfileChanged }) => {
               <FieldLabelWithInfo label={`Image ${i + 1}`} hint={ADDITIONAL_IMAGE_HINT}>
                 <input
                   type="text"
-                  id={`mirroring-image-${r.id}`}
+                  id={`${idPrefix}-image-${r.id}`}
                   className={show(r.id) ? "input-error" : ""}
                   value={r.name}
                   placeholder="quay.io/org/app:v1.2.3"
@@ -126,16 +126,16 @@ const AdditionalImagesEditor = ({ profile, onProfileChanged }) => {
                     persist(rowsRef.current);
                   }}
                   aria-invalid={show(r.id) ? "true" : undefined}
-                  aria-describedby={show(r.id) ? `error-mirroring-image-${r.id}` : undefined}
+                  aria-describedby={show(r.id) ? `${idPrefix}-error-image-${r.id}` : undefined}
                   autoComplete="off"
                   spellCheck={false}
                 />
               </FieldLabelWithInfo>
               <div className="field-control-support">
                 {show(r.id) ? (
-                  <span id={`error-mirroring-image-${r.id}`} className="field-error" role="alert">{errors[r.id]}</span>
+                  <span id={`${idPrefix}-error-image-${r.id}`} className="field-error" role="alert">{errors[r.id]}</span>
                 ) : null}
-                {r.source !== "user" ? (
+                {r.source && r.source !== "user" && !String(r.source).startsWith("upgrade:") ? (
                   <div className="field-helper">
                     Suggested by {r.source}{r.userModified ? " — edited by you, so it is kept as you wrote it" : ""}.
                   </div>
@@ -154,7 +154,7 @@ const AdditionalImagesEditor = ({ profile, onProfileChanged }) => {
         </div>
       ) : null}
       <div className="actions">
-        <Button variant="secondary" onClick={addRow}>Add image</Button>
+        <Button variant="secondary" onClick={addRow}>{addLabel}</Button>
         <Button variant="secondary" onClick={() => setBulkOpen(true)}>Add several…</Button>
       </div>
       <BulkImagesDialog
@@ -163,10 +163,26 @@ const AdditionalImagesEditor = ({ profile, onProfileChanged }) => {
         onAdd={addMany}
         existing={rows.map((r) => r.name.trim()).filter(Boolean)}
         validate={validateImageRef}
-        idPrefix={`mirroring-images-${profile.id}`}
+        idPrefix={idPrefix}
       />
-    </section>
+    </div>
   );
 };
+
+
+const AdditionalImagesEditor = ({ profile, onProfileChanged }) => (
+  <section className="card" aria-labelledby={`mirroring-images-heading-${profile.id}`}>
+    <h3 id={`mirroring-images-heading-${profile.id}`}>Additional images</h3>
+    <p className="card-subtitle mirroring-card-subtitle">
+      Container images to mirror alongside, or instead of, platform and operator content. No OpenShift version is needed.
+    </p>
+    <ImageListEditor
+      key={profile.id}
+      images={profile.additionalImages}
+      idPrefix={`mirroring-images-${profile.id}`}
+      onSave={async (payload) => onProfileChanged(await updateProfile(profile.id, { additionalImages: payload }))}
+    />
+  </section>
+);
 
 export default AdditionalImagesEditor;

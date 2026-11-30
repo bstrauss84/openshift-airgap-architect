@@ -39,7 +39,7 @@ const GRAPH = {
 const FRESH = { source: "imported", origin: "snapshot", channel: "stable-4.22", arch: "amd64", sourceUrl: null, fetchedAt: "2026-11-06T16:50:00.000Z", capturedAtKnown: true, bodySha256: "c".repeat(64), stale: true, counts: { versions: 5, edges: 3, conditional: 1, excludedUnsupported: 0 } };
 const hop = (from, to, channel, kind) => ({ from, to, kind, conditional: false, risks: [], payload: DIGEST, errataUrl: null, channel, channelCheck: "recommended" });
 const basePlan = (extra = {}) => ({
-  id: "u-testplan0001", name: "Prod", kind: "planned", arch: "amd64", currentChannel: "stable-4.20", planningChannel: "stable-4.22", channelPolicy: "stable",
+  id: "u-testplan0001", name: "Prod", kind: "planned", contentScope: "operators", arch: "amd64", currentChannel: "stable-4.20", planningChannel: "stable-4.22", channelPolicy: "stable",
   current: "4.20.14", target: "4.22.22", strategy: "standard", channelStrategy: "per-minor", method: "osus", graphSource: "imported",
   conditionalReview: { enabled: false, acknowledgedRisks: [] }, stages: [], stageViews: [], inventory: null, readiness: { attestations: {} },
   updatedAt: "2026-11-06T17:00:00.000Z", graph: FRESH, pathStatus: "as-of",

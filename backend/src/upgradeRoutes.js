@@ -55,6 +55,7 @@ export const upgradePlanUpdateSchema = z.object({
   }).strict().optional(),
   // v2.3.0 T09: the administrator's deliberate decision to leave an operator out of a stage whose catalog does
   // not publish it (it cannot be mirrored there). A statement, recorded with the minor it was made for.
+  contentScope: z.enum(["platform", "operators"]).optional(),
   omittedOperators: z.array(z.object({
     key: z.string().regex(/^(redhat|certified|community)\|[a-z0-9][a-z0-9._-]{0,127}$/),
     minor: z.string().regex(/^\d+\.\d+$/),
@@ -156,7 +157,7 @@ export const defaultPlanningChannel = (plan) => {
 };
 
 export function registerUpgradeRoutes(app, deps) {
-  const { validateBody, readUpgradeSlice, writeUpgradeSlice, isHighSide, describePlanExtras = () => ({}), onPlanDeleted = () => ({ ok: true, report: {} }), materializeStages = null, previewDeletion = () => ({}), previewSequence = null, startSequence = null, sequenceRunning = () => null, stageEvidence = () => ({ clusterResources: {}, signatureEvidence: {} }), buildArtifacts = null, applyIntentToStages = null, applyMirrorToStages = null, checkSequenceDestination = null, copyStageOperators = null, syncRouteOperators = null } = deps;
+  const { validateBody, readUpgradeSlice, writeUpgradeSlice, isHighSide, describePlanExtras = () => ({}), onPlanDeleted = () => ({ ok: true, report: {} }), materializeStages = null, previewDeletion = () => ({}), previewSequence = null, startSequence = null, sequenceRunning = () => null, stageEvidence = () => ({ clusterResources: {}, signatureEvidence: {} }), buildArtifacts = null, applyIntentToStages = null, applyMirrorToStages = null, applyContentScope = null, checkSequenceDestination = null, copyStageOperators = null, syncRouteOperators = null } = deps;
 
   const loadPlan = (req, res) => {
     const id = planIdParam(req, res);
@@ -323,6 +324,10 @@ export function registerUpgradeRoutes(app, deps) {
     if (bad) return unsupported(res, bad);
     const next = { ...plan, ...patch };
     if (patch.omittedOperators) next.omittedOperators = patch.omittedOperators.map((o) => ({ ...o, at: new Date().toISOString() }));
+    if (patch.contentScope && applyContentScope) {
+      const applied = applyContentScope(plan, patch.contentScope);
+      if (!applied.ok) return res.status(applied.status).json(applied.json);
+    }
     if (patch.conditionalReview) {
       next.conditionalReview = {
         enabled: patch.conditionalReview.enabled,

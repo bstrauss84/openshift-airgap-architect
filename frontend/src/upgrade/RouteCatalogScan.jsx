@@ -145,12 +145,13 @@ export default function RouteCatalogScan({ plan, scanPlan, credentialKey, scans,
     if (s?.state === "cancelled") return s.message;
     if (e.checking) return "Checking the cache…";
     if (e.cached) return `Scanned ${ago(e.scannedAt)}`;
+    if (e.emptyCatalogs?.length) return `Scan listed no operators (${e.emptyCatalogs.map(catalogKindLabel).join(", ")}) — not usable; scan again`;
     if (e.partial) return `Partly scanned — ${e.missingCatalogs.map(catalogKindLabel).join(", ")} missing`;
     return "Not scanned";
   };
   const stateToken = (e) => {
     const s = scans[e.minor]?.state;
-    return s === "running" || s === "queued" ? "PENDING" : s === "failed" || s === "timeout" ? "WARNING" : e.cached ? "VERIFIED" : "NOT_CHECKED";
+    return s === "running" || s === "queued" ? "PENDING" : s === "failed" || s === "timeout" || (!e.cached && e.emptyCatalogs?.length) ? "WARNING" : e.cached ? "VERIFIED" : "NOT_CHECKED";
   };
 
   // Embedded (v2.3.0 consolidation): the Content step's "Catalog data and pull secret" panel; no card

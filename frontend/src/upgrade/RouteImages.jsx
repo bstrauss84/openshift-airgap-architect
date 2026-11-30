@@ -1,92 +1,77 @@
 /**
- * OpenShift Airgap Architect - Upgrade › Choose content › Extra images for the route (v2.3.0 U06).
+ * OpenShift Airgap Architect - Upgrade › Choose content › Extra images (v2.3.0 U06; owner Quick Start P1 2026-11-30).
  *
- * Additional images are usually the same for every update, so they are entered ONCE here and written to every
- * stage (each stage's own ImageSetConfiguration `additionalImages`). A stage that genuinely differs keeps its own
- * extra images (shown here as a difference, edited under that stage). Removing the last image of a stage switches
- * its section off, so a stage is never left "enabled with no images" (which oc-mirror cannot run).
+ * One editor, two scopes — the same ImageListEditor Mirroring uses (Add image, Add several…, edit, Remove):
+ *  - Every update (default, prominent): images written to every stage's ImageSetConfiguration.
+ *  - This stage only (StageImageExceptions, a small disclosure under the stage): extra images for one stage.
+ * A stage's section is switched on exactly when it has images, so no stage is ever "enabled with no images" (which
+ * blocks a run with "Add at least one additional image" and means nothing).
  *
  * Developed with AI assistance from Claude (Anthropic).
  */
-import React, { useState } from "react";
-import Button from "../components/Button.jsx";
+import React from "react";
 import FieldLabelWithInfo from "../components/FieldLabelWithInfo.jsx";
 import { updateProfile } from "../mirroring/mirroringApi.js";
-import { validateImageRef } from "../shared/imageRef.js";
+import { ImageListEditor } from "../mirroring/AdditionalImagesEditor.jsx";
 import { EXTRA_IMAGES_HINT } from "./upgradeCopy.js";
 
-const imagesOf = (p) => (p?.content?.additionalImages ? (p.additionalImages || []).map((i) => i.name) : []);
+const imagesOf = (p) => (p?.content?.additionalImages ? (p.additionalImages || []) : []);
+const names = (list) => list.map((i) => i.name);
 
-/** Images every stage has (shared) and, per stage, the ones only some stages have (differences). */
+/** Images every stage has (shared) and, per stage, the ones only that stage has. */
 export const splitImages = (views, profiles) => {
   const lists = views.map((v) => imagesOf(profiles[v.linkedProfileId]));
-  const shared = lists.length ? lists[0].filter((n) => lists.every((l) => l.includes(n))) : [];
-  const differences = views.map((v, i) => ({ view: v, only: lists[i].filter((n) => !shared.includes(n)) })).filter((d) => d.only.length);
-  return { shared, differences };
+  const sharedNames = lists.length ? names(lists[0]).filter((n) => lists.every((l) => names(l).includes(n))) : [];
+  const shared = lists.length ? lists[0].filter((i) => sharedNames.includes(i.name)) : [];
+  const differences = views.map((v, i) => ({ view: v, only: names(lists[i]).filter((n) => !sharedNames.includes(n)), onlyImages: lists[i].filter((img) => !sharedNames.includes(img.name)) })).filter((d) => d.only.length);
+  return { shared, sharedNames, differences };
+};
+
+/** Write one stage's full list; its section follows whether it has images. */
+const writeStage = async (p, list) => {
+  const seen = new Set();
+  const next = list.filter((i) => (seen.has(i.name) ? false : (seen.add(i.name), true)));
+  return updateProfile(p.id, { content: { ...p.content, platform: true, additionalImages: next.length > 0 }, additionalImages: next });
 };
 
 export default function RouteImages({ views, profiles, readOnly, onProfilesChanged }) {
-  const [draft, setDraft] = useState("");
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  const { shared, differences } = splitImages(views, profiles);
+  const { shared, sharedNames } = splitImages(views, profiles);
   const stages = views.map((v) => profiles[v.linkedProfileId]).filter(Boolean);
-
-  const writeAll = async (change) => {
-    setBusy(true);
-    setError("");
-    try {
-      const updated = [];
-      for (const p of stages) {
-        const current = p.content?.additionalImages ? (p.additionalImages || []) : [];
-        const next = change(current);
-        if (JSON.stringify(next.map((i) => i.name)) === JSON.stringify(current.map((i) => i.name)) && Boolean(p.content?.additionalImages) === next.length > 0) continue;
-        // Never leave a stage "enabled with no images": the section follows whether it has any.
-        updated.push(await updateProfile(p.id, { content: { ...p.content, platform: true, additionalImages: next.length > 0 }, additionalImages: next }));
-      }
-      onProfilesChanged(updated);
-    } catch (e) {
-      setError(String(e.message || e));
-    } finally {
-      setBusy(false);
+  const saveShared = async (payload) => {
+    const updated = [];
+    for (const p of stages) {
+      const own = imagesOf(p).filter((i) => !sharedNames.includes(i.name));
+      updated.push(await writeStage(p, [...payload.map((i) => ({ ...i, source: i.source === "user" ? "upgrade:route" : i.source })), ...own]));
     }
+    onProfilesChanged(updated);
   };
-  const add = async () => {
-    const name = draft.trim();
-    const problem = validateImageRef(name);
-    if (problem) { setError(problem); return; }
-    await writeAll((cur) => (cur.some((i) => i.name === name) ? cur : [...cur, { id: `img-${Math.random().toString(36).slice(2, 12)}`, name, source: "upgrade:route" }]));
-    setDraft("");
-  };
-  const remove = (name) => writeAll((cur) => cur.filter((i) => i.name !== name));
-
   return (
     <div className="upgrade-route-images">
       <div className="upgrade-help-line">
-        <strong>Extra images</strong>
-        <span className="subtle">{shared.length ? `${shared.length} for every update` : "none"}</span>
+        <strong>Extra images for every update</strong>
+        <span className="subtle">{shared.length ? `${shared.length} image${shared.length === 1 ? "" : "s"}` : "none (optional)"}</span>
         <FieldLabelWithInfo label="What goes here" hint={EXTRA_IMAGES_HINT} />
       </div>
-      {shared.length ? (
-        <ul className="upgrade-image-list">
-          {shared.map((n) => (
-            <li key={n}><code>{n}</code>{!readOnly ? <> <Button variant="tertiary" className="mini" disabled={busy} onClick={() => remove(n)} aria-label={`Remove ${n} from every stage`}>Remove</Button></> : null}</li>
-          ))}
-        </ul>
-      ) : null}
-      {differences.length ? (
-        <p className="subtle">Only some stages: {differences.map((d) => `stage ${d.view.id.slice(1)} also has ${d.only.join(", ")}`).join("; ")} (edit under that stage below).</p>
-      ) : null}
-      {!readOnly ? (
-        <div className="upgrade-image-add">
-          <label className="sr-only" htmlFor="upgrade-route-image">Image to add to every stage</label>
-          <input id="upgrade-route-image" type="text" value={draft} placeholder="registry.example.com/team/tool:1.2" spellCheck={false} autoComplete="off"
-            aria-invalid={error ? "true" : undefined} aria-describedby={error ? "upgrade-route-image-err" : undefined}
-            onChange={(e) => { setDraft(e.target.value); setError(""); }} onKeyDown={(e) => { if (e.key === "Enter") add(); }} disabled={busy} />
-          <Button variant="secondary" className="mini" disabled={busy || !draft.trim()} onClick={add}>Add to every stage</Button>
-        </div>
-      ) : null}
-      {error ? <p id="upgrade-route-image-err" className="field-error" role="alert">{error}</p> : null}
+      {readOnly ? (
+        shared.length ? <ul className="upgrade-image-list">{shared.map((i) => <li key={i.name}><code>{i.name}</code></li>)}</ul> : null
+      ) : (
+        <ImageListEditor key={`route:${sharedNames.join("|")}`} images={shared} idPrefix="upgrade-route-images" emptyText="None — that is fine: extra images are optional." onSave={saveShared} />
+      )}
     </div>
+  );
+}
+
+/** One stage's own extra images (exceptions), the same editor, behind a small disclosure under the stage. */
+export function StageImageExceptions({ view, profile, views, profiles, readOnly, onProfileChanged }) {
+  const { sharedNames, shared } = splitImages(views, profiles);
+  const own = imagesOf(profile).filter((i) => !sharedNames.includes(i.name));
+  return (
+    <details className="upgrade-stage-images" open={own.length > 0 || undefined}>
+      <summary>Extra images for stage {view.id.slice(1)} only{own.length ? ` (${own.length})` : ""} <span className="subtle">— exceptions; most images belong in “every update”</span></summary>
+      {readOnly ? (own.length ? <ul className="upgrade-image-list">{own.map((i) => <li key={i.name}><code>{i.name}</code></li>)}</ul> : <p className="subtle">None.</p>) : (
+        <ImageListEditor key={`stage:${profile.id}:${names(own).join("|")}`} images={own} idPrefix={`upgrade-stage-images-${view.id}`} addLabel="Add image for this stage" emptyText="None for this stage only."
+          onSave={async (payload) => onProfileChanged(await writeStage(profile, [...shared, ...payload]))} />
+      )}
+    </details>
   );
 }

@@ -86,6 +86,7 @@ export const stepBlocker = (plan, key) => {
   if (!plan || plan.kind === "received") return null;
   if (key === "route" && !plan.path) return "Compute the update route first.";
   if (key === "content" && (!plan.stages.length || plan.stagesStale)) return plan.stagesStale ? "Prepare the stages again for this route first." : "Prepare the stages first.";
+  if (key === "content" && !plan.contentScope && !(plan.stageViews || []).some((v) => v.operatorsSelected)) return "Choose what each update mirrors (OpenShift releases only, or with Operators).";
   return null;
 };
 export function StepNav({ plan, tab, onGo, onExit }) {

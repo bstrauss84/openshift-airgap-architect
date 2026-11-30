@@ -357,6 +357,16 @@ const runScanJob = ({
     }
     updateJob(jobId, { progress: 95, message: `Caching ${parsed.length} ${catalogId} operators...` });
 
+    // Owner Quick Start (2026-11-30): a listing with no packages was stored as a completed scan, so every later view
+    // treated an empty catalog as "scanned". A real Red Hat catalog always lists packages: an empty listing is a
+    // failed scan (wrong or stand-in oc-mirror binary, truncated output) and nothing is saved.
+    if (!parsed.length) {
+      const reason = `oc-mirror listed no operators in the ${catalogId} catalog for OpenShift ${version}. A real catalog always lists packages, so nothing was saved. Check the oc-mirror binary this server uses${process.env.OC_MIRROR_BIN ? " (OC_MIRROR_BIN is set)" : ""}, then scan again.`;
+      appendJobOutput(jobId, `\n${reason}\n`);
+      updateJobMetadata(jobId, { failure: { code: "LIST_EMPTY", reason }, packages: 0, catalogDigest: identity.resolvedDigest });
+      updateJob(jobId, { status: "failed", progress: 100, message: `The ${catalogId} catalog scan for ${version} listed no operators: nothing was saved.`, output });
+      return;
+    }
     storeResults(version, catalogId, parsed, identity);
     updateJobMetadata(jobId, { packages: parsed.length, catalogDigest: identity.resolvedDigest });
 

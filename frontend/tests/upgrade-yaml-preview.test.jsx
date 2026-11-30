@@ -15,7 +15,7 @@ vi.mock("../src/api.js", () => ({ apiFetch: vi.fn(), API_BASE: "" }));
 
 const stage = (id, release, minor) => ({ id, release, minor, linkedProfileId: `p-${id}`, content: { state: "planned", evidence: [] }, clusterUpdated: "none" });
 const plan = {
-  id: "u-yamlplan001", name: "Prod", kind: "planned", arch: "amd64", channelPolicy: "stable", current: "4.20.14", target: "4.21.42", updatedAt: "x",
+  id: "u-yamlplan001", name: "Prod", kind: "planned", contentScope: "operators", arch: "amd64", channelPolicy: "stable", current: "4.20.14", target: "4.21.42", updatedAt: "x",
   path: { path: ["4.20.14", "4.20.44", "4.21.42"], hops: [{ from: "4.20.14", to: "4.20.44", kind: "z-stream", channel: "stable-4.20", risks: [] }, { from: "4.20.44", to: "4.21.42", kind: "minor", channel: "stable-4.21", risks: [] }], graphSources: [] },
   stages: [{ id: "s1", release: "4.20.44", minor: "4.20" }, { id: "s2", release: "4.21.42", minor: "4.21" }],
   stageViews: [stage("s1", "4.20.44", "4.20"), stage("s2", "4.21.42", "4.21")],

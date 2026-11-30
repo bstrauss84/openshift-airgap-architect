@@ -2179,7 +2179,8 @@ app.get("/api/operators/status", (req, res) => {
   const response = {};
   for (const catalog of getCatalogs()) {
     const cached = getResults(version, catalog.id);
-    response[catalog.id] = cached || { results: [], updatedAt: null };
+    // An empty listing is never a usable scan (owner Quick Start, 2026-11-30); say so instead of looking "scanned".
+    response[catalog.id] = cached ? { ...cached, ...(Array.isArray(cached.results) && cached.results.length ? {} : { empty: true }) } : { results: [], updatedAt: null };
   }
   res.json(response);
 });
@@ -5727,12 +5728,16 @@ const materializeUpgradeStages = (plan) => {
   for (const spec of specs) {
     let profile = byRelease.get(spec.release);
     if (profile) {
-      profile = normalizeProfile({ ...profile, ownedBy: { workflow: "upgrade", planId: plan.id, stageId: spec.id }, platform: { ...profile.platform, graph: spec.graph } }, profile.id);
+      // A reused profile keeps an automatic name in step with its NEW stage number (owner Quick Start: stage 2's
+      // profile was still called "stage 1 · 4.21.42" after the route changed). A name the user changed is kept.
+      const auto = /^(.*) · stage \d+ · (\d+\.\d+\.\d+)$/.exec(profile.name || "");
+      const name = auto && auto[2] === spec.release ? `${plan.name} · stage ${spec.id.slice(1)} · ${spec.release}`.slice(0, 120) : profile.name;
+      profile = normalizeProfile({ ...profile, name, ownedBy: { workflow: "upgrade", planId: plan.id, stageId: spec.id }, platform: { ...profile.platform, graph: spec.graph } }, profile.id);
     } else {
       const id = newProfileId();
       const draft = normalizeProfile({
         name: `${plan.name} · stage ${spec.id.slice(1)} · ${spec.release}`.slice(0, 120),
-        content: { platform: true, operators: false, additionalImages: false },
+        content: { platform: true, operators: plan.contentScope === "operators", additionalImages: false },
         platform: { release: { channel: spec.minor, patchVersion: spec.release }, architecture: profileArch, graph: spec.graph },
         operators: { catalogMinor: spec.minor, catalogMinorSource: "platform", selected: [], catalogTargetTag: plan.mirror?.catalogTag === "plan" ? planCatalogTag(plan.id, spec.minor) : null },
         execution: { mode: plan.mirror?.method === "mirrorToMirror" ? "mirrorToMirror" : "mirrorToDisk", registryUrl: plan.mirror?.registryUrl || "" },
@@ -6646,6 +6651,29 @@ const applyUpgradeIntentToStages = (plan, entries, { includeImages }) => {
  * (empty destination, or the plan's previous value) takes the new value; a stage deliberately
  * given its own registry keeps it. Values are already validated host[:port]/path references.
  */
+/**
+ * Owner Quick Start P0 (2026-11-30): one plan-level choice of what every stage mirrors. "platform" switches the Operators
+ * section off on every owned stage (the selections are KEPT, so switching back restores them) and switches off an
+ * empty "Additional images" section (an enabled empty section blocks a run and means nothing); "operators" switches
+ * the Operators section on. Nothing is deleted; images that exist stay.
+ */
+const applyUpgradeContentScope = (plan, scope) => {
+  const slice = readMirroringSlice();
+  const owned = plan.stages.map((st) => slice.profiles[st.profileId]).filter((p) => p && p.ownedBy?.planId === plan.id);
+  for (const p of owned) {
+    if (mirroringProfileRunning(p.id)) return { ok: false, status: 409, json: { error: "A stage of this plan is running. Change what it mirrors when it has finished.", code: "STAGE_RUNNING" } };
+  }
+  for (const p of owned) {
+    slice.profiles[p.id] = normalizeProfile({
+      ...p,
+      content: { ...p.content, platform: true, operators: scope === "operators", additionalImages: Boolean(p.content.additionalImages && (p.additionalImages || []).length) },
+      updatedAt: Date.now()
+    }, p.id);
+  }
+  writeMirroringSlice(slice);
+  return { ok: true };
+};
+
 const applyUpgradeMirrorToStages = (plan, previous, next) => {
   const slice = readMirroringSlice();
   const report = [];
@@ -6689,7 +6717,7 @@ const resolveStageChannel = ({ name, kind, channel, fromMinor, toMinor }) => {
   const look = (minor) => {
     if (!minor) return { scanned: false, hit: null };
     const c = getResults(minor, kind || "redhat");
-    return { scanned: Boolean(c?.updatedAt), hit: c?.results?.find((e) => String(e.name || "").toLowerCase() === String(name).toLowerCase()) || null };
+    return { scanned: Boolean(c?.updatedAt) && Array.isArray(c?.results) && c.results.length > 0, hit: c?.results?.find((e) => String(e.name || "").toLowerCase() === String(name).toLowerCase()) || null };
   };
   if (fromMinor && fromMinor === toMinor) return { channel: channel || null, how: "same-minor" };
   const to = look(toMinor);
@@ -6807,6 +6835,7 @@ const upgradeApi = registerUpgradeRoutes(app, {
   buildArtifacts: buildUpgradeArtifacts,
   applyIntentToStages: applyUpgradeIntentToStages,
   applyMirrorToStages: applyUpgradeMirrorToStages,
+  applyContentScope: applyUpgradeContentScope,
   copyStageOperators: copyUpgradeStageOperators,
   syncRouteOperators: syncUpgradeRouteOperators,
   sequenceRunning: (planId) => { const id = runningUpgradeSequences.get(planId); return id && !isTerminalJobStatus(getJob(id)?.status) ? id : null; },
