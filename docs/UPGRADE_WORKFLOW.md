@@ -39,7 +39,8 @@ Install; Next is refused, with the reason, while the phase's blocker stands (no 
    each with the update it affects, who it applies to, the source link, the check command and what to do. Provenance,
    tie-break, alternatives and the channel graph are behind one **Route details**. A changed graph names what changed
    for this route (A1).
-2. **Choose content** (connected side) — operators chosen **once**; each stage takes them from its own catalog. An
+2. **Choose content** (connected side) — first, **What each update mirrors**: *OpenShift releases only* (a complete,
+   valid choice: no operators, no dummy content) or *Releases and Operators*. Then operators chosen **once**; each stage takes them from its own catalog. An
    operator missing from a later stage's catalog is shown as such and needs a decision (leave it out of that stage, or
    remove it everywhere). **Extra images** are entered once for the route. A stage's own differences are listed
    compactly; the full catalog controls for one stage are one disclosure deeper.

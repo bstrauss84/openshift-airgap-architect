@@ -1693,3 +1693,13 @@ This API is currently **unversioned**. All endpoints are subject to change.
 - `GET /api/mirroring/storage/browse` lists any folder the server can read except system folders (`/etc`, `/proc`, `/usr`, `/root`, …) and the application's folder; the listed locations are shortcuts. `POST /api/mirroring/receive` and the Upgrade receive accept any readable non-system folder (judged on the real path).
 - Readiness checks: `cluster-operators` is titled "Cluster operators (OpenShift platform)", `operator-compat` "Installed Operators (OLM)"; blockers carry `fix: { why, inspect[], who, recheck }`; a bundle not produced by Architect's collector adds `evidence-source` (WARNING, `synthetic` when it says so).
 
+### Owner Quick Start corrections (2026-11-30)
+- `POST /api/upgrade/plans/:id` accepts `contentScope: "platform" | "operators"` (what every stage mirrors). "platform"
+  switches every owned stage's Operators section off (selections kept) and switches off empty Additional images
+  sections; "operators" switches the Operators section on. New stages follow the plan's choice.
+- Catalog scans: a listing with no packages fails the job (`failure.code: "LIST_EMPTY"`) and caches nothing.
+  `GET /api/operators/status` marks an older empty entry with `empty: true`.
+- `GET /api/upgrade/plans/:id/instructions`: minor-hop steps "Operators before updating to 4.y" / "Operators after
+  updating to 4.y" carry `operatorRules: { when, items: [{ product, packages, need, action, reason, evidence }],
+  unknown: [] }` for the plan's chosen operators.
+

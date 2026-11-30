@@ -9,6 +9,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 > Detailed notes: [docs/releases/v2.3.0.md](docs/releases/v2.3.0.md)
 
+### Fixed / Changed (owner Quick Start corrections, 2026-11-30)
+- **Catalog scans:** a scan whose listing returned no packages was stored as a success, so Content said "3 of 3
+  loaded" while the picker said "not scanned" and Quick Picks stayed disabled. An empty listing now fails the scan
+  (nothing saved); a minor counts as scanned only when it lists packages; after a real scan the picker fills
+  without a reload.
+- **Platform releases only:** "What each update mirrors" — OpenShift releases only / Releases and Operators — is an
+  explicit plan choice; release-only stages are valid and runnable with no dummy content (YAML, run and offline
+  transfer carry the release only); empty enabled sections no longer block a stage.
+- **Operators across minors:** per chosen operator, "Operators before/after updating to 4.y" from verified rules
+  (ODF and Local Storage on the current minor before the next minor update; Virtualization updated after each
+  platform minor, not OLM-enforced; Logging 6.5+/ACM-MCE 2.16+ no change needed); everything else stays unknown
+  with a pointer to Red Hat's Operator Update Information Checker. The blocking cluster operator is
+  `operator-lifecycle-manager` (not `olm`). Quick Picks include their catalog-required packages
+  (devworkspace-operator; volsync-product on 4.22 ODF + DR).
+- **Extra images:** one editor (Add image, Add several…, edit, Remove) for every update and for stage exceptions.
+- **Route:** graph drag no longer selects text; rail arrowheads meet their line; Compute route scrolls to and focuses
+  the result once.
+- **Mirror & export:** one "Mirror all" at the top right of Stages; "Storage root" vs each stage's own folder shown.
+- **Offline transfer:** proven to hold only allowlisted files (no workspace, cache, logs or credentials) and to stay
+  verifiable after later runs.
+
 ### Changed (minimalist redesign, 2026-11-20 — supersedes the five steps below)
 - **Four phases:** Plan route · Choose content · Mirror & export · Receive & update, with Back / Next that respect
   each phase's blocker and a plain-English **Terms** help. Carry across is gone: its two jobs became actions.
