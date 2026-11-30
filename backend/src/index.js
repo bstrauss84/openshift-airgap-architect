@@ -6188,7 +6188,8 @@ const upgradePackageInputs = (plan) => {
   const described = upgradeApi.describePlan(plan);
   const evidence = upgradeStageEvidence(plan);
   const readiness = evaluateReadiness(plan, { pathStatus: described.pathStatus, stageViews: described.stageViews || [], signatureEvidence: evidence.signatureEvidence });
-  const instructions = plan.path ? buildInstructions(plan, { readiness, registry: evidence.registry, clusterResources: evidence.clusterResources }) : null;
+  const pkgOperators = plan.contentScope === "platform" ? [] : [...new Set(plan.stages.flatMap((st) => { const p = readMirroringSlice().profiles[st.profileId]; return p?.content?.operators ? (p.operators.selected || []).map((o) => o.name) : []; }))];
+  const instructions = plan.path ? buildInstructions(plan, { readiness, registry: evidence.registry, clusterResources: evidence.clusterResources, operators: pkgOperators }) : null;
   const snapshots = (plan.path?.graphSources || []).map((g) => readCachedGraphForUpgrade(g.source, g.channel, g.arch)).filter((e) => e && e.rawText);
   const profiles = readMirroringSlice().profiles;
   let recordedTool = null;
@@ -6836,6 +6837,11 @@ const upgradeApi = registerUpgradeRoutes(app, {
   applyIntentToStages: applyUpgradeIntentToStages,
   applyMirrorToStages: applyUpgradeMirrorToStages,
   applyContentScope: applyUpgradeContentScope,
+  // The operator packages the plan's stages mirror (owner Quick Start P0: per-operator update guidance).
+  planOperators: (plan) => {
+    const profiles = readMirroringSlice().profiles;
+    return [...new Set(plan.stages.flatMap((st) => { const p = profiles[st.profileId]; return p?.content?.operators ? (p.operators.selected || []).map((o) => o.name) : []; }))];
+  },
   copyStageOperators: copyUpgradeStageOperators,
   syncRouteOperators: syncUpgradeRouteOperators,
   sequenceRunning: (planId) => { const id = runningUpgradeSequences.get(planId); return id && !isTerminalJobStatus(getJob(id)?.status) ? id : null; },

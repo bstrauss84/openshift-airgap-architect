@@ -48,9 +48,31 @@ function Step({ step }) {
       {step.body ? <p>{step.body}</p> : null}
       {step.requires?.length ? <p className="note subtle">Run only after these readiness checks are confirmed: {step.requires.join(", ")}.</p> : null}
       {step.risks?.length ? <ul>{step.risks.map((r) => <li key={r.name}><strong>{r.name}</strong>: {r.message} {r.url ? <a href={r.url} target="_blank" rel="noopener noreferrer">details</a> : null}</li>)}</ul> : null}
+      {step.operatorRules ? <OperatorRules rules={step.operatorRules} /> : null}
       {(step.commands || []).map((c) => <Command key={c.label + c.text} cmd={c} />)}
       {step.doc ? <p className="subtle">Documentation: <a href={step.doc.url} target="_blank" rel="noopener noreferrer" title={step.doc.humanVerified ? undefined : "Link resolved automatically; not yet confirmed by a person"}>{step.doc.title}</a></p> : null}
     </li>
+  );
+}
+
+const NEED_TEXT = { required: ["BLOCKED", "required"], recommended: ["PENDING", "recommended"], optional: ["NOT_CHECKED", "optional"], unnecessary: ["VERIFIED", "no change needed"], unknown: ["NOT_CHECKED", "unknown"] };
+/** Owner Quick Start P0: what each chosen operator needs at this update — concise, with the evidence on demand. */
+function OperatorRules({ rules }) {
+  return (
+    <div className="upgrade-operator-rules">
+      <ul className="upgrade-check-list">
+        {rules.items.map((it) => {
+          const [state, text] = NEED_TEXT[it.need] || ["NOT_CHECKED", it.need];
+          return (
+            <li key={it.product}>
+              <span className="upgrade-badge" data-state={state}>{text}</span> <strong>{it.product}</strong>: {it.action}.
+              <details className="upgrade-operator-rule-why"><summary>Why</summary><p>{it.reason}</p><p className="subtle">Evidence: {it.evidence}. Packages: {it.packages.join(", ")}.</p></details>
+            </li>
+          );
+        })}
+        {rules.unknown?.length ? <li><span className="upgrade-badge" data-state="NOT_CHECKED">unknown</span> No verified product rule for {rules.unknown.join(", ")} — check Red Hat&apos;s Operator Update Information Checker or each product&apos;s documentation.</li> : null}
+      </ul>
+    </div>
   );
 }
 
@@ -80,6 +102,8 @@ export const instructionsMarkdown = (data, method, onlyHop = null) => {
     lines.push(`- **${s.title}**${s.kind === "template" ? " (template)" : ""}`);
     if (s.body) lines.push(`  ${s.body}`);
     if (s.requires?.length) lines.push(`  Run only after: ${s.requires.join(", ")}.`);
+    for (const it of s.operatorRules?.items || []) lines.push(`  - ${it.product} (${it.packages.join(", ")}): ${it.action} — ${it.need}. ${it.reason}`);
+    if (s.operatorRules?.unknown?.length) lines.push(`  - No verified product rule for: ${s.operatorRules.unknown.join(", ")} — check Red Hat's Operator Update Information Checker.`);
     for (const c of s.commands || []) lines.push("", `  ${c.label}:`, "", "  ```", ...c.text.split("\n").map((l) => `  ${l}`), "  ```");
     if (s.doc) lines.push(`  Documentation: ${s.doc.url}`);
   };

@@ -359,11 +359,15 @@ describe("T4 — version-aware Quick Pick packages exist at 4.22 (Tranche 5 inpu
 
   it("the ODF 4.22 rows add exactly the packages the ODF 4.22 chapter documents", () => {
     // Totals from docs/minor-release/4.22/ODF_OPERATOR_EVIDENCE_4.22.md §1-§2:
-    // base 12 (11 + ocs-tls-profiles), +local-storage = 13, +4 DR = 16.
+    // base 12 (11 + ocs-tls-profiles), +local-storage = 13, +4 DR = 16 documented, +1 catalog-required
+    // dependency: volsync-product (v2.3.0 owner Quick Start, 2026-11-30 — every 4.22 odr-volsync-plugin-operator
+    // bundle declares olm.gvk.required volsync.backube ReplicationSource/ReplicationDestination and only
+    // volsync-product provides them in the 4.22 catalog; oc-mirror v2 does not add required packages).
     const row = (id) => versionRow(VERSION_AWARE.find((p) => p.id === id), "4.22").redhat;
     expect(row("odf")).toHaveLength(12);
     expect(row("odf-local-storage")).toHaveLength(13);
-    expect(row("odf-disaster-recovery")).toHaveLength(16);
+    expect(row("odf-disaster-recovery")).toHaveLength(17);
+    expect(row("odf-disaster-recovery")).toContain("volsync-product");
     expect(row("platform-plus")).toHaveLength(16); // 4 non-ODF + 12 ODF base
 
     for (const id of ["odf", "odf-local-storage", "odf-disaster-recovery", "platform-plus"]) {
@@ -376,7 +380,8 @@ describe("T4 — version-aware Quick Pick packages exist at 4.22 (Tranche 5 inpu
     const added = {
       odf: ["ocs-tls-profiles"],
       "odf-local-storage": ["ocs-tls-profiles"],
-      "odf-disaster-recovery": ["ocs-tls-profiles", "odr-volsync-plugin-operator"],
+      // + volsync-product: catalog-required by odr-volsync-plugin-operator (see above), not a rewrite.
+      "odf-disaster-recovery": ["ocs-tls-profiles", "odr-volsync-plugin-operator", "volsync-product"],
       "platform-plus": ["ocs-tls-profiles"],
     };
     for (const [id, extra] of Object.entries(added)) {

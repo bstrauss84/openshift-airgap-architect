@@ -139,6 +139,11 @@ export const instructionsMarkdown = (ins, method) => {
     if (s.requires?.length) lines.push(`Run only after these checks are confirmed: ${s.requires.join(", ")}.`, "");
     for (const r of s.risks || []) lines.push(`- Risk **${r.name}**: ${r.message}${r.url ? ` (${r.url})` : ""}`);
     if (s.risks?.length) lines.push("");
+    // Owner Quick Start P0: per chosen operator, before/after this update (verified product rules only).
+    const NEED = { required: "REQUIRED", recommended: "recommended", optional: "optional", unnecessary: "no change needed", unknown: "unknown" };
+    for (const it of s.operatorRules?.items || []) lines.push(`- **${it.product}** (${it.packages.join(", ")}): ${it.action} — ${NEED[it.need] || it.need}. ${it.reason} _Evidence: ${it.evidence}._`);
+    if (s.operatorRules?.unknown?.length) lines.push(`- No verified product rule for: ${s.operatorRules.unknown.join(", ")} — check Red Hat's Operator Update Information Checker or each product's documentation.`);
+    if (s.operatorRules) lines.push("");
     for (const c of s.commands || []) lines.push(`${c.label}:`, "", "```", c.text, "```", "");
     if (s.doc) lines.push(`Documentation: [${s.doc.title}](${s.doc.url})`, "");
   };

@@ -63,7 +63,7 @@ export function guideFor(id, plan) {
     bundle: true,
     commands: [{ cmd: "oc get clusteroperators" }],
     success: "Every row: AVAILABLE True, PROGRESSING False, DEGRADED False.",
-    failure: "Run `oc describe clusteroperator <name>` for each problem row and follow its message. These are OpenShift components: they cannot be uninstalled; fix the cause the message names. For olm with Upgradeable=False, an installed OLM Operator does not allow the next minor (see Installed Operators (OLM)).",
+    failure: "Run `oc describe clusteroperator <name>` for each problem row and follow its message. These are OpenShift components: they cannot be uninstalled; fix the cause the message names. For operator-lifecycle-manager (or olm, for OLM v1) with Upgradeable=False, an installed operator does not allow the next minor (see Installed Operators (OLM)).",
     docs: [...cli]
   };
   if (id === "mcp-health" || id === "cpo-topology") return {
@@ -82,9 +82,9 @@ export function guideFor(id, plan) {
     commands: [
       { cmd: "oc get subscriptions.operators.coreos.com -A" },
       { cmd: "oc get csv -A" },
-      { cmd: "oc get clusteroperator olm -o jsonpath='{.status.conditions[?(@.type==\"Upgradeable\")].message}{\"\\n\"}'", note: "names the operators blocking the next minor, if any" }
+      { cmd: "oc get clusteroperator operator-lifecycle-manager -o jsonpath='{.status.conditions[?(@.type==\"Upgradeable\")].message}{\"\\n\"}'", note: "names the installed operators blocking the next minor, if any (OLM v1 ClusterExtensions: clusteroperator olm)" }
     ],
-    success: "olm is Upgradeable, no installed operator's maximum is below the next minor, and every operator with a version-named channel (for example OpenShift Data Foundation stable-4.y) has a channel for it in the next stage's catalog.",
+    success: "operator-lifecycle-manager is Upgradeable, no installed operator's maximum is below the next minor, and every operator with a version-named channel (for example OpenShift Data Foundation stable-4.y) has a channel for it in the next stage's catalog.",
     failure: "Update the operator first (change its channel if the channel is version-named, then approve the update if it uses Manual approval), from the content mirrored for that stage. Some operators are updated right after each platform minor instead (for example OpenShift Virtualization and OpenShift Data Foundation) — follow that operator's documentation.",
     docs: [...at(m.next || cur, "operators", "Administrator tasks › Updating installed Operators"), ...prepareDocs(m)]
   };

@@ -157,7 +157,7 @@ export const defaultPlanningChannel = (plan) => {
 };
 
 export function registerUpgradeRoutes(app, deps) {
-  const { validateBody, readUpgradeSlice, writeUpgradeSlice, isHighSide, describePlanExtras = () => ({}), onPlanDeleted = () => ({ ok: true, report: {} }), materializeStages = null, previewDeletion = () => ({}), previewSequence = null, startSequence = null, sequenceRunning = () => null, stageEvidence = () => ({ clusterResources: {}, signatureEvidence: {} }), buildArtifacts = null, applyIntentToStages = null, applyMirrorToStages = null, applyContentScope = null, checkSequenceDestination = null, copyStageOperators = null, syncRouteOperators = null } = deps;
+  const { validateBody, readUpgradeSlice, writeUpgradeSlice, isHighSide, describePlanExtras = () => ({}), onPlanDeleted = () => ({ ok: true, report: {} }), materializeStages = null, previewDeletion = () => ({}), previewSequence = null, startSequence = null, sequenceRunning = () => null, stageEvidence = () => ({ clusterResources: {}, signatureEvidence: {} }), buildArtifacts = null, applyIntentToStages = null, applyMirrorToStages = null, applyContentScope = null, planOperators = () => [], checkSequenceDestination = null, copyStageOperators = null, syncRouteOperators = null } = deps;
 
   const loadPlan = (req, res) => {
     const id = planIdParam(req, res);
@@ -517,7 +517,7 @@ export function registerUpgradeRoutes(app, deps) {
       if (!r.ok) return res.status(400).json({ error: r.reason, code: r.code });
       registry = r.value;
     }
-    const out = buildInstructions(loaded.plan, { readiness, registry, clusterResources: evidence.clusterResources });
+    const out = buildInstructions(loaded.plan, { readiness, registry, clusterResources: evidence.clusterResources, operators: loaded.plan.contentScope === "platform" ? [] : planOperators(loaded.plan) });
     if (!out.ok) return res.status(409).json({ error: out.message, code: out.code });
     res.json(out);
   });

@@ -224,7 +224,7 @@ describe("T6 §12 — the other version-aware Quick Picks", () => {
     const n = (id) => versionRow(VERSION_AWARE.find((p) => p.id === id), "4.22").redhat.length;
     expect(n("odf")).toBe(12);
     expect(n("odf-local-storage")).toBe(13);
-    expect(n("odf-disaster-recovery")).toBe(16);
+    expect(n("odf-disaster-recovery")).toBe(17); // 16 documented + volsync-product (catalog-required, see t4)
     expect(n("platform-plus")).toBe(16);
   });
 

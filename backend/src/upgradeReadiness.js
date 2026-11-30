@@ -169,14 +169,20 @@ export function evaluateReadiness(plan, { pathStatus = "none", stageViews = [], 
     const T = "Cluster operators (OpenShift platform)";
     const who = "A cluster administrator. These are OpenShift's own components: they cannot be uninstalled or chosen. Fix the cause the condition names (Red Hat's documentation for that component; open a support case if it does not clear).";
     const inspect = ["oc get clusteroperators", "oc describe clusteroperator <name>"];
-    const olmBlocks = notUp.some((co) => co.name === "olm");
+    // Verified (openshift-docs cluster-operators-ref-olm-list.adoc @enterprise-4.20/4.22; operator-framework-olm
+    // manifest --writeStatusName operator-lifecycle-manager @release-4.22): an installed Subscription operator whose
+    // maxOpenShiftVersion is below the next minor makes `operator-lifecycle-manager` Upgradeable=False
+    // (IncompatibleOperatorsInstalled). `olm` is OLM v1 (ClusterExtensions). Both mean "an installed operator".
+    const OLM_COS = ["operator-lifecycle-manager", "olm"];
+    const olmCo = notUp.find((co) => OLM_COS.includes(co.name));
+    const olmBlocks = Boolean(olmCo);
     if (!cos.length) checks.push(check("cluster-operators", "NOT_CHECKED", T, "The bundle lists no cluster operators."));
     else if (down.length || degraded.length) checks.push(check("cluster-operators", "BLOCKED", T, `${down.length ? `Not available: ${list(down, "Available")}. ` : ""}${degraded.length ? `Degraded: ${list(degraded, "Degraded")}.` : ""}`.trim(), { fix: {
       why: "An update started while a platform component is unavailable or degraded usually stops part-way.", inspect, who, recheck: RECHECK } }));
     else if (notUp.length) checks.push(check("cluster-operators", crossesMinorHop ? "BLOCKED" : "WARNING", T, `Upgradeable=False: ${list(notUp, "Upgradeable")}.${crossesMinorHop ? "" : " This blocks minor updates only."}`, { fix: {
       why: crossesMinorHop ? "The cluster version operator does not start a minor update while a platform operator reports Upgradeable=False." : "It blocks minor updates only; z-stream updates can proceed.",
-      inspect: olmBlocks ? [...inspect, "oc get clusteroperator olm -o jsonpath='{.status.conditions[?(@.type==\"Upgradeable\")].message}'"] : inspect,
-      who: olmBlocks ? "For olm: the cause is an installed OLM Operator, not olm itself — see Installed Operators (OLM) for which one and how to update it. For any other: " + who : who,
+      inspect: olmBlocks ? [...inspect, `oc get clusteroperator ${olmCo.name} -o jsonpath='{.status.conditions[?(@.type=="Upgradeable")].message}'`] : inspect,
+      who: olmBlocks ? `For ${olmCo.name}: the cause is an installed operator (${olmCo.name === "olm" ? "an OLM v1 ClusterExtension" : "a Subscription"}), not ${olmCo.name} itself — see Installed Operators (OLM) for which one and how to update it. For any other: ` + who : who,
       recheck: RECHECK } }));
     else if (progressing.length) checks.push(check("cluster-operators", "WARNING", T, `Still progressing: ${progressing.map((co) => co.name).join(", ")}. Wait until they settle before starting an update.`));
     else checks.push(check("cluster-operators", "VERIFIED", T, `All ${cos.length} cluster operators are available, not degraded and not blocking updates.`));

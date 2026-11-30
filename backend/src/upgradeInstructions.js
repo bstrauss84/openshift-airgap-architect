@@ -25,6 +25,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import { operatorGuidanceForHop, GENERIC_OPERATOR_RULE } from "./upgradeOperatorRules.js";
 import { getMinorVersion } from "../../shared/versionUtils.js";
 import { canonicalDataRoot } from "./canonicalDataRoot.js";
 
@@ -60,7 +61,7 @@ const registryPath = (url) => String(url || "").replace(/^[a-z]+:\/\//i, "").rep
  * @param {string} [ctx.registry] - destination registry and path (no credentials), e.g. mirror.example.com:8443/ocp
  * @param {Record<string,string>} [ctx.clusterResources] - stage id → cluster-resources directory a completed run produced
  */
-export function buildInstructions(plan, { readiness, registry = "", clusterResources = {} } = {}) {
+export function buildInstructions(plan, { readiness, registry = "", clusterResources = {}, operators = [] } = {}) {
   const path0 = plan.path;
   if (!path0?.hops?.length) return { ok: false, code: "PATH_REQUIRED", message: "Compute the update route first." };
   const reg = registryPath(registry) || "<mirror-registry>/<path>";
@@ -156,6 +157,7 @@ export function buildInstructions(plan, { readiness, registry = "", clusterResou
     const stage = stageFor(hop.to);
     const prevChannel = i === 0 ? plan.currentChannel : path0.hops[i - 1].channel;
     const steps = [];
+    let hopOperatorsAfter = null;
     const docs = [docRef(method === "cli" ? "disconnected-no-osus" : method === "osus" ? "disconnected-osus" : "performing", minor), docRef("preparing", minor)].filter(Boolean);
     const requires = openIds.filter((id) => id === `content-${stage?.id}` || id === `signatures-${stage?.id}` || ["cvo-health", "cvo-upgradeable", "etcd-backup", "operator-compat", "mcp-health", "graph-freshness", "route", "current-version"].includes(id) || (id === "admin-acks" && minor === "4.22"));
     steps.push({ title: `Make the ${hop.to} content available to the cluster`, kind: "command",
@@ -171,8 +173,14 @@ export function buildInstructions(plan, { readiness, registry = "", clusterResou
       ] : [],
       doc: docRef("oc-mirror-v2", minor) });
     if (hop.kind === "minor") {
-      steps.push({ title: `Update Operators so they support OpenShift ${minor}`, kind: "info", doc: docRef("operators-admin", getMinorVersion(hop.from)),
-        body: `Before updating to ${minor}, every installed Operator must be at a version that supports ${minor} (otherwise the cluster reports Upgradeable=False). Update them from the ${getMinorVersion(hop.from)} catalog first; Architect never approves InstallPlans.` });
+      // Owner Quick Start P0: per chosen operator, what must be true BEFORE this update (verified product rules only),
+      // then the generic rule. The AFTER part is its own step after the update (see below).
+      const lastMinorIndex = path0.hops.map((h) => h.kind).lastIndexOf("minor");
+      const g = operatorGuidanceForHop(hop, { isLastMinorHop: i === lastMinorIndex, chosen: operators });
+      steps.push({ title: `Operators before updating to ${minor}`, kind: "info", doc: docRef("operators-admin", getMinorVersion(hop.from)),
+        body: `${GENERIC_OPERATOR_RULE} Architect never approves InstallPlans.`,
+        operatorRules: g.before.length || g.unknown.length ? { when: "before", items: g.before, unknown: g.unknown } : null });
+      hopOperatorsAfter = g.after.length ? { when: "after", items: g.after, unknown: [] } : null;
     }
     if (hop.conditional) {
       const evaluate = method === "web"
@@ -215,6 +223,9 @@ export function buildInstructions(plan, { readiness, registry = "", clusterResou
         body: `Done when oc adm upgrade reports “Cluster version is ${hop.to}”, every node is Ready, every pool is Updated, and no cluster operator is Degraded. Only then start the next update.`,
         commands: [cmd("Cluster version (read-only)", "oc adm upgrade"), cmd("Nodes and pools (read-only)", "oc get nodes && oc get mcp"), cmd("Cluster operators (read-only)", "oc get clusteroperators")] });
     if (hop.controlPlaneOnly) steps.push({ title: "Control plane only", kind: "info", doc: docRef("control-plane-only", targetMinor), body: `Only the control plane updates to ${minor} in this step; the paused pools stay on ${cpoFrom}.` });
+    if (hopOperatorsAfter) steps.push({ title: `Operators after updating to ${minor}`, kind: "info", doc: docRef("operators-admin", minor),
+      body: `Update these from the ${minor} catalog (stage ${stage?.id?.slice(1) || "?"} carries their ${minor} channels). With Automatic approval OLM updates them by itself once the new catalog is in place; with Manual approval you approve each InstallPlan. Architect never approves InstallPlans.`,
+      operatorRules: hopOperatorsAfter });
     return { index: i, from: hop.from, to: hop.to, channel: hop.channel, kind: hop.kind, conditional: false, docs, steps };
   });
 

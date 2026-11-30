@@ -31,9 +31,16 @@ describe("cluster operators (OpenShift platform)", () => {
     assert.match(c.fix.why, /does not start a minor update/);
     assert.ok(c.fix.inspect.includes("oc describe clusteroperator <name>"));
     assert.match(c.fix.who, /cannot be uninstalled or chosen/);
-    assert.match(c.fix.who, /For olm: the cause is an installed OLM Operator/);
+    assert.match(c.fix.who, /For olm: the cause is an installed operator \(an OLM v1 ClusterExtension\)/);
     assert.match(c.fix.recheck, /collector again/);
     assert.doesNotMatch(JSON.stringify(c), /update or remove it first/);
+  });
+
+  test("OLM v0 blocks are reported by operator-lifecycle-manager (verified in openshift-docs and the OLM manifest)", () => {
+    const c = byId(evaluateReadiness(plan({ clusterOperators: [co("operator-lifecycle-manager", [cond("Available", "True"), cond("Degraded", "False"), cond("Upgradeable", "False", "IncompatibleOperatorsInstalled", "ClusterServiceVersions blocking minor version upgrades to 4.21.0 or higher: odf-operator.v4.19.0")])] })))["cluster-operators"];
+    assert.equal(c.state, "BLOCKED");
+    assert.match(c.fix.who, /For operator-lifecycle-manager: the cause is an installed operator \(a Subscription\)/);
+    assert.ok(c.fix.inspect.some((x) => x.startsWith("oc get clusteroperator operator-lifecycle-manager ")));
   });
 
   test("the olm hint appears only when olm is the one blocking", () => {

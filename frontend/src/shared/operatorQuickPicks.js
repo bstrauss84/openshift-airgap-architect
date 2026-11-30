@@ -67,8 +67,11 @@ export const scenarios = [
   {
     id: "qol",
     label: "Quality of Life",
-    description: "Web Terminal, DevSpaces, and Red Hat Developer Hub (Backstage-based internal developer platform)",
-    picks: { redhat: ["web-terminal", "devspaces", "rhdh"] }
+    // devworkspace-operator: required by web-terminal (>=0.6.0) and devspaces (>=0.12.0) — olm.package.required on
+    // their default-channel heads in the real 4.20, 4.21 and 4.22 redhat-operator-index catalogs (checked
+    // 2026-11-30). oc-mirror v2 does not add required packages, so the pick must list it.
+    description: "Web Terminal, DevSpaces, and Red Hat Developer Hub (Backstage-based internal developer platform). Includes the DevWorkspace Operator, which Web Terminal and DevSpaces require.",
+    picks: { redhat: ["web-terminal", "devspaces", "rhdh", "devworkspace-operator"] }
   },
   {
     id: "node-health",
@@ -116,7 +119,9 @@ export const scenarios = [
   {
     id: "odf-disaster-recovery",
     label: "ODF + Disaster Recovery",
-    description: "ODF base packages + Regional-DR/Metro-DR operators for disaster recovery configurations",
+    // 4.22: odr-volsync-plugin-operator requires the volsync.backube ReplicationSource/ReplicationDestination APIs
+    // (olm.gvk.required); in the 4.22 catalog only volsync-product provides them (checked 2026-11-30).
+    description: "ODF base packages + Regional-DR/Metro-DR operators for disaster recovery configurations. On 4.22 includes VolSync, which the ODF VolSync plugin requires.",
     versionPicks: {
       "4.16": { redhat: ["ocs-operator", "odf-operator", "mcg-operator", "odf-csi-addons-operator", "ocs-client-operator", "odf-prometheus-operator", "recipe", "rook-ceph-operator", "odf-multicluster-orchestrator", "odr-cluster-operator", "odr-hub-operator"] },
       "4.17": { redhat: ["ocs-operator", "odf-operator", "mcg-operator", "odf-csi-addons-operator", "ocs-client-operator", "odf-prometheus-operator", "recipe", "rook-ceph-operator", "cephcsi-operator", "odf-multicluster-orchestrator", "odr-cluster-operator", "odr-hub-operator"] },
@@ -124,7 +129,7 @@ export const scenarios = [
       "4.19": { redhat: ["ocs-operator", "odf-operator", "mcg-operator", "odf-csi-addons-operator", "ocs-client-operator", "odf-prometheus-operator", "recipe", "rook-ceph-operator", "cephcsi-operator", "odf-dependencies", "odf-multicluster-orchestrator", "odr-cluster-operator", "odr-hub-operator"] },
       "4.20": { redhat: ["ocs-operator", "odf-operator", "mcg-operator", "odf-csi-addons-operator", "ocs-client-operator", "odf-prometheus-operator", "recipe", "rook-ceph-operator", "cephcsi-operator", "odf-dependencies", "odf-external-snapshotter-operator", "odf-multicluster-orchestrator", "odr-cluster-operator", "odr-hub-operator"] },
       "4.21": { redhat: ["ocs-operator", "odf-operator", "mcg-operator", "odf-csi-addons-operator", "ocs-client-operator", "odf-prometheus-operator", "recipe", "rook-ceph-operator", "cephcsi-operator", "odf-dependencies", "odf-external-snapshotter-operator", "odf-multicluster-orchestrator", "odr-cluster-operator", "odr-hub-operator"] },
-      "4.22": { redhat: ["ocs-operator", "odf-operator", "mcg-operator", "odf-csi-addons-operator", "ocs-client-operator", "odf-prometheus-operator", "recipe", "rook-ceph-operator", "cephcsi-operator", "odf-dependencies", "odf-external-snapshotter-operator", "ocs-tls-profiles", "odf-multicluster-orchestrator", "odr-cluster-operator", "odr-hub-operator", "odr-volsync-plugin-operator"] }
+      "4.22": { redhat: ["ocs-operator", "odf-operator", "mcg-operator", "odf-csi-addons-operator", "ocs-client-operator", "odf-prometheus-operator", "recipe", "rook-ceph-operator", "cephcsi-operator", "odf-dependencies", "odf-external-snapshotter-operator", "ocs-tls-profiles", "odf-multicluster-orchestrator", "odr-cluster-operator", "odr-hub-operator", "odr-volsync-plugin-operator", "volsync-product"] }
     }
   },
   {
@@ -144,14 +149,14 @@ export const scenarios = [
   {
     id: "app-dev-suite",
     label: "App Development Suite",
-    description: "GitOps, CI/CD pipelines, cloud IDE, and web terminal",
+    description: "GitOps, CI/CD pipelines, cloud IDE, and web terminal. Includes the DevWorkspace Operator, which the cloud IDE and web terminal require.",
     // The package set genuinely does not vary by minor, but it is still declared
     // per-minor: with `default` removed there is no fallback, so a supported minor
     // without a row has no Quick Pick at all.
     versionPicks: {
-      "4.20": { redhat: ["openshift-gitops-operator", "openshift-pipelines-operator-rh", "devspaces", "web-terminal"] },
-      "4.21": { redhat: ["openshift-gitops-operator", "openshift-pipelines-operator-rh", "devspaces", "web-terminal"] },
-      "4.22": { redhat: ["openshift-gitops-operator", "openshift-pipelines-operator-rh", "devspaces", "web-terminal"] }
+      "4.20": { redhat: ["openshift-gitops-operator", "openshift-pipelines-operator-rh", "devspaces", "web-terminal", "devworkspace-operator"] },
+      "4.21": { redhat: ["openshift-gitops-operator", "openshift-pipelines-operator-rh", "devspaces", "web-terminal", "devworkspace-operator"] },
+      "4.22": { redhat: ["openshift-gitops-operator", "openshift-pipelines-operator-rh", "devspaces", "web-terminal", "devworkspace-operator"] }
     }
   },
   {
