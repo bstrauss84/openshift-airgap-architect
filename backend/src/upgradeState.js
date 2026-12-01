@@ -17,7 +17,26 @@ import { redactText } from "./upgradeInventory.js";
 export const UPGRADE_SCHEMA = "oaa.upgrade.slice/v1";
 export const MAX_PLANS = 20;
 export const MAX_STAGES = 8;
-export const UPDATE_METHODS = Object.freeze(["osus", "cli", "web"]);
+/**
+ * How the administrator performs the update (v2.3.0): the update-service BACKEND (a locally configured
+ * OpenShift Update Service, or none) is a separate question from the INTERFACE (web console or command line).
+ * Red Hat documents both interfaces on top of a local OSUS, and an explicit-image procedure without it.
+ *   osus-console  Web console, with your OpenShift Update Service (the default; first for new administrators)
+ *   osus-cli      Command line (oc adm upgrade), with your OpenShift Update Service
+ *   no-osus       Without OpenShift Update Service (advanced): release image by digest, signatures applied first
+ */
+export const UPDATE_METHODS = Object.freeze(["osus-console", "osus-cli", "no-osus"]);
+export const DEFAULT_UPDATE_METHOD = "osus-console";
+/**
+ * Keys stored by earlier v2.3.0 builds. "osus" was written as the DEFAULT into every plan (the UI never
+ * persisted a choice), so it means "never chose" and maps to the default, the web console with the update
+ * service; both update-service methods share the same setup, so nothing is lost. "web" was the console
+ * through the update service; "cli" was the explicit-image procedure without it.
+ */
+export const LEGACY_UPDATE_METHODS = Object.freeze({ osus: "osus-console", web: "osus-console", cli: "no-osus" });
+export const normalizeUpdateMethod = (v) => (UPDATE_METHODS.includes(v) ? v : LEGACY_UPDATE_METHODS[v] || DEFAULT_UPDATE_METHOD);
+/** The methods that use a locally configured OpenShift Update Service. */
+export const OSUS_UPDATE_METHODS = Object.freeze(["osus-console", "osus-cli"]);
 export const STRATEGIES = Object.freeze(["standard", "cpo"]);
 /** How a plan's stages are mirrored by default (v2.3.0 UX: entered once, per plan). */
 export const MIRROR_METHODS = Object.freeze(["mirrorToDisk", "mirrorToMirror", "diskToMirror"]);
@@ -165,7 +184,7 @@ export const normalizePlan = (p) => {
     target: version(p?.target),
     strategy: oneOf(p?.strategy, STRATEGIES, "standard"),
     channelStrategy: oneOf(p?.channelStrategy, CHANNEL_STRATEGIES, "per-minor"),
-    method: oneOf(p?.method, UPDATE_METHODS, "osus"),
+    method: normalizeUpdateMethod(p?.method),
     graphSource: oneOf(p?.graphSource, ["public", "imported"], "public"),
     // One registry reference and mirroring method for the whole plan (v2.3.0 UX). A stored value that
     // is not a clean host[:port]/path (never credentials) is dropped rather than kept.

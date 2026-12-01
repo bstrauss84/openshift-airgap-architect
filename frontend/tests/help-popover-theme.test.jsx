@@ -128,6 +128,31 @@ describe("U11 help popover theme parity", () => {
     });
   }
 
+  // Owner decision (v2.3.0): the long-hint popover keeps an amber emphasis for **bold**
+  // structure words, themed per mode. Defect on the plain-bold baseline: `strong` used
+  // `color: inherit`, i.e. no emphasis colour at all.
+  for (const theme of ["light", "dark"]) {
+    it(`${theme}: **bold** emphasis is a themed amber token, distinct from body text, >= 4.5:1`, () => {
+      const STRONG = ".field-help-popover-content strong";
+      const raw = prop(theme, "color", [STRONG]);
+      expect(raw, "emphasis uses the popover-scoped token").toMatch(/var\(--help-emphasis\)/);
+      // Token is scoped to the popover (not a global body token).
+      const scoped = {
+        ...declsFor(".field-help-popover"),
+        ...(theme === "dark" ? declsFor('body[data-theme="dark"] .field-help-popover') : {})
+      };
+      const emphasis = resolve(scoped["--help-emphasis"], theme);
+      expect(emphasis).toMatch(/^#[0-9a-f]{6}$/i);
+      const panel = resolve(prop(theme, "background", [".field-help-popover-content"]), theme);
+      expect(contrast(emphasis, panel), `${theme} emphasis ${emphasis} on ${panel}`).toBeGreaterThanOrEqual(4.5);
+      expect(emphasis.toLowerCase()).not.toBe(bodyText(theme).toLowerCase());
+      // Amber hue: red > green > blue.
+      const [r, g, b] = rgb(emphasis);
+      expect(r > g && g > b, `${emphasis} is amber/brown`).toBe(true);
+      expect(Number(resolve(prop(theme, "font-weight", [STRONG]).replace(/var\((--[\w-]+)\)/, (_, n) => scoped[n]), theme))).toBeGreaterThanOrEqual(600);
+    });
+  }
+
   it("Close selectors out-rank the global .ghost theme rules (so they actually apply)", () => {
     // specificity (a,b,c): ids, classes/pseudo-classes/attributes, elements
     const spec = (s) => {

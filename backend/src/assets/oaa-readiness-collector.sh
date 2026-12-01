@@ -33,7 +33,9 @@
 #   --strategy standard|cpo   cpo = Control Plane Only (non-master pools are expected to be paused)
 #   --channel CHANNEL     the channel this update uses (informational)
 #   --risks none|A,B      conditional-update risks Architect's graph lists for this update
-#   --method osus|cli|console how the update is run (adds the OSUS item to the manual list)
+#   --method osus|console|no-osus  how the update is run: osus = command line with your OpenShift Update
+#                         Service, console = web console with it (both add the OSUS item to the manual
+#                         list), no-osus = without it (explicit release image); cli = earlier name of no-osus
 #   --format text|json|both   text = report only; json = bundle only (the default without
 #                         --target); both = report and bundle (the default with --target)
 #   --output FILE         bundle file name (default oaa-readiness-<time>.json)
@@ -80,7 +82,7 @@ VRE='^4\.[0-9]{1,2}\.[0-9]{1,3}$'
 [[ "$STRATEGY" =~ ^(standard|cpo)$ ]] || die_usage "--strategy must be standard or cpo."
 [ -z "$CHANNEL" ] || [[ "$CHANNEL" =~ ^[a-z]+-4\.[0-9]{1,2}$ ]] || die_usage "--channel must look like stable-4.21."
 [ -z "$RISKS" ] || [[ "$RISKS" =~ ^[A-Za-z0-9._-]+(,[A-Za-z0-9._-]+)*$ ]] || die_usage "--risks must be none or a comma-separated list of risk names."
-[ -z "$METHOD" ] || [[ "$METHOD" =~ ^(osus|cli|console)$ ]] || die_usage "--method must be osus, cli or console."
+[ -z "$METHOD" ] || [[ "$METHOD" =~ ^(osus|console|no-osus|cli)$ ]] || die_usage "--method must be osus, console or no-osus."
 [ -z "$FORMAT" ] && { [ -n "$TARGET" ] && FORMAT="both" || FORMAT="json"; }
 [[ "$FORMAT" =~ ^(text|json|both)$ ]] || die_usage "--format must be text, json or both."
 [ -z "$OUT" ] || [ "$FORMAT" != "text" ] || die_usage "--format text writes no bundle; drop the output file or use --format both."
@@ -384,7 +386,7 @@ def cut($n): if length > $n then .[0:$n] + "..." else . end;
 [ "etcd backup taken right before this update and copied off the cluster (cluster-backup.sh).",
   "Release \($T) content and its signature are in the mirror registry, and the cluster has the release signature ConfigMap (oc-mirror cluster-resources applied).",
   (if $minor then "Each installed operator supports 4.\($tm) (no declared maximum is not proof of support; check version-named channels such as stable-4.\($tm))." else empty end),
-  (if $method == "osus" then "The OpenShift Update Service answers and ClusterVersion upstream points to it." else empty end),
+  (if $method == "osus" or $method == "console" then "The OpenShift Update Service answers and ClusterVersion upstream points to it." else empty end),
   (if $strategy == "cpo" then "The paused-pool window fits the documented limit, and the cluster is entitled to EUS." else empty end)
 ] as $manual |
 

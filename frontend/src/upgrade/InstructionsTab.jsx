@@ -2,8 +2,8 @@
  * OpenShift Airgap Architect - Upgrade › 5 Update the cluster (v2.3.0 UX correction).
  *
  * Version-specific instructions for an ADMINISTRATOR to run — Architect never connects to,
- * changes or updates the cluster. OpenShift Update Service (recommended), CLI without OSUS, or
- * the web console, grouped by update, each citing the documentation of the minor it updates into.
+ * changes or updates the cluster. Web console or command line with your OpenShift Update Service
+ * (one shared setup), or without it (advanced), grouped by update, each citing the documentation of the minor it updates into.
  * The registry comes from the plan (entered once on Mirror); nothing is asked again.
  * Conditional updates get no executable update command.
  *
@@ -18,13 +18,21 @@
 import React, { useEffect, useState } from "react";
 import Button from "../components/Button.jsx";
 import Banner from "../components/Banner.jsx";
-import CollapsibleSection from "../components/CollapsibleSection.jsx";
 import { fetchInstructions, fetchReadiness, setClusterProgress } from "./upgradeApi.js";
 import { contentStateText } from "./stageStatus.jsx";
 import { downloadText } from "./ContentTab.jsx";
 
-const METHOD_LABEL = { osus: "OpenShift Update Service (recommended)", cli: "CLI without OSUS", web: "Web console" };
-const METHOD_KEYS = ["osus", "cli", "web"];
+// Update methods (v2.3.0): the backend names each one (label + "when to use it" description, the same words as the
+// transferred files). Web console with your OpenShift Update Service comes first and is the default.
+const METHOD_KEYS = ["osus-console", "osus-cli", "no-osus"];
+// Keys stored by earlier builds ("osus" was the default every plan carried; see backend upgradeState.js).
+const LEGACY_METHOD = { osus: "osus-console", web: "osus-console", cli: "no-osus" };
+export const methodKeysOf = (data) => { const keys = Object.keys(data?.methods || {}); return keys.length ? keys : METHOD_KEYS; };
+/** The method to show: the stored/chosen one (earlier keys mapped), else the first the backend offers. */
+export const resolveMethod = (data, stored) => { const keys = methodKeysOf(data); const k = LEGACY_METHOD[stored] || stored; return keys.includes(k) ? k : keys[0]; };
+const methodLabel = (data, k) => data?.methods?.[k]?.label || k;
+// The readiness collector's --method values (osus = command line with the update service).
+const COLLECTOR_METHOD = { "osus-console": "console", "osus-cli": "osus", "no-osus": "no-osus", osus: "osus", web: "console", cli: "no-osus" };
 
 function Command({ cmd }) {
   const [copied, setCopied] = useState(false);
@@ -89,7 +97,7 @@ export const readinessCommand = (hop, hopCount, method, strategy) => {
     "bash oaa-readiness-collector.sh",
     `--from ${hop.from}`, `--target ${hop.to}`, `--stage ${hop.index + 1}/${hopCount}`,
     /^[a-z]+-\d+\.\d+$/.test(hop.channel || "") ? `--channel ${hop.channel}` : null,
-    `--risks ${risks}`, `--method ${method === "web" ? "console" : method}`,
+    `--risks ${risks}`, COLLECTOR_METHOD[method] ? `--method ${COLLECTOR_METHOD[method]}` : null,
     strategy === "cpo" ? "--strategy cpo" : null,
     "--format text"
   ].filter(Boolean).join(" ");
@@ -97,7 +105,7 @@ export const readinessCommand = (hop, hopCount, method, strategy) => {
 
 export const instructionsMarkdown = (data, method, onlyHop = null) => {
   const m = data.methods[method];
-  const lines = [`# Update ${data.route.join(" → ")} — ${METHOD_LABEL[method]}`, "", "Instructions for an administrator to run. Architect never connects to, changes or updates the cluster.", "", ...(m.where ? [`**Where:** ${m.where}`, ""] : []), data.status.message, ""];
+  const lines = [`# Update ${data.route.join(" → ")} — ${methodLabel(data, method)}`, "", ...(m.description ? [m.description, ""] : []), "Instructions for an administrator to run. Architect never connects to, changes or updates the cluster.", "", ...(m.where ? [`**Where:** ${m.where}`, ""] : []), data.status.message, ""];
   const step = (s) => {
     lines.push(`- **${s.title}**${s.kind === "template" ? " (template)" : ""}`);
     if (s.body) lines.push(`  ${s.body}`);
@@ -122,12 +130,13 @@ export const instructionsMarkdown = (data, method, onlyHop = null) => {
   return lines.join("\n");
 };
 
-export default function InstructionsTab({ plan, onPlanChanged = () => {}, onGoToStep = null }) {
-  const [method, setMethod] = useState(plan.method || "osus");
+export default function InstructionsTab({ plan, onPlanChanged = () => {}, onGoToStep = null, readinessPanel = null }) {
+  const [chosenMethod, setMethod] = useState(plan.method || METHOD_KEYS[0]);
   const [data, setData] = useState(null);
   const [ready, setReady] = useState(null);
   const [error, setError] = useState("");
-  const [shown, setShown] = useState(() => new Set());
+  // Owner QA final delta: one instruction section at a time (Set up once · Before updating · Update k of n · Finish).
+  const [section, setSection] = useState(null);
   useEffect(() => {
     let cancelled = false;
     if (!plan.path) return undefined;
@@ -139,8 +148,11 @@ export default function InstructionsTab({ plan, onPlanChanged = () => {}, onGoTo
 
   const note = <p className="note upgrade-admin-note" role="note"><strong>Instructions for an administrator to run.</strong> Architect never connects to, changes or updates your cluster.</p>;
   if (!plan.path) return <section className="card"><h3>Update the cluster</h3>{note}<p className="subtle">Compute the update route first.</p></section>;
-  if (error) return <Banner variant="error">{error}</Banner>;
-  if (!data) return <div className="loading" role="status">Loading instructions…</div>;
+  // The readiness checks never depend on the instructions loading: they stay visible if instructions fail or load.
+  if (error) return <><Banner variant="error">{error}</Banner>{readinessPanel}</>;
+  if (!data) return <><div className="loading" role="status">Loading instructions…</div>{readinessPanel}</>;
+  const method = resolveMethod(data, chosenMethod);
+  const methodKeys = methodKeysOf(data);
   const m = data.methods[method];
   const stageFor = (release) => (plan.stageViews || []).find((s) => s.release === release) || null;
   const clusterVersion = plan.inventory?.clusterVersion?.version || null;
@@ -153,62 +165,104 @@ export default function InstructionsTab({ plan, onPlanChanged = () => {}, onGoTo
   const s = ready?.summary || {};
   const blockers = s.blocked || 0;
   const toCheck = (s.notChecked || 0) + (s.pending || 0) + (s.warnings || 0);
-  const isOpen = (i) => i === nextIndex || shown.has(i);
-  const toggleHop = (i) => setShown((x) => { const n = new Set(x); if (n.has(i)) n.delete(i); else n.add(i); return n; });
   const setupCount = m.setup.length;
+  // The sections, in the order the work happens. "Before updating" holds the one-time pre-update steps AND every
+  // readiness check, so they come before the operations they govern (they used to follow all the updates).
+  const sections = [
+    ...(setupCount ? [{ key: "setup", label: "Set up once" }] : []),
+    { key: "before", label: "Before updating" },
+    ...m.hops.map((h) => ({ key: `u${h.index}`, label: `Update ${h.index + 1} of ${m.hops.length}`, hop: h })),
+    { key: "finish", label: "Finish" }
+  ];
+  const defaultSection = allDone ? "finish" : nextIndex > 0 ? `u${nextIndex}` : setupCount ? "setup" : "before";
+  const active = sections.some((x) => x.key === section) ? section : defaultSection;
+  const activeIdx = sections.findIndex((x) => x.key === active);
+  const go = (k) => { setSection(k); setTimeout(() => document.getElementById(`upgrade-ins-nav-${plan.id}`)?.scrollIntoView?.({ block: "nearest" }), 0); };
+  const sectionState = (x) => (x.hop ? (stageFor(x.hop.to)?.clusterUpdated === "attested" ? "done" : x.hop.index === nextIndex ? "next" : "later") : null);
+  const nav = (
+    <nav className="upgrade-ins-nav" id={`upgrade-ins-nav-${plan.id}`} aria-label="Update instruction sections">
+      <ol className="upgrade-ins-nav-list">
+        {sections.map((x) => {
+          const st = sectionState(x);
+          return (
+            <li key={x.key}>
+              <button type="button" className={`upgrade-ins-nav-item${x.key === active ? " active" : ""}`} aria-current={x.key === active ? "step" : undefined} data-state={st || undefined} onClick={() => go(x.key)}>
+                {st === "done" ? <span aria-hidden="true">✓ </span> : st === "next" ? <span aria-hidden="true">● </span> : null}{x.label}{x.hop?.conditional ? <span className="upgrade-ins-nav-risk"> ⚠<span className="sr-only"> known risk</span></span> : null}{st === "done" ? <span className="sr-only"> (you marked it completed)</span> : st === "next" ? <span className="sr-only"> (next)</span> : null}
+              </button>
+            </li>
+          );
+        })}
+      </ol>
+      <span className="upgrade-ins-nav-moves">
+        <Button variant="tertiary" className="mini" disabled={activeIdx <= 0} onClick={() => go(sections[activeIdx - 1].key)}>Back</Button>
+        <Button variant="secondary" className="mini" disabled={activeIdx >= sections.length - 1} onClick={() => go(sections[activeIdx + 1].key)}>{activeIdx < sections.length - 1 ? `Next: ${sections[activeIdx + 1].label}` : "Next"}</Button>
+      </span>
+    </nav>
+  );
   return (
     <div className="upgrade-instructions">
       <section className="card upgrade-next-update" aria-labelledby={`upgrade-ins-${plan.id}`}>
         <div className="upgrade-card-head">
-          <h3 id={`upgrade-ins-${plan.id}`}>{allDone ? `All ${m.hops.length} updates marked completed` : `Next: update ${next.index + 1} of ${m.hops.length} — ${next.from} → ${next.to}`}</h3>
+          <h3 id={`upgrade-ins-${plan.id}`}>{allDone ? `All ${m.hops.length} updates marked completed (your statements)` : `Next: update ${next.index + 1} of ${m.hops.length} — ${next.from} → ${next.to}`}</h3>
         </div>
         {note}
+        {(() => {
+          // Safety review (owner QA final delta): a completion statement is the administrator's word, never cluster
+          // verification, and it unlocks nothing. Say so when statements outrun what this server recorded.
+          const ahead = m.hops.filter((h) => stageFor(h.to)?.clusterUpdated === "attested" && !["in-registry-unverified", "registry-verified"].includes(stageFor(h.to)?.content?.state));
+          return ahead.length ? <p className="note warning upgrade-statement-ahead" role="note">Marked completed by you, but this server has no record of {ahead.length === 1 ? "that update's" : "those updates'"} content being loaded into the registry: {ahead.map((h) => `update ${h.index + 1} (${h.to})`).join(", ")}. These are statements only — Architect never checks the cluster, and a statement does not skip any readiness or content step.</p> : null;
+        })()}
         {!allDone ? (
           <p className="upgrade-next-status" role="status">
             <strong>Before you start:</strong>{" "}
             {ready ? <>{blockers ? <span className="upgrade-badge" data-state="BLOCKED">{blockers} blocker{blockers === 1 ? "" : "s"}</span> : <span className="upgrade-badge" data-state="VERIFIED">no blockers</span>} {toCheck ? <span className="upgrade-badge" data-state="NOT_CHECKED">{toCheck} to check</span> : null}</> : "…"}
-            {" "}<span className="subtle">(each update's “1 · Before you start” lists them; every check is under “Before updating the cluster” below)</span>
+            {" "}<span className="subtle">(each update's “1 · Before you start” lists them; every check is in the “Before updating” section)</span>
           </p>
         ) : null}
-        {!allDone && nextIndex === 0 && (setupCount || m.before.length) ? <p className="subtle">First time: do <strong>Set up once</strong>{m.before.length ? <> and <strong>Before the first update</strong></> : null} (below) before update 1.</p> : null}
+        {!allDone && nextIndex === 0 ? <p className="subtle">First time: {setupCount ? <><strong>Set up once</strong>, then </> : null}<strong>Before updating</strong>, then each update in order — one section at a time below.</p> : null}
         <div className="upgrade-method-switch" role="radiogroup" aria-label="Update method">
-          {METHOD_KEYS.map((k) => (
+          {methodKeys.map((k) => (
             <button key={k} type="button" role="radio" aria-checked={method === k} className={`upgrade-method-option${method === k ? " selected" : ""}`} onClick={() => setMethod(k)}
-              onKeyDown={(e) => { const i = METHOD_KEYS.indexOf(method); if (e.key === "ArrowRight") setMethod(METHOD_KEYS[(i + 1) % 3]); if (e.key === "ArrowLeft") setMethod(METHOD_KEYS[(i + 2) % 3]); }}>
-              {METHOD_LABEL[k]}
+              onKeyDown={(e) => { const n = methodKeys.length; const i = methodKeys.indexOf(method); if (e.key === "ArrowRight") setMethod(methodKeys[(i + 1) % n]); if (e.key === "ArrowLeft") setMethod(methodKeys[(i + n - 1) % n]); }}>
+              {methodLabel(data, k)}
             </button>
           ))}
         </div>
+        {m.description ? <p className="upgrade-method-description">{m.description}</p> : null}
         <p className="subtle">{m.note} Mirror registry in the commands: {registry ? <code>{registry}</code> : <em>not set — commands show a placeholder</em>}
           {onGoToStep && plan.kind !== "received" ? <> <Button variant="tertiary" className="mini" onClick={() => onGoToStep("mirror")}>{registry ? "Change" : "Set it"}</Button></> : null}</p>
         {m.where ? <p className="note upgrade-where"><strong>Where:</strong> {m.where}</p> : null}
         {m.cpo ? <Banner variant={m.cpo.state === "included" ? "info" : "warning"}>{m.cpo.message}</Banner> : null}
       </section>
 
-      {setupCount ? (
-        <CollapsibleSection title={`${method === "osus" ? "Set up once: OpenShift Update Service" : "Set up once"} (${setupCount} step${setupCount === 1 ? "" : "s"})`} subtitle="Done once, before the first update — not repeated for each update." defaultCollapsed>
+      {nav}
+      {active === "setup" ? (
+        <section className="card upgrade-ins-section" aria-labelledby={`upgrade-ins-setup-${plan.id}`}>
+          <h4 id={`upgrade-ins-setup-${plan.id}`}>{m.osus ? "Set up once: OpenShift Update Service" : "Set up once"} <span className="subtle">({setupCount} step{setupCount === 1 ? "" : "s"}; done once, before the first update — not repeated for each update)</span></h4>
           <ol className="upgrade-steps upgrade-setup-once">{m.setup.map((st) => <Step key={st.title} step={st} />)}</ol>
-        </CollapsibleSection>
+        </section>
       ) : null}
-      {m.before.length ? (
-        <CollapsibleSection title={`Before the first update (${m.before.length} step${m.before.length === 1 ? "" : "s"})`} subtitle="For example pausing MachineHealthChecks; done once." defaultCollapsed>
-          <ol className="upgrade-steps">{m.before.map((st) => <Step key={st.title} step={st} />)}</ol>
-        </CollapsibleSection>
+      {active === "before" ? (
+        <section className="card upgrade-ins-section" aria-labelledby={`upgrade-ins-before-${plan.id}`}>
+          <h4 id={`upgrade-ins-before-${plan.id}`}>Before updating the cluster</h4>
+          <p className="subtle">Done before update 1; each update repeats its own short check in “1 · Before you start”.</p>
+          {m.before.length ? <ol className="upgrade-steps">{m.before.map((st) => <Step key={st.title} step={st} />)}</ol> : null}
+        </section>
       ) : null}
-
-      {m.hops.map((hop) => {
+      {active === "before" && readinessPanel ? readinessPanel : null}
+      {m.hops.filter((hop) => active === `u${hop.index}`).map((hop) => {
         const stage = stageFor(hop.to);
         const [cstate, ctext] = contentStateText(stage?.content?.state);
         const done = stage?.clusterUpdated === "attested";
-        const open = isOpen(hop.index);
+        const open = true;
         return (
           <section className={`card upgrade-update${hop.index === nextIndex ? " upgrade-update-next" : ""}`} key={`${hop.from}-${hop.to}`} aria-labelledby={`upgrade-ins-hop-${plan.id}-${hop.index}`}>
             <div className="upgrade-update-head">
               <h4 id={`upgrade-ins-hop-${plan.id}-${hop.index}`}>Update {hop.index + 1} · {hop.from} → {hop.to} {hop.conditional ? <span className="upgrade-badge" data-state="WARNING">⚠ known risk</span> : null}</h4>
               <span className="upgrade-badge" data-state={done ? "ATTESTED" : hop.index === nextIndex ? "PENDING" : "NOT_CHECKED"}>{done ? "you marked it completed" : hop.index === nextIndex ? "next" : "later"}</span>
               <span className="upgrade-badge" data-state={cstate} title="The content this update needs, in your registry">content: {stage ? ctext : "no stage"}</span>
-              {hop.index !== nextIndex ? <Button variant="tertiary" className="mini" aria-expanded={open} onClick={() => toggleHop(hop.index)}>{open ? "Hide" : "Show"}</Button> : null}
             </div>
+            {!allDone && hop.index > nextIndex ? <p className="note upgrade-preview-later" role="note">Preview: update {nextIndex + 1} is next. Reading this update marks nothing completed.</p> : null}
             {open ? (
               <>
                 {(() => {
@@ -234,7 +288,7 @@ export default function InstructionsTab({ plan, onPlanChanged = () => {}, onGoTo
                           {blocked.map((c) => <li key={c.id}><span className="upgrade-badge" data-state="BLOCKED">✕ blocked</span> <strong>{c.title}:</strong> {c.detail}</li>)}
                           {contentTodo.map((c) => <li key={c.id}><span className="upgrade-badge" data-state="PENDING">to do</span> <strong>{c.title}:</strong> {c.detail}</li>)}
                           {warnings.map((c) => <li key={c.id}><span className="upgrade-badge" data-state="WARNING">⚠</span> <strong>{c.title}:</strong> {c.detail}</li>)}
-                          {unchecked.length ? <li><span className="upgrade-badge" data-state="NOT_CHECKED">? {unchecked.length} not checked</span> Not checked is not ready: the readiness command below checks {unchecked.length - statements.length ? "most of them" : "none of them"}{statements.length ? `; ${statements.length} need${statements.length === 1 ? "s" : ""} your statement (${statements.map((c) => c.title).join(", ")})` : ""}. <Button variant="tertiary" className="mini" onClick={() => document.getElementById(`upgrade-ready-cluster-${plan.id}`)?.scrollIntoView?.({ block: "start" })}>Open every check</Button></li> : null}
+                          {unchecked.length ? <li><span className="upgrade-badge" data-state="NOT_CHECKED">? {unchecked.length} not checked</span> Not checked is not ready: the readiness command below checks {unchecked.length - statements.length ? "most of them" : "none of them"}{statements.length ? `; ${statements.length} need${statements.length === 1 ? "s" : ""} your statement (${statements.map((c) => c.title).join(", ")})` : ""}. <Button variant="tertiary" className="mini" onClick={() => { setSection("before"); setTimeout(() => document.getElementById(`upgrade-ready-cluster-${plan.id}`)?.scrollIntoView?.({ block: "start" }), 50); }}>Open every check</Button></li> : null}
                           {!blocked.length && !contentTodo.length && !warnings.length && !unchecked.length && ready ? <li><span className="upgrade-badge" data-state="VERIFIED">no open checks</span></li> : null}
                         </ul>
                         {before.length ? <ol className="upgrade-steps upgrade-ops-before">{before.map((st) => <Step key={st.title} step={st} />)}</ol> : null}
@@ -261,7 +315,13 @@ export default function InstructionsTab({ plan, onPlanChanged = () => {}, onGoTo
           </section>
         );
       })}
-      {m.after.length ? <CollapsibleSection title="After the last update" subtitle={`${m.after.length} step${m.after.length === 1 ? "" : "s"}`} defaultCollapsed={!allDone}><ol className="upgrade-steps">{m.after.map((st) => <Step key={st.title} step={st} />)}</ol></CollapsibleSection> : null}
+      {active === "finish" ? (
+        <section className="card upgrade-ins-section" aria-labelledby={`upgrade-ins-finish-${plan.id}`}>
+          <h4 id={`upgrade-ins-finish-${plan.id}`}>Finish: after the last update</h4>
+          {m.after.length ? <ol className="upgrade-steps">{m.after.map((st) => <Step key={st.title} step={st} />)}</ol> : <p className="subtle">Nothing more is needed after the last update.</p>}
+        </section>
+      ) : null}
+      {activeIdx < sections.length - 1 ? <div className="actions upgrade-ins-next"><Button variant="secondary" onClick={() => go(sections[activeIdx + 1].key)}>Next: {sections[activeIdx + 1].label}</Button></div> : null}
       <p className="subtle upgrade-instructions-foot">
         Never used by these instructions: {data.never.join(", ")}.{" "}
         The offline transfer already carries these instructions (plan/instructions/).{" "}

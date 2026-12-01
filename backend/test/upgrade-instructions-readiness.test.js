@@ -90,20 +90,21 @@ const stagedPlan = async (patch = {}) => {
 };
 
 describe("instructions", () => {
-  test("three methods, OSUS recommended; no forbidden flag anywhere; CLI uses the graph digest; per-minor channel changes", async () => {
+  test("three methods, web console with OSUS recommended; no forbidden flag anywhere; CLI uses the graph digest; per-minor channel changes", async () => {
     const plan = await stagedPlan();
     const r = await api("GET", `/api/upgrade/plans/${plan.id}/instructions?registry=mirror.example.com:8443/ocp`);
     assert.equal(r.status, 200, JSON.stringify(r.json));
     const ins = r.json;
-    assert.deepEqual(Object.keys(ins.methods).sort(), ["cli", "osus", "web"]);
-    assert.equal(ins.methods.osus.recommended, true);
+    // v2.3.0 method restructure (intentional): keys name the update service and the interface; the console is first.
+    assert.deepEqual(Object.keys(ins.methods), ["osus-console", "osus-cli", "no-osus"]);
+    assert.equal(ins.methods["osus-console"].recommended, true);
     for (const f of FORBIDDEN) assert.equal(allCommands(ins).includes(f), false, `never ${f}`);
-    const cliStarts = ins.methods.cli.hops.flatMap((h) => h.steps.flatMap((s) => s.commands || [])).filter((c) => c.label === "Start the update").map((c) => c.text);
+    const cliStarts = ins.methods["no-osus"].hops.flatMap((h) => h.steps.flatMap((s) => s.commands || [])).filter((c) => c.label === "Start the update").map((c) => c.text);
     assert.equal(cliStarts.length, 3);
     for (const c of cliStarts) assert.match(c, /^oc adm upgrade --allow-explicit-upgrade --to-image mirror\.example\.com:8443\/ocp\/openshift\/release-images@sha256:[a-f0-9]{64}$/);
-    const osusStarts = ins.methods.osus.hops.flatMap((h) => h.steps.flatMap((s) => s.commands || [])).filter((c) => c.label === "Start the update").map((c) => c.text);
+    const osusStarts = ins.methods["osus-cli"].hops.flatMap((h) => h.steps.flatMap((s) => s.commands || [])).filter((c) => c.label === "Start the update").map((c) => c.text);
     assert.deepEqual(osusStarts, ["oc adm upgrade --to=4.20.44", "oc adm upgrade --to=4.21.40", "oc adm upgrade --to=4.22.22"]);
-    const channelCmds = ins.methods.osus.hops.flatMap((h) => h.steps.flatMap((s) => s.commands || [])).filter((c) => c.label === "Set the channel").map((c) => c.text);
+    const channelCmds = ins.methods["osus-cli"].hops.flatMap((h) => h.steps.flatMap((s) => s.commands || [])).filter((c) => c.label === "Set the channel").map((c) => c.text);
     assert.deepEqual(channelCmds, ["oc adm upgrade channel stable-4.20", "oc adm upgrade channel stable-4.21", "oc adm upgrade channel stable-4.22"]);
     assert.match(ins.tieBreakNote, /not a safety ranking/);
     assert.equal(ins.status.state === "ready-to-proceed", false, "without evidence the procedure is conditional");
@@ -114,7 +115,7 @@ describe("instructions", () => {
     const ins = (await api("GET", `/api/upgrade/plans/${plan.id}/instructions`)).json;
     const text = JSON.stringify(ins);
     assert.equal(text.includes("/5.0/"), false);
-    for (const hop of ins.methods.osus.hops) {
+    for (const hop of ins.methods["osus-cli"].hops) {
       const minor = hop.to.split(".").slice(0, 2).join(".");
       for (const d of hop.docs) assert.ok(d.url.startsWith(`https://docs.redhat.com/en/documentation/openshift_container_platform/${minor}/html/`), d.url);
     }
@@ -130,15 +131,15 @@ describe("instructions", () => {
     const solved = await api("POST", `/api/upgrade/plans/${p.id}/solve`, { route: [c.from, c.to] });
     assert.equal(solved.status, 200, JSON.stringify(solved.json));
     const ins = (await api("GET", `/api/upgrade/plans/${p.id}/instructions`)).json;
-    for (const m of ["osus", "cli", "web"]) {
+    for (const m of ["osus-console", "osus-cli", "no-osus"]) {
       const hop = ins.methods[m].hops[0];
       assert.equal(hop.conditional, true);
       const cmds = hop.steps.flatMap((s) => s.commands || []).map((x) => x.text);
       assert.equal(cmds.some((t) => /oc adm upgrade --to|--to-image/.test(t)), false, m);
       // The read-only evaluation needs the update service (owner audit, item 10): OSUS gets the command;
       // the CLI method says the risks must be reviewed by hand; the console names its own view.
-      if (m === "osus") assert.ok(cmds.includes(`oc adm upgrade recommend --version ${c.to}`));
-      else assert.match(hop.steps.find((s) => s.kind === "risk").body, m === "cli" ? /no conditional-update data/ : /Include versions with known issues/);
+      if (m === "osus-cli") assert.ok(cmds.includes(`oc adm upgrade recommend --version ${c.to}`));
+      else assert.match(hop.steps.find((s) => s.kind === "risk").body, m === "no-osus" ? /no conditional-update data/ : /Include versions with known issues/);
       assert.ok(hop.steps.find((s) => s.kind === "risk").risks.length > 0);
     }
     const readiness = (await api("GET", `/api/upgrade/plans/${p.id}/readiness`)).json;
@@ -150,9 +151,9 @@ describe("instructions", () => {
   test("Control Plane Only steps are withheld until their prerequisites are verified or attested", async () => {
     const plan = await stagedPlan({ channelPolicy: "eus", strategy: "cpo" });
     let ins = (await api("GET", `/api/upgrade/plans/${plan.id}/instructions`)).json;
-    assert.equal(ins.methods.osus.cpo.state, "withheld");
+    assert.equal(ins.methods["osus-cli"].cpo.state, "withheld");
     // Only the MachineHealthCheck pause (owner audit) remains before the updates; no pool is paused.
-    assert.deepEqual(ins.methods.osus.before.map((s) => s.title), ["Pause every MachineHealthCheck"]);
+    assert.deepEqual(ins.methods["osus-cli"].before.map((s) => s.title), ["Pause every MachineHealthCheck"]);
     assert.equal(allCommands(ins).includes("\"paused\":true"), false);
     const mcp = { kind: "List", items: [
       { kind: "MachineConfigPool", metadata: { name: "master" }, spec: { paused: false }, status: { conditions: [{ type: "Updated", status: "True" }, { type: "Degraded", status: "False" }] } },
@@ -161,7 +162,7 @@ describe("instructions", () => {
     assert.equal((await api("POST", `/api/upgrade/plans/${plan.id}/inventory`, { kind: "mcp", text: JSON.stringify(mcp) })).status, 200);
     for (const id of ["cpo-pause-window", "eus-entitlement", "operator-compat"]) assert.equal((await api("POST", `/api/upgrade/plans/${plan.id}/attest`, { checkId: id, attested: true })).status, 200);
     ins = (await api("GET", `/api/upgrade/plans/${plan.id}/instructions`)).json;
-    assert.equal(ins.methods.osus.cpo.state, "included");
+    assert.equal(ins.methods["osus-cli"].cpo.state, "included");
     assert.match(allCommands(ins), /\\"paused\\":true/);
   });
 

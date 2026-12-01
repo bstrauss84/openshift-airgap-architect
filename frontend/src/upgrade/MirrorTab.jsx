@@ -372,10 +372,12 @@ export default function MirrorTab({ plan, highSide, onPlanChanged, credentialKey
   const managed = useMemo(() => ({
     method,
     credentialKey,
+    // P0 (owner QA final delta): the plan's Mirror registry is the stage's destination unless the stage has its own.
+    registryUrl: plan.mirror?.registryUrl || "",
     settingsHint: received
       ? "The registry and its credentials come from “Load into your registry” on Receive & update (this plan’s settings)."
       : `${METHOD_NAME[method]}, the registry and the credentials come from the Mirror & export page (this plan’s settings).`
-  }), [method, credentialKey, received]);
+  }), [method, credentialKey, received, plan.mirror?.registryUrl]);
 
   if (!plan.path) {
     return (
@@ -409,7 +411,7 @@ export default function MirrorTab({ plan, highSide, onPlanChanged, credentialKey
         <div className="field-grid upgrade-fields">
           <div className="field-control-stack">
             <FieldLabelWithInfo label="Mirror registry" hint={SEQ_REGISTRY_HINT}>
-              <input id={`upgrade-registry-${plan.id}`} type="text" autoComplete="off" spellCheck={false} value={registryDraft} placeholder="mirror.example.com:8443/ocp"
+              <input id={`upgrade-registry-${plan.id}`} type="text" autoComplete="off" spellCheck={false} value={registryDraft} placeholder="Not set (example: registry.example.com:8443/ocp)"
                 className={registryError ? "input-error" : ""} aria-invalid={registryError ? "true" : undefined} aria-describedby={registryError ? `upgrade-registry-err-${plan.id}` : undefined}
                 onChange={(e) => setRegistryDraft(e.target.value)} onBlur={commitRegistry} onKeyDown={(e) => { if (e.key === "Enter") commitRegistry(); }} disabled={running} />
             </FieldLabelWithInfo>

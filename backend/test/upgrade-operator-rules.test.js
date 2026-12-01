@@ -58,7 +58,7 @@ describe("per-operator guidance", () => {
     };
     const out = buildInstructions(plan, { readiness: { checks: [], summary: {} }, operators: ["odf-operator", "web-terminal"] });
     assert.equal(out.ok !== false, true, JSON.stringify(out).slice(0, 300));
-    const hop0 = out.methods.osus.hops[0];
+    const hop0 = out.methods["osus-cli"].hops[0];
     const before = hop0.steps.find((s) => /^Operators before updating to 4\.21/.test(s.title));
     const after = hop0.steps.find((s) => /^Operators after updating to 4\.21/.test(s.title));
     assert.ok(before && after, hop0.steps.map((s) => s.title).join(" | "));
@@ -74,7 +74,7 @@ describe("per-operator guidance", () => {
       stages: [{ id: "s1", release: "4.21.42", minor: "4.21" }, { id: "s2", release: "4.22.22", minor: "4.22" }]
     };
     const out = buildInstructions(plan, { readiness: { checks: [], summary: {} }, operators: ["odf-operator"] });
-    const hop1 = out.methods.osus.hops[1];
+    const hop1 = out.methods["osus-cli"].hops[1];
     const after = hop1.steps.find((s) => /^Operators after updating to 4\.22/.test(s.title));
     assert.ok(after, hop1.steps.map((s) => s.title).join(" | "));
     assert.equal(after.operatorRules.items[0].need, "recommended");

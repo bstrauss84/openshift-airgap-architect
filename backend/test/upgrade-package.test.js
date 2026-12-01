@@ -89,7 +89,7 @@ describe("package export", () => {
     assert.equal(res.status, 200);
     assert.equal(res.headers.get("content-type"), "application/zip");
     const buf = Buffer.from(await res.arrayBuffer());
-    const names = ["oaa-upgrade-package.json", "README.txt", "instructions/osus.md", "instructions/cli.md", "instructions/web.md", "stages/stage-1-4.20.44/imageset-config.yaml", "templates/updateservice.yaml", "readiness.json", "tools/ACQUIRE_TOOLS.md", "SHA256SUMS"];
+    const names = ["oaa-upgrade-package.json", "README.txt", "instructions/web-console-osus.md", "instructions/command-line-osus.md", "instructions/without-osus.md", "stages/stage-1-4.20.44/imageset-config.yaml", "templates/updateservice.yaml", "readiness.json", "tools/ACQUIRE_TOOLS.md", "SHA256SUMS"];
     for (const n of names) assert.ok(buf.includes(Buffer.from(`oaa-upgrade-${plan.id}/${n}`)), n);
     assert.equal(buf.includes(Buffer.from("aaaaaaaa-bbbb")), false);
     // Compressed members are not searchable; the readiness/notes guarantee is asserted on package.json above.

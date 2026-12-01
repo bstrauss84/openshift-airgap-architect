@@ -62,11 +62,15 @@ provenance are shown read-only inside Receive & update.
    transfer…** builds **one folder** to carry (A4a). History and options open in a dialog.
 4. **Receive & update** (disconnected side) — **Receive offline transfer…** (also in the Plans panel) checks the folder
    and opens the plan here, naming the folder it came from and the instructions inside it
-   (`plan/instructions/osus.md`, `cli.md`, `web.md`); each received stage is loaded into the registry; then
+   (`plan/instructions/web-console-osus.md`, `command-line-osus.md`, `without-osus.md`); each received stage is loaded into the registry; then
    **Next: update k of n**, each update one chronological checklist: **1 · Before you start** (blockers with their fix,
    what is still unchecked — never read as ready —, the Operator steps that come BEFORE the platform update, the
    read-only readiness command) · **2 · Update** · **3 · After the update** (the Operator steps that follow it, then
-   Confirm). Only the next update is expanded; **Show** opens a later one to read it without marking anything completed.
+   Confirm). The instructions show **one section at a time** — Set up once · Before updating (the one-time steps and every
+   readiness check, before the operations they govern) · Update k of n · Finish — with Back/Next and a navigator that
+   sticks under the steps while scrolling; opening a later update is a labelled preview that marks nothing completed.
+   A completion statement is the administrator's word only: it unlocks nothing, and the page warns when statements
+   run ahead of content this server recorded as loaded.
    Readiness evidence and statements can be added on the disconnected side (they stay on that server and never change
    the received transfer). Choose content on a received plan shows what each received stage carries, read from its
    verified configuration. One-time OSUS setup is its own collapsed "Set up once" section. On the connected side this
@@ -108,7 +112,7 @@ navigation only.
 
 **Cluster today**: architecture, current channel, current release. **Update to**:
 target release (only releases reachable through **recommended** updates;
-conditional-only ones appear only after **Show targets that need an update with a known risk**, the switch directly
+conditional-only ones appear only after **Include releases with known risks**, the switch directly
 under the Target release list, grouped as "Only via an update with a known risk"; it never changes the selection) and channel policy (**Stable**, guided default; **EUS**, which enables a
 Control Plane Only update from 4.20 to 4.22; **Fast**, advanced). Each disabled
 field says what it needs first. Then **Compute the update route**.
@@ -370,9 +374,18 @@ the browser.
 ### A5. Update the cluster
 
 **These are instructions for an administrator to run. Architect never connects
-to, changes or updates your cluster.** Choose **OpenShift Update Service
-(recommended)**, **CLI without OSUS** or **Web console**. The mirror registry in
-the commands is the plan's (shown, with **Change**); nothing is asked again.
+to, changes or updates your cluster.** Choose how the update is performed:
+**Web console (with your OpenShift Update Service)** (the default, suggested for
+administrators new to OpenShift updates), **Command line (with your OpenShift
+Update Service)**, or **Without OpenShift Update Service (advanced)** — each
+release image named by digest with `--allow-explicit-upgrade --to-image`, after
+its release signature ConfigMap is applied. The two update-service methods share
+one identical update service setup and differ only in how each update is started
+and confirmed (Red Hat: with a local OSUS "you can update by using the connected
+web console or CLI instructions"). Plans saved by earlier builds map `osus` and
+`web` to the web console method and `cli` to the method without the update
+service. The mirror registry in the commands is the plan's (shown, with
+**Change**); nothing is asked again.
 
 Steps are grouped: before the first update (including one-time OSUS setup), then
 one card per update. Each update card keeps three things apart: **content for

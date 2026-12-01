@@ -209,9 +209,12 @@ export default function MirroringRunPanel({ profile, onProfileChanged, onProfile
   // Managed: the plan's method, unless this stage cannot use it yet (e.g. disk to mirror before a transfer arrived).
   const managedModeUnavailable = Boolean(managed && availability[managed.method]);
   const mode = managed && !managedModeUnavailable ? managed.method : ownMode;
-  const [registryUrl, setRegistryUrl] = useState(profile.execution?.registryUrl || "");
-  // Managed: the plan propagates its registry into the stage; follow it when it changes.
-  useEffect(() => { if (managed) setRegistryUrl(profile.execution?.registryUrl || ""); }, [managed ? profile.execution?.registryUrl : null]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Managed (Upgrade): the stage's own registry if it has one, else the plan's Mirror registry — the same resolution the
+  // server applies (effectiveRegistry). Received stages never get the plan's registry written into them (owner QA
+  // final delta P0), so reading only the stage left "Load into registry" without a destination.
+  const managedRegistry = managed ? (profile.execution?.registryUrl || managed.registryUrl || "") : null;
+  const [registryUrl, setRegistryUrl] = useState(managed ? managedRegistry : profile.execution?.registryUrl || "");
+  useEffect(() => { if (managed) setRegistryUrl(managedRegistry); }, [managedRegistry]); // eslint-disable-line react-hooks/exhaustive-deps
   const [registryTouched, setRegistryTouched] = useState(false);
   const [overrideRegistry, setOverrideRegistry] = useState(false);
   const [ownMirrorSecret, setMirrorSecret] = useState("");

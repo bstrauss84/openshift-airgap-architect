@@ -5813,6 +5813,13 @@ body[data-theme="dark"] .field-info-icon:active {
   background: var(--card-bg);
   color: inherit;
   border: 1px solid var(--border-color);
+  /* Emphasis for **bold** structure words (phase 1: long-hint popover only).
+     Light: #92400e on #ffffff = 7.09:1. Dark: #fcd34d on #131e35 = 11.51:1. */
+  --help-emphasis: #92400e;
+  --help-emphasis-weight: 600;
+}
+body[data-theme="dark"] .field-help-popover {
+  --help-emphasis: #fcd34d;
 }
 .field-help-popover-content {
   padding: 12px 14px;
@@ -5828,8 +5835,8 @@ body[data-theme="dark"] .field-info-icon:active {
 }
 
 .field-help-popover-content strong {
-  font-weight: 700;
-  color: inherit;
+  font-weight: var(--help-emphasis-weight);
+  color: var(--help-emphasis);
 }
 .field-help-popover-actions {
   padding: 8px 12px;
@@ -8690,3 +8697,56 @@ body[data-theme="dark"] .upgrade-simulated-mirror { background: #2a1d05; color: 
    plan card in the Plans list is full width (short routes made narrower cards). */
 .upgrade-route-scan .upgrade-badge { white-space: normal; overflow-wrap: anywhere; max-width: 100%; text-align: left; border-radius: 8px; }
 .upgrade-plan-list .select-card { width: 100%; box-sizing: border-box; }
+/* Gate messages live in the footer (owner QA final delta): readable at every width, never under sticky layers. */
+.upgrade-step-footer { flex-wrap: wrap; row-gap: 6px; }
+.upgrade-step-footer .upgrade-step-blocker { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; text-align: right; color: var(--text-primary, inherit); }
+.upgrade-step-footer .upgrade-step-blocker:empty { display: none; }
+@media (max-width: 600px) { .upgrade-step-footer .upgrade-step-blocker { flex-basis: 100%; order: -1; text-align: left; } }
+/* Owner QA final delta: "Include releases with known risks" — one compact row under Target release. */
+.upgrade-cond-row { display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; row-gap: 2px; margin-top: 6px; }
+.upgrade-cond-row .switch-control { flex: 0 0 auto; }
+.upgrade-cond-row .field-label-row, .upgrade-cond-row label { margin: 0; font-weight: 500; font-size: 0.875rem; }
+.upgrade-cond-count { font-size: 0.8125rem; color: var(--text-secondary, inherit); white-space: nowrap; }
+/* The Target field takes two grid columns on desktop so its one-line known-risk row never wraps; Channel policy
+   stays beside it. One column (phones) is unchanged. */
+.upgrade-cond-row .field-label-with-info { width: auto; flex: 0 1 auto; }
+.upgrade-cond-row .field-label-line { font-size: 0.875rem; font-weight: 500; }
+@media (max-width: 480px) {
+  .upgrade-cond-row { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 8px; }
+  .upgrade-cond-row .upgrade-cond-count { grid-column: 2; }
+}
+/* Owner QA final delta: instruction section navigator (Receive & update). It sticks directly under the steps row once
+   scrolled past and releases when scrolled back; on this step the route strip does not stick, so the pinned layers
+   stay the same in number (step header, steps, navigator) instead of growing. */
+.upgrade-shell[data-step="update"] .upgrade-route-strip { position: static; }
+.upgrade-ins-nav {
+  position: sticky; top: calc(var(--mirroring-header-h, 0px) + var(--upgrade-tabs-h, 46px) - 1px); z-index: 3;
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px;
+  margin: 12px 0; padding: 6px 8px; background: #f5f6f8; border: 1px solid var(--border-color); border-radius: 8px;
+}
+body[data-theme="dark"] .upgrade-ins-nav { background: #0b1120; }
+.upgrade-ins-nav-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px; }
+.upgrade-ins-nav-item { padding: 4px 10px; border: 1px solid var(--border-color); border-radius: 999px; background: transparent; color: inherit; font-size: 0.8125rem; cursor: pointer; }
+.upgrade-ins-nav-item.active { border-color: var(--accent-path, #2563eb); background: var(--card-bg); font-weight: 700; box-shadow: inset 0 -2px 0 var(--accent-path, #2563eb); }
+.upgrade-ins-nav-item[data-state="done"] { color: var(--success-fg, #166534); }
+body[data-theme="dark"] .upgrade-ins-nav-item[data-state="done"] { color: #4ade80; }
+.upgrade-ins-nav-moves { display: inline-flex; gap: 6px; }
+.upgrade-method-description { margin: 4px 0 8px; font-size: 0.875rem; }
+@media (max-width: 600px) {
+  .upgrade-ins-nav { top: calc(var(--upgrade-tabs-h, 46px) - 1px); }
+  .upgrade-ins-nav-list { flex-wrap: nowrap; overflow-x: auto; width: 100%; }
+  .upgrade-ins-nav-item { white-space: nowrap; }
+  .upgrade-ins-nav-moves { width: 100%; justify-content: space-between; }
+}
+.upgrade-ins-nav-risk { color: var(--warning-fg, #92400e); font-weight: 700; }
+body[data-theme="dark"] .upgrade-ins-nav-risk { color: #fcd34d; }
+/* The Target field spans two columns only so its one-line known-risk row fits; the select itself keeps exactly one
+   column's width (half the span minus half the 16px grid gap), like every other select in the form (owner, 2026-12-01). */
+/* Known-risk row: an explicit full-width second grid row, so Target release and Channel policy share row 1 (desktop)
+   and the row sits directly under Target release on one column (phones). Both selects keep one column's width. */
+.upgrade-fields > .upgrade-cond-item { grid-column: 1 / -1; grid-row: 2; margin-top: -6px; }
+.upgrade-fields > .upgrade-cond-item:empty { display: none; }
+.upgrade-cond-item .upgrade-cond-row { margin-top: 0; }
+.upgrade-cond-item { display: flex; flex-direction: column; gap: 2px; }
+.upgrade-cond-selected { margin: 0; }
+.upgrade-cond-item .field-helper { font-size: 0.8125rem; color: var(--text-secondary, inherit); line-height: 1.35; }

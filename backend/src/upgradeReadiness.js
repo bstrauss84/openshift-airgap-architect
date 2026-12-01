@@ -15,6 +15,7 @@
  * Developed with AI assistance from Claude (Anthropic).
  */
 import { getMinorVersion } from "../../shared/versionUtils.js";
+import { OSUS_UPDATE_METHODS, normalizeUpdateMethod } from "./upgradeState.js";
 
 export const STATES = Object.freeze(["VERIFIED", "BLOCKED", "WARNING", "ATTESTED", "NOT_CHECKED", "PENDING"]);
 /**
@@ -253,7 +254,8 @@ export function evaluateReadiness(plan, { pathStatus = "none", stageViews = [], 
       ? `Every acknowledgement for leaving ${curMinor} was given (${relevant.map((g) => g.key).join(", ")}). Later minors' acknowledgements appear only after the cluster reaches them; collect again then.`
       : `The cluster requires no acknowledgement for leaving ${curMinor}. Later minors' acknowledgements appear only after the cluster reaches them; collect again then.`));
   } else if (reaches422) checks.push(attestedOr(plan, "admin-acks", "Administrator acknowledgements", "The 4.21 → 4.22 update can require an administrator acknowledgement (for example Azure and vSphere clusters without managed boot images). Check `oc get configmap admin-gates -n openshift-config-managed -o yaml` and give the required acknowledgements."));
-  if (plan.method === "osus") checks.push(attestedOr(plan, "osus-health", "OpenShift Update Service", "Confirm the update service answers and ClusterVersion's upstream points to it (see the OSUS instructions)."));
+  // Both update-service methods (web console and command line) rely on the same local OSUS; earlier builds stored "osus".
+  if (OSUS_UPDATE_METHODS.includes(normalizeUpdateMethod(plan.method))) checks.push(attestedOr(plan, "osus-health", "OpenShift Update Service", "Confirm the update service answers and ClusterVersion's upstream points to it (see the OSUS instructions)."));
 
   // Content in the disconnected registry, per stage.
   if (!stageViews.length) checks.push(check("content", "NOT_CHECKED", "Release content in the registry", "No stages prepared yet."));

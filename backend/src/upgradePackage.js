@@ -129,10 +129,17 @@ export const verifyPackageDocument = (text) => {
   return doc;
 };
 
-/** Human-readable instructions as Markdown (one file per method). */
+/**
+ * The instruction file of each update method in the package (plan/instructions/ in an offline transfer).
+ * Earlier v2.3.0 builds wrote osus.md (the update service, by command line), cli.md (without it) and web.md;
+ * the receive side still accepts those names (upgradeTransfer.js).
+ */
+export const INSTRUCTION_FILES = Object.freeze({ "osus-console": "web-console-osus.md", "osus-cli": "command-line-osus.md", "no-osus": "without-osus.md" });
+
+/** Human-readable instructions as Markdown (one file per method), titled with the method's own label. */
 export const instructionsMarkdown = (ins, method) => {
   const m = ins.methods[method];
-  const lines = [`# ${method === "osus" ? "OpenShift Update Service (recommended)" : method === "cli" ? "CLI without the OpenShift Update Service" : "Web console"}: ${ins.route.join(" → ")}`, "", `> ${ins.status.message}`, `> Cluster readiness: ${ins.status.clusterReadiness}.`, `> ${ins.tieBreakNote}`, "", m.note, ""];
+  const lines = [`# ${m.label}: ${ins.route.join(" → ")}`, "", m.description, "", `> ${ins.status.message}`, `> Cluster readiness: ${ins.status.clusterReadiness}.`, `> ${ins.tieBreakNote}`, "", m.note, "", ...(m.where ? [`Where: ${m.where}`, ""] : [])];
   const step = (s, n) => {
     lines.push(`### ${n}. ${s.title}`, "");
     if (s.body) lines.push(s.body, "");

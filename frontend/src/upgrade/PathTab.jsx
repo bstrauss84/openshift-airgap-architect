@@ -58,6 +58,15 @@ export function Freshness({ graph, label = "Graph", compact = false }) {
   );
 }
 
+/** Behind the help icon of "Include releases with known risks" (kept out of the always-visible layout). */
+const COND_TARGETS_HINT = `Some newer releases can be reached only through an update Red Hat lists with a **known risk** (a conditional update).
+
+**What turning it on does:** those releases are added to Target release, in their own group "Only via an update with a known risk". Your current choice does not change.
+
+**Who a known risk applies to:** often only some clusters (a platform, a configuration). The route shows each risk, how to check whether it applies to your cluster, and what to do.
+
+**What Architect never does:** select or force such an update for you.`;
+
 export default function PathTab({ plan, supportedMinors, highSide, onPlanChanged }) {
   const [graphs, setGraphs] = useState({});
   const [busy, setBusy] = useState("");
@@ -195,7 +204,7 @@ export default function PathTab({ plan, supportedMinors, highSide, onPlanChanged
       // on its heading; instant when the user prefers reduced motion; never again unless Compute is pressed again.
       setRevealRoute((n) => n + 1);
     } catch (err) {
-      const conditionalHint = err.payload?.conditionalAvailable ? " A route exists only through conditional updates; turn on “Show targets that need an update with a known risk” under Target release to see it." : "";
+      const conditionalHint = err.payload?.conditionalAvailable ? " A route exists only through conditional updates; turn on “Include releases with known risks” under Target release to see it." : "";
       setError(`${err.message}${conditionalHint}`);
     } finally {
       setBusy("");
@@ -287,23 +296,21 @@ export default function PathTab({ plan, supportedMinors, highSide, onPlanChanged
               {/* Owner finding U01: the reveal sits directly under the Target select (it used to sit below Channel policy,
                   so the user scrolled down to turn it on and back up to choose). One control; turning it on or off never
                   changes the selected target. */}
-              {targets && (conditionalTargets.length || reviewOn) ? (
-                <div className="field-helper upgrade-cond-toggle">
-                  <Switch id={`upgrade-cond-${plan.id}`} checked={reviewOn} disabled={readOnly} onChange={(on) => save({ conditionalReview: { enabled: on, acknowledgedRisks: [] } })} aria-label="Show targets that need an update with a known risk" />
-                  <span className="upgrade-cond-toggle-text">
-                    <label htmlFor={`upgrade-cond-${plan.id}`}>
-                      {!conditionalTargets.length
-                        ? "No other target needs an update with a known risk."
-                        : reviewOn
-                          ? <>Showing <strong>{conditionalTargets.length} more target{conditionalTargets.length === 1 ? "" : "s"}</strong> listed under “Only via an update with a known risk”.</>
-                          : <>Not listed? Show <strong>{conditionalTargets.length} more target{conditionalTargets.length === 1 ? "" : "s"}</strong> reachable only through an update Red Hat lists with a known risk.</>}
-                    </label>
-                    {conditionalTargets.length ? <span className="subtle"> A known risk can apply to only some clusters; Architect shows it and never forces the update.</span> : null}
-                  </span>
-                </div>
-              ) : targets?.length ? <span className="field-helper">No other target needs an update with a known risk: every newer release here is on a recommended route.</span> : null}
-              {(() => { const sel = conditionalTargets.find((t) => t.version === plan.target); return sel ? <span className="field-helper">Reached through an update with a known risk that applies to {sel.alwaysRisk ? "every cluster" : "only some clusters"} — see Route below.</span> : null; })()}
             </div>
+          </div>
+          {/* Owner, 2026-12-01: a full-width grid item placed directly under Target release (CSS order on phones), so
+              Target and Channel policy both keep one column's width. */}
+          <div className="upgrade-cond-item">
+            {targets && (conditionalTargets.length || reviewOn) ? (
+              // Owner QA final delta: one compact row — switch, label, count, and the explanation behind the help
+              // icon (it used to wrap to about seven lines). Turning it on or off never changes the selected target.
+              <div className="upgrade-cond-row">
+                <Switch id={`upgrade-cond-${plan.id}`} checked={reviewOn} disabled={readOnly} onChange={(on) => save({ conditionalReview: { enabled: on, acknowledgedRisks: [] } })} aria-label="Include releases with known risks" />
+                <FieldLabelWithInfo label="Include releases with known risks" hint={COND_TARGETS_HINT} />
+                <span className="upgrade-cond-count" aria-live="polite">{conditionalTargets.length ? `${conditionalTargets.length} more` : "none for this route"}</span>
+              </div>
+            ) : targets?.length ? <span className="field-helper upgrade-cond-none">No releases with known risks for this route.</span> : null}
+            {(() => { const sel = conditionalTargets.find((t) => t.version === plan.target); return sel ? <span className="field-helper upgrade-cond-selected">The selected target is reached through an update with a known risk that applies to {sel.alwaysRisk ? "every cluster" : "only some clusters"} — see Route below.</span> : null; })()}
           </div>
           <div className="field-control-stack">
             <FieldLabelWithInfo label="Channel policy" hint={POLICY_HINT}>
@@ -585,7 +592,7 @@ export function ConditionalTargetsNote({ current, targets, gates, reviewOn }) {
         </table>
         <p>A risk that applies only to matching clusters is evaluated by the cluster itself: <code>oc adm upgrade recommend --version &lt;target&gt;</code> shows whether the update is recommended for it (Receive &amp; update → Check readiness runs it for each update). Acknowledging a risk records your judgment; it never makes the update safe, and Architect never generates a command that forces a conditional update.</p>
       </details>
-      {!reviewOn ? <p>To choose one of them, turn on <strong>Show targets that need an update with a known risk</strong> under Target release.</p> : null}
+      {!reviewOn ? <p>To choose one of them, turn on <strong>Include releases with known risks</strong> under Target release.</p> : null}
     </div>
   );
 }

@@ -716,8 +716,8 @@ Update checks compare the installed application version with the newest publishe
   oc-mirror configuration (oc-mirror v2's own multi-channel calculation adds unplanned releases or fails for EUS pairs).
   Stages run through Mirroring's preflight and runs (mirror to disk, mirror to mirror, disk to mirror, transfers), alone
   or as a reviewed sequence that stops at the first failure.
-- **Instructions** for the OpenShift Update Service (recommended), the CLI without OSUS (by release digest) and the web
-  console, with documentation of the minor each step updates into. Never `--force`.
+- **Instructions** by update method: the web console or the command line with your own OpenShift Update Service (one
+  shared setup), or without it (advanced: each release image by digest, signatures applied first), with documentation of the minor each step updates into. Never `--force`.
 - **Readiness** from evidence only (optional read-only `oc get … -o json` imports); **artifacts** labelled validated,
   template or produced by a run; a **plan package** with verified offline import.
 

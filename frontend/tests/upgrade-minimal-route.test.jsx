@@ -110,3 +110,101 @@ describe("graph drag does not select text (owner Quick Start P1)", () => {
     expect(svg.getAttribute("class")).not.toMatch(/is-dragging/);
   });
 });
+
+// Owner QA (channel graph): drag felt ~2x too slow and a plain wheel did not zoom. The viewport below mirrors real
+// Chrome (972x420 CSS px, viewBox 700x600 for a tall lane), where the old drag moved content 0.5 px per pointer px.
+describe("graph pan speed and wheel zoom (owner QA)", () => {
+  const versions = [...Array.from({ length: 25 }, (_, i) => `4.22.${i}`), "4.21.40"];
+  const tall = { channel: "stable-4.22", arch: "amd64", versions, nodes: Object.fromEntries(versions.map((v) => [v, {}])), edges: [["4.21.40", "4.22.24"]], conditional: [] };
+  const RECT = { left: 0, top: 0, width: 972, height: 420, right: 972, bottom: 420, x: 0, y: 0 };
+  const setup = () => {
+    if (!window.PointerEvent) window.PointerEvent = class extends MouseEvent { constructor(t, i = {}) { super(t, i); this.pointerId = i.pointerId; } };
+    render(<UpgradeGraphView graph={tall} path={{ path: ["4.21.40", "4.22.24"], hops: [{ from: "4.21.40", to: "4.22.24" }] }} supportedMinors={["4.20", "4.21", "4.22"]} />);
+    const svg = screen.getByRole("group", { name: /update graph/ });
+    svg.getBoundingClientRect = () => RECT;
+    return svg;
+  };
+  const vb = (svg) => svg.getAttribute("viewBox").split(" ").map(Number);
+  // Independent meet mapping: CSS px per viewBox unit and the centring offsets.
+  const meet = ([, , w, h]) => { const s = Math.min(RECT.width / w, RECT.height / h); return { s, ox: (RECT.width - w * s) / 2, oy: (RECT.height - h * s) / 2 }; };
+  const contentAt = (box, cx, cy) => { const m = meet(box); return { x: box[0] + (cx - m.ox) / m.s, y: box[1] + (cy - m.oy) / m.s }; };
+  const wheel = (el, init) => { const e = new WheelEvent("wheel", { bubbles: true, cancelable: true, ...init }); act(() => { el.dispatchEvent(e); }); return e; };
+
+  it("a drag moves the content 2-4x the pointer distance, at every zoom level", () => {
+    const svg = setup();
+    expect(vb(svg)).toEqual([0, 0, 700, 600]);
+    for (const zoomClicks of [0, 3]) {
+      fireEvent.click(screen.getByRole("button", { name: "Fit" }));
+      for (let i = 0; i < zoomClicks; i++) fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
+      const before = vb(svg);
+      fireEvent.pointerDown(svg, { button: 0, clientX: 500, clientY: 200, pointerId: 1 });
+      fireEvent.pointerMove(svg, { clientX: 400, clientY: 170, pointerId: 1 });
+      fireEvent.pointerUp(svg, { pointerId: 1 });
+      const after = vb(svg);
+      const s = meet(before).s;
+      const fx = ((after[0] - before[0]) * s) / 100; // CSS px the content moved per pointer px
+      const fy = ((after[1] - before[1]) * s) / 30;
+      expect(fx).toBeGreaterThanOrEqual(2); expect(fx).toBeLessThanOrEqual(4);
+      expect(fy).toBeGreaterThanOrEqual(2); expect(fy).toBeLessThanOrEqual(4);
+    }
+  });
+
+  it("a plain wheel over the graph zooms around the cursor and is prevented (the page does not scroll)", () => {
+    const svg = setup();
+    const before = vb(svg);
+    const anchor = contentAt(before, 300, 150);
+    const e = wheel(svg, { deltaY: -100, clientX: 300, clientY: 150 });
+    expect(e.defaultPrevented).toBe(true);
+    const after = vb(svg);
+    expect(after[2]).toBeLessThan(before[2]); // zoomed in
+    expect(before[2] / after[2]).toBeLessThan(1.3); // a smooth step, not a jump
+    const still = contentAt(after, 300, 150);
+    expect(still.x).toBeCloseTo(anchor.x, 3);
+    expect(still.y).toBeCloseTo(anchor.y, 3);
+    // Wheel down zooms out again; Ctrl+wheel (trackpad pinch) still zooms and is prevented.
+    wheel(svg, { deltaY: 100, clientX: 300, clientY: 150 });
+    expect(vb(svg)[2]).toBeCloseTo(before[2], 3);
+    const pinch = wheel(svg, { deltaY: -20, ctrlKey: true, clientX: 300, clientY: 150 });
+    expect(pinch.defaultPrevented).toBe(true);
+    expect(vb(svg)[2]).toBeLessThan(before[2]);
+  });
+
+  it("a wheel outside the graph is left to the page", () => {
+    const svg = setup();
+    const before = svg.getAttribute("viewBox");
+    for (const el of [document.body, screen.getByRole("toolbar", { name: "Graph view controls" })]) {
+      const e = wheel(el, { deltaY: -100 });
+      expect(e.defaultPrevented).toBe(false);
+    }
+    expect(svg.getAttribute("viewBox")).toBe(before);
+    expect(screen.getByRole("note").textContent).not.toMatch(/Ctrl/);
+  });
+
+  it("zoom is clamped (0.4x to 6x) and Fit restores the initial view", () => {
+    const svg = setup();
+    for (let i = 0; i < 60; i++) wheel(svg, { deltaY: -100, clientX: 100, clientY: 100 });
+    expect(vb(svg)[2]).toBeCloseTo(700 / 6, 3);
+    for (let i = 0; i < 120; i++) wheel(svg, { deltaY: 100, clientX: 100, clientY: 100 });
+    expect(vb(svg)[2]).toBeCloseTo(700 / 0.4, 3);
+    fireEvent.pointerDown(svg, { button: 0, clientX: 500, clientY: 200, pointerId: 1 });
+    fireEvent.pointerMove(svg, { clientX: 300, clientY: 100, pointerId: 1 });
+    fireEvent.pointerUp(svg, { pointerId: 1 });
+    fireEvent.click(screen.getByRole("button", { name: "Fit" }));
+    expect(vb(svg)).toEqual([0, 0, 700, 600]);
+    fireEvent.keyDown(svg, { key: "+" });
+    expect(vb(svg)[2]).toBeLessThan(700);
+    fireEvent.keyDown(svg, { key: "0" });
+    expect(vb(svg)).toEqual([0, 0, 700, 600]);
+  });
+
+  it("a two-finger touch pinch zooms", () => {
+    const svg = setup();
+    fireEvent.pointerDown(svg, { button: 0, clientX: 400, clientY: 200, pointerId: 1, pointerType: "touch" });
+    fireEvent.pointerDown(svg, { button: 0, clientX: 500, clientY: 200, pointerId: 2, pointerType: "touch" });
+    fireEvent.pointerMove(svg, { clientX: 550, clientY: 200, pointerId: 2, pointerType: "touch" });
+    fireEvent.pointerUp(svg, { pointerId: 2 });
+    fireEvent.pointerUp(svg, { pointerId: 1 });
+    expect(vb(svg)[2]).toBeCloseTo(700 / 1.5, 3);
+    expect(svg.getAttribute("class")).not.toMatch(/is-dragging/);
+  });
+});

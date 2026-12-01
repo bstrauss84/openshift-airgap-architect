@@ -1,6 +1,14 @@
 /**
- * Disconnected update instructions (v2.3.0, RFC §9.1): OpenShift Update
- * Service (recommended), CLI without OSUS, and the web console.
+ * Disconnected update instructions (v2.3.0, RFC §9.1). Three methods, which keep
+ * the update-service BACKEND apart from the INTERFACE that performs each update:
+ *   osus-console  Web console, with your OpenShift Update Service (default)
+ *   osus-cli      Command line, with your OpenShift Update Service
+ *   no-osus       Without OpenShift Update Service (advanced): explicit release image
+ * The two update-service methods share ONE update-service setup (identical steps);
+ * they differ only in how each update is performed and confirmed. Red Hat's
+ * disconnected procedure (4.20–4.22): "If you have a local OpenShift Update Service,
+ * you can update by using the connected web console or CLI instructions instead of
+ * this procedure" (modules/update-restricted.adoc).
  *
  * Rules:
  *  - The cluster's Cluster Version Operator performs the update; Architect
@@ -13,7 +21,7 @@
  *  - A conditional hop gets no executable update command: its risk, any
  *    imported cluster evaluation, the administrator's recorded judgment and
  *    the version-matched documentation are shown instead.
- *  - The CLI path without OSUS uses the release digest from the update graph
+ *  - The path without OSUS uses the release digest from the update graph
  *    (`--to-image <registry>/…@sha256:…`), as the disconnected procedure
  *    requires, never a tag.
  *  - Commands carry the readiness checks still open ("run only after …");
@@ -28,6 +36,26 @@ import path from "node:path";
 import { operatorGuidanceForHop, GENERIC_OPERATOR_RULE } from "./upgradeOperatorRules.js";
 import { getMinorVersion } from "../../shared/versionUtils.js";
 import { canonicalDataRoot } from "./canonicalDataRoot.js";
+import { UPDATE_METHODS } from "./upgradeState.js";
+
+/**
+ * One label and one "when to use it" description per method, shared by the UI and the transferred
+ * Markdown so both use the same words.
+ */
+export const METHOD_INFO = Object.freeze({
+  "osus-console": {
+    label: "Web console (with your OpenShift Update Service)",
+    description: "Suggested if you are new to OpenShift updates: set up your own OpenShift Update Service once, then start and watch each update in the web console. The cluster offers only the updates the service recommends and shows each known risk."
+  },
+  "osus-cli": {
+    label: "Command line (with your OpenShift Update Service)",
+    description: "The same one-time update service setup, then each update is checked and started with oc adm upgrade. Use it if you prefer the command line or keep a record of the commands you ran."
+  },
+  "no-osus": {
+    label: "Without OpenShift Update Service (advanced)",
+    description: "Only when you cannot run an OpenShift Update Service in the disconnected network: you apply each release's signature ConfigMap and name each release image by its digest. The cluster cannot evaluate update risks for you."
+  }
+});
 
 let docsCache = null;
 export const loadUpgradeDocs = () => {
@@ -103,7 +131,7 @@ export function buildInstructions(plan, { readiness, registry = "", clusterResou
         cmd("Remove the local copy", "shred -u pull-secret.json || rm -f pull-secret.json")
       ] },
     { title: "Install the OpenShift Update Service Operator", doc: docRef("disconnected-osus", targetMinor), kind: "template",
-      body: "Mirror the cincinnati-operator package (channel v1) from the redhat-operator-index catalog (add it to a stage's operators), then install it from the CatalogSource oc-mirror created, using the Namespace, OperatorGroup and Subscription templates in the files. The template uses Manual approval, so nothing installs until you approve the InstallPlan; Architect never approves it.",
+      body: "Mirror the cincinnati-operator package (channel v1) from the redhat-operator-index catalog (add it to a stage's operators), then install it from the CatalogSource oc-mirror created, using the Namespace, OperatorGroup and Subscription templates in the files. The template uses Manual approval, so nothing installs until you approve the InstallPlan; Architect never approves it. In the web console instead: Operators → OperatorHub → OpenShift Update Service (from your mirrored Red Hat catalog) → Install, channel v1, namespace openshift-update-service; with Manual approval, Operators → Installed Operators → the pending InstallPlan → Approve.",
       commands: [
         cmd("Find the InstallPlan waiting for approval (read-only)", "oc get installplan -n openshift-update-service"),
         cmd("Approve it", "oc patch installplan <installplan-name> -n openshift-update-service --type merge -p '{\"spec\":{\"approved\":true}}'"),
@@ -112,13 +140,13 @@ export function buildInstructions(plan, { readiness, registry = "", clusterResou
     { title: "Provide the graph data", doc: docRef("disconnected-osus", targetMinor), kind: "info",
       body: plan.stages[0] ? `Only stage 1 (${plan.stages[0].release}) carries the update-graph image (graph: true): one image, openshift/graph-image:latest, holding Red Hat's whole public update graph as of when stage 1 was mirrored. It serves every stage, because the update service only offers releases that are in your registry. Load stage 1 into the registry first; when it is loaded (disk to mirror) or mirrored straight into the registry, oc-mirror writes cluster-resources/updateService.yaml naming it. Loading an older stage 1 archive later rolls the graph back; if the route was re-planned or Red Hat published new risks since, mirror stage 1 again. Without it, build the graph-data image as the documentation describes.` : "Prepare the stages first; stage 1 carries the update-graph image." },
     { title: "Create the UpdateService", doc: docRef("disconnected-osus", targetMinor), kind: "template",
-      body: "Use the updateService.yaml oc-mirror wrote when stage 1 was loaded (it names your registry and graph image), or the updateservice.yaml template in the plan files — not both: they create two UpdateServices with different names (update-service-oc-mirror and service). oc-mirror's file has no namespace, so apply it in openshift-update-service.",
+      body: "Use the updateService.yaml oc-mirror wrote when stage 1 was loaded (it names your registry and graph image), or the updateservice.yaml template in the plan files — not both: they create two UpdateServices with different names (update-service-oc-mirror and service). oc-mirror's file has no namespace, so apply it in openshift-update-service. In the web console instead: Operators → Installed Operators → OpenShift Update Service → Update Service → Create UpdateService (YAML view), paste that file; the name must be 63 characters or less.",
       commands: [
         cmd("Apply oc-mirror's UpdateService (in the update service's namespace)", `oc apply -n openshift-update-service -f ${clusterResources.s1 ? `${clusterResources.s1}/updateService.yaml` : "<stage-1 cluster-resources>/updateService.yaml"}`),
         cmd("Wait for the policy engine URI", "oc get updateservice -n openshift-update-service -o jsonpath='{.items[0].status.policyEngineURI}{\"\\n\"}'")
       ] },
     { title: "Point the cluster at the update service", doc: docRef("disconnected-osus", targetMinor), kind: "command",
-      body: "The Cluster Version Operator reads update recommendations from this upstream. The route's TLS certificate must be trusted (cluster-wide proxy trustedCA when it is not signed by a trusted CA).",
+      body: "The Cluster Version Operator reads update recommendations from this upstream. The route's TLS certificate must be trusted (cluster-wide proxy trustedCA when it is not signed by a trusted CA). In the web console instead: copy the UpdateService's Policy Engine URI from its details page, add /api/upgrades_info/v1/graph, then Administration → Cluster Settings → ClusterVersion details → YAML: set spec.upstream to that URL → Save.",
       commands: [
         cmd("Read the graph URL", "NAMESPACE=openshift-update-service; NAME=$(oc get updateservice -n $NAMESPACE -o jsonpath='{.items[0].metadata.name}'); POLICY_ENGINE_GRAPH_URI=\"$(oc -n $NAMESPACE get updateservice $NAME -o jsonpath='{.status.policyEngineURI}/api/upgrades_info/v1/graph{\"\\n\"}')\"; echo $POLICY_ENGINE_GRAPH_URI"),
         cmd("Set the upstream", "oc patch clusterversion version --type merge -p \"{\\\"spec\\\":{\\\"upstream\\\":\\\"${POLICY_ENGINE_GRAPH_URI}\\\"}}\""),
@@ -128,7 +156,7 @@ export function buildInstructions(plan, { readiness, registry = "", clusterResou
   ];
 
   const MHC_LIST = "oc get machinehealthcheck -n openshift-machine-api -o jsonpath='{.items[*].metadata.name}'";
-  const mhcStep = (when, method) => (method === "web"
+  const mhcStep = (when, method) => (method === "osus-console"
     ? { title: when === "before" ? "Pause every MachineHealthCheck" : "Resume the MachineHealthChecks", kind: "console", doc: docRef("performing", targetMinor),
       body: when === "before"
         ? "Documented prerequisite: nodes rebooting during the update must not be replaced. Compute → MachineHealthChecks → each one → Edit annotations → add cluster.x-k8s.io/paused (empty value) → Save."
@@ -137,10 +165,11 @@ export function buildInstructions(plan, { readiness, registry = "", clusterResou
       body: when === "before" ? "Documented prerequisite: nodes rebooting during the update must not be replaced. Resume them after the last update." : "After the last update, remove the pause so unhealthy machines are remediated again.",
       commands: [cmd(when === "before" ? "Pause them" : "Resume them", `for mhc in $(${MHC_LIST}); do oc -n openshift-machine-api annotate machinehealthcheck $mhc cluster.x-k8s.io/paused${when === "before" ? "=\"\"" : "-"}; done`)] });
   // Where the reader acts (owner item 10): named for every method.
+  const OC_WHERE = "Run these on a machine inside the disconnected network where oc is logged in to the cluster as cluster-admin, with an oc client of the target version (oc version --client). Commands marked read-only change nothing.";
   const WHERE = {
-    osus: "Run these on a machine inside the disconnected network where oc is logged in to the cluster as cluster-admin, with an oc client of the target version (oc version --client). Commands marked read-only change nothing.",
-    cli: "Run these on a machine inside the disconnected network where oc is logged in to the cluster as cluster-admin, with an oc client of the target version (oc version --client). Commands marked read-only change nothing.",
-    web: "Use the cluster's web console as cluster-admin. Two one-time steps (registry trust and the pull secret) have no console form: run them once from the OpenShift Update Service tab."
+    "osus-console": "Use the cluster's web console as cluster-admin for each update. The one-time update service setup is the same as for the command line: run its commands where oc is logged in to the cluster as cluster-admin (some steps also name their web console form; registry trust and the pull secret have none).",
+    "osus-cli": OC_WHERE,
+    "no-osus": OC_WHERE
   };
   const cpoMinors = path0.hops.map((h) => getMinorVersion(h.to));
   const cpoFrom = getMinorVersion(path0.path[0]);
@@ -158,15 +187,15 @@ export function buildInstructions(plan, { readiness, registry = "", clusterResou
     const prevChannel = i === 0 ? plan.currentChannel : path0.hops[i - 1].channel;
     const steps = [];
     let hopOperatorsAfter = null;
-    const docs = [docRef(method === "cli" ? "disconnected-no-osus" : method === "osus" ? "disconnected-osus" : "performing", minor), docRef("preparing", minor)].filter(Boolean);
+    const docs = [docRef(method === "no-osus" ? "disconnected-no-osus" : method === "osus-cli" ? "disconnected-osus" : "performing", minor), docRef("preparing", minor)].filter(Boolean);
     const requires = openIds.filter((id) => id === `content-${stage?.id}` || id === `signatures-${stage?.id}` || ["cvo-health", "cvo-upgradeable", "etcd-backup", "operator-compat", "mcp-health", "graph-freshness", "route", "current-version"].includes(id) || (id === "admin-acks" && minor === "4.22"));
     steps.push({ title: `Make the ${hop.to} content available to the cluster`, kind: "command",
       body: stage ? `Stage ${stage.id.slice(1)} must be in the registry (verified). Apply the cluster resources its disk-to-mirror or mirror-to-mirror run wrote: ImageDigestMirrorSet / ImageTagMirrorSet, the ${minor} CatalogSource, and the release signature ConfigMap.` : "Prepare this release as a stage first.",
       commands: stage ? [
-        method === "cli"
+        method === "no-osus"
           // Without the update service the UpdateService resource (written when the stage mirrored graph data) must not be applied: its CRD does not exist.
           ? cmd("Apply the stage's cluster resources (except updateService.yaml)", `find ${clusterResources[stage.id] || `<stage-${stage.id.slice(1)} cluster-resources directory>`} -maxdepth 1 -type f \\( -name '*.yaml' -o -name '*.json' \\) ! -name updateService.yaml -exec oc apply -f {} \\;`)
-          : method === "web"
+          : method === "osus-console"
             ? cmd("Apply the stage's cluster resources (or paste each file into the console's Import YAML (+) page)", `oc apply -f ${clusterResources[stage.id] || `<stage-${stage.id.slice(1)} cluster-resources directory>`}/`)
             : cmd("Apply the stage's cluster resources", `oc apply -f ${clusterResources[stage.id] || `<stage-${stage.id.slice(1)} cluster-resources directory>`}/`),
         cmd("Check they are in place (read-only)", "oc get imagedigestmirrorset,imagetagmirrorset && oc get catalogsource -n openshift-marketplace")
@@ -183,15 +212,15 @@ export function buildInstructions(plan, { readiness, registry = "", clusterResou
       hopOperatorsAfter = g.after.length ? { when: "after", items: g.after, unknown: [] } : null;
     }
     if (hop.conditional) {
-      const evaluate = method === "web"
+      const evaluate = method === "osus-console"
         ? "In the console, Administration → Cluster Settings → Select a version shows it only with “Include versions with known issues”, together with each risk and whether it applies to this cluster."
-        : method === "cli"
+        : method === "no-osus"
           ? "Without the update service the cluster has no conditional-update data to evaluate: review each risk below against your cluster yourself."
           : "With the update service in place, the cluster evaluates each risk itself (read-only command below; it needs a token login, not certificate authentication).";
       steps.push({ title: `${hop.from} → ${hop.to} is a conditional update`, kind: "risk", doc: docRef("conditional-updates", minor),
         body: `No executable update command is generated for a conditional update. ${evaluate} Follow the documentation. Acknowledging a risk here records your judgment; it does not make the update safe for your cluster.`,
         risks: hop.risks,
-        commands: method === "osus" ? [cmd("Evaluate on the cluster (read-only)", `oc adm upgrade recommend --version ${hop.to}`)] : [] });
+        commands: method === "osus-cli" ? [cmd("Evaluate on the cluster (read-only)", `oc adm upgrade recommend --version ${hop.to}`)] : [] });
       // Owner Quick Start verification: the operator steps after the update apply to a conditional update too, if the
       // administrator takes it (the early return used to drop them).
       if (hopOperatorsAfter) steps.push({ title: `Operators after updating to ${minor}`, kind: "info", doc: docRef("operators-admin", minor),
@@ -199,11 +228,11 @@ export function buildInstructions(plan, { readiness, registry = "", clusterResou
         operatorRules: hopOperatorsAfter });
       return { index: i, from: hop.from, to: hop.to, channel: hop.channel, kind: hop.kind, conditional: true, docs, steps };
     }
-    if (method === "web") {
+    if (method === "osus-console") {
       if (hop.channel !== prevChannel) steps.push({ title: `Set the channel to ${hop.channel}`, kind: "console", doc: docRef("performing", minor), body: `Administration → Cluster Settings → Details → Channel → ${hop.channel} → Save.`, requires });
       steps.push({ title: `Update to ${hop.to}`, kind: "console", doc: docRef("performing", minor), body: `Administration → Cluster Settings → Details → Select a version → ${hop.to} → Update. The list shows only what the cluster's update service recommends; ${hop.to} appears once the update service and stage ${stage?.id?.slice(1) || "?"} content are in place.`, requires });
       steps.push({ title: "Watch the update", kind: "console", doc: docRef("performing", minor), body: "Administration → Cluster Settings shows progress; Compute → MachineConfigPools shows node updates. Wait for Completed before the next step." });
-    } else if (method === "osus") {
+    } else if (method === "osus-cli") {
       if (hop.channel !== prevChannel) steps.push({ title: `Change the channel to ${hop.channel}`, kind: "command", doc: docRef("performing", minor), commands: [cmd("Set the channel", `oc adm upgrade channel ${hop.channel}`)], requires });
       steps.push({ title: `Update to ${hop.to}`, kind: "command", doc: docRef("performing", minor), requires,
         commands: [
@@ -221,7 +250,7 @@ export function buildInstructions(plan, { readiness, registry = "", clusterResou
         ] : [] });
       steps.push({ title: "Watch the update", kind: "command", doc: docRef("performing", minor), commands: [cmd("Status", "oc adm upgrade status"), cmd("Cluster version", "oc get clusterversion")] });
     }
-    steps.push(method === "web"
+    steps.push(method === "osus-console"
       ? { title: `Confirm ${hop.to} finished before going on`, kind: "console", doc: docRef("performing", minor),
         body: `Administration → Cluster Settings shows ${hop.to} with no update in progress; Compute → Nodes are all Ready; Compute → MachineConfigPools show Updated. Only then start the next update.` }
       : { title: `Confirm ${hop.to} finished before going on`, kind: "command", doc: docRef("performing", minor),
@@ -234,7 +263,7 @@ export function buildInstructions(plan, { readiness, registry = "", clusterResou
     return { index: i, from: hop.from, to: hop.to, channel: hop.channel, kind: hop.kind, conditional: false, docs, steps };
   });
 
-  const cliPrereqs = [
+  const noOsusPrereqs = [
     { title: "Apply the release signature ConfigMap of each stage", kind: "command", doc: docRef("disconnected-no-osus", targetMinor),
       body: "Without the update service the cluster must already hold each release's signature. oc-mirror writes it as cluster-resources/signature-configmap.json in every disk-to-mirror or mirror-to-mirror run.",
       commands: plan.stages.map((s) => cmd(`Stage ${s.id.slice(1)} (${s.release})`, `oc apply -f ${clusterResources[s.id] || `<stage-${s.id.slice(1)} cluster-resources>`}/signature-configmap.json`)) },
@@ -243,27 +272,25 @@ export function buildInstructions(plan, { readiness, registry = "", clusterResou
       commands: [cmd("Pause every MachineHealthCheck", "for mhc in $(oc get machinehealthcheck -n openshift-machine-api -o jsonpath='{.items[*].metadata.name}'); do oc -n openshift-machine-api annotate machinehealthcheck $mhc cluster.x-k8s.io/paused=\"\"; done")] }
   ];
 
-  // The console's own setup flows (owner item 10: the Web console tab used to repeat the OSUS CLI list).
-  const webSetup = [
-    { title: "One-time steps without a console form", doc: docRef("disconnected-osus", targetMinor), kind: "info",
-      body: "Registry trust and the global pull secret are set from the CLI: do steps 1 and 2 of the OpenShift Update Service tab once, then continue here." },
-    { title: "Install the OpenShift Update Service Operator", doc: docRef("disconnected-osus", targetMinor), kind: "console",
-      body: "Operators → OperatorHub → OpenShift Update Service (from your mirrored Red Hat catalog) → Install, channel v1, namespace openshift-update-service. With manual approval: Operators → Installed Operators → the pending InstallPlan → Approve." },
-    { title: "Create the UpdateService", doc: docRef("disconnected-osus", targetMinor), kind: "console",
-      body: `Operators → Installed Operators → OpenShift Update Service → Update Service → Create UpdateService (YAML view): paste stage 1's updateService.yaml${clusterResources.s1 ? ` (${clusterResources.s1}/updateService.yaml)` : " (from its cluster-resources directory)"}, which names your registry and graph-data image. The name must be 63 characters or less.` },
-    { title: "Point the cluster at the update service", doc: docRef("disconnected-osus", targetMinor), kind: "console",
-      body: "Copy the UpdateService's Policy Engine URI (its details page) and add /api/upgrades_info/v1/graph. Administration → Cluster Settings → ClusterVersion details → YAML: set spec.upstream to that URL → Save. If the route's certificate is not signed by a trusted CA, add it to the cluster-wide proxy's trustedCA first." }
-  ];
-
   const methods = {};
-  for (const method of ["osus", "cli", "web"]) {
+  const NOTE = {
+    "osus-console": "The web console updates through the cluster's update service, so the service is set up first (the same setup as for the command line). It cannot update to an explicit release image.",
+    "osus-cli": "The update service gives the cluster the same recommendations a connected cluster gets, including its own evaluation of conditional-update risks (oc adm upgrade recommend). The setup is the same as for the web console.",
+    "no-osus": "Use this when no OpenShift Update Service runs in the disconnected environment: each update names the exact release image by digest, and the cluster cannot evaluate conditional-update risks."
+  };
+  for (const method of UPDATE_METHODS) {
+    const osus = method !== "no-osus";
     methods[method] = {
       method,
-      recommended: method === "osus",
-      note: method === "web" ? "The web console updates through the cluster's update service, so the service is set up first (below). It cannot update to an explicit image." : method === "cli" ? "Use this when no OpenShift Update Service runs in the disconnected environment: each update names the exact release image by digest." : "Architect suggests this: the update service gives the cluster the same recommendations, including its own evaluation of conditional-update risks, that a connected cluster gets. Red Hat documents it and the CLI method as alternatives.",
+      label: METHOD_INFO[method].label,
+      description: METHOD_INFO[method].description,
+      osus,
+      recommended: method === "osus-console",
+      note: NOTE[method],
       where: WHERE[method],
-      setup: method === "osus" ? osusSetup : method === "web" ? webSetup : cliPrereqs,
-      before: [...(method === "cli" ? [] : [mhcStep("before", method)]), ...cpoSteps("before")],
+      // ONE update-service setup for both update-service methods (the same step objects).
+      setup: osus ? osusSetup : noOsusPrereqs,
+      before: [...(osus ? [mhcStep("before", method)] : []), ...cpoSteps("before")],
       hops: hopSteps(method),
       after: [...cpoSteps("after"), mhcStep("after", method)],
       cpo: cpoRequested ? (cpoAllowed

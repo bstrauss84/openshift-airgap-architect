@@ -120,7 +120,7 @@ export const stepBlocker = (plan, key) => {
   if (key === "content" && !plan.contentScope && !(plan.stageViews || []).some((v) => v.operatorsSelected)) return "Choose what each update mirrors (OpenShift releases only, or with Operators).";
   return null;
 };
-export function StepNav({ plan, tab, onGo, onExit }) {
+export function StepNav({ plan, tab, onGo, onExit, notice = "" }) {
   const steps = stepsFor(plan);
   const i = steps.findIndex(([k]) => k === tab);
   const prev = i > 0 ? steps[i - 1] : null;
@@ -130,7 +130,10 @@ export function StepNav({ plan, tab, onGo, onExit }) {
     <footer className="footer upgrade-step-footer" aria-label="Step navigation">
       {prev ? <button type="button" className="ghost" onClick={() => onGo(prev[0])}>Back</button> : <button type="button" className="ghost" onClick={onExit}>Return to Home</button>}
       <div className="footer-spacer" />
-      {blocker ? <span className="subtle upgrade-step-blocker" id="upgrade-next-blocker">{blocker}</span> : null}
+      {/* One place for every gate message (owner QA final delta): a locked step clicked in the stepper and a refused Next
+          both explain themselves here, in the always-visible footer. Under the sticky steps the message used to be
+          covered by the sticky route strip (and by the steps row once the page was scrolled). */}
+      <span className="upgrade-step-blocker" id="upgrade-next-blocker" role="status" aria-live="polite">{notice || blocker || ""}</span>
       {next ? <button type="button" className="primary" disabled={Boolean(blocker)} aria-describedby={blocker ? "upgrade-next-blocker" : undefined} onClick={() => onGo(next[0])}>Next: {next[1]}</button> : null}
     </footer>
   );
@@ -382,7 +385,7 @@ export default function UpgradeShell({ onExit, onOpenMirroring = null }) {
   const stageProfiles = deleteInfo?.stageProfiles || [];
   const running = stageProfiles.some((p) => p.running);
   return (
-    <div className="app-shell mirroring-shell upgrade-shell" ref={shellRef}>
+    <div className="app-shell mirroring-shell upgrade-shell" data-step={viewTab} ref={shellRef}>
       <a href="#upgrade-main" className="skip-link">Skip to main content</a>
       <header className="app-header">
         <div className="brand"><img className="brand-banner" src="/airgap-architect-banner.png" alt="Red Hat OpenShift Airgap Architect" /></div>
@@ -478,7 +481,6 @@ export default function UpgradeShell({ onExit, onOpenMirroring = null }) {
                                 );
                               })}
                             </div>
-                            {lockNotice ? <p className="upgrade-lock-notice" role="status">{lockNotice}</p> : null}
                             <RouteStrip plan={plan} />
                             <div className="upgrade-step-intro upgrade-help-line" aria-live="polite"><SideBadge side={STEP_SIDE[viewTab]} /> <span>{STEP_INTRO[viewTab]}</span> <FieldLabelWithInfo label="Terms" hint={GLOSSARY_HINT} /></div>
                             {planSteps.map(([k]) => (
@@ -506,7 +508,7 @@ export default function UpgradeShell({ onExit, onOpenMirroring = null }) {
                                             return root ? (
                                               <div className="upgrade-received-from">
                                                 <PathActions label="Received from" path={root} idPrefix={`upgrade-received-root-${plan.id}`} list={browseStorage} />
-                                                <p className="subtle upgrade-transfer-includes">In that folder: the update instructions <code>plan/instructions/osus.md</code>, <code>cli.md</code>, <code>web.md</code> (also shown below), the readiness script <code>plan/readiness/oaa-readiness-collector.sh</code> and <code>README-FIRST.txt</code>. Paths are relative to the folder, so it can be moved.</p>
+                                                <p className="subtle upgrade-transfer-includes">In that folder: the update instructions <code>plan/instructions/web-console-osus.md</code>, <code>command-line-osus.md</code>, <code>without-osus.md</code> (also shown below), the readiness script <code>plan/readiness/oaa-readiness-collector.sh</code> and <code>README-FIRST.txt</code>. Paths are relative to the folder, so it can be moved.</p>
                                               </div>
                                             ) : null;
                                           })()}
@@ -521,8 +523,10 @@ export default function UpgradeShell({ onExit, onOpenMirroring = null }) {
                                       <p className="note subtle upgrade-preview-note">Preview: on the disconnected side, <em>Receive offline transfer…</em> opens this plan here, ready to load the content and update the cluster.</p>
                                     )}
                                     {/* R01: the next update first; the readiness details it summarises come after it. */}
-                                    <InstructionsTab key={plan.id} plan={plan} onPlanChanged={onPlanChanged} onGoToStep={activateTab} />
-                                    <ReadinessTab key={`ready-${plan.id}`} part="cluster" plan={plan} onPlanChanged={onPlanChanged} credentialKey={credentialKey} onGoToStep={activateTab} />
+                                    {/* Owner QA final delta: the readiness checks live in the instructions' "Before updating" section,
+                                        before the operations they govern (they used to follow every update). */}
+                                    <InstructionsTab key={plan.id} plan={plan} onPlanChanged={onPlanChanged} onGoToStep={activateTab}
+                                      readinessPanel={<ReadinessTab key={`ready-${plan.id}`} part="cluster" plan={plan} onPlanChanged={onPlanChanged} credentialKey={credentialKey} onGoToStep={activateTab} />} />
                                   </>
                                 ) : null}
                               </div>
@@ -586,7 +590,7 @@ export default function UpgradeShell({ onExit, onOpenMirroring = null }) {
               />
             ) : null}
           </div>
-          {status === "ready" && plan ? <StepNav plan={plan} tab={viewTab} onGo={(k) => { setLockNotice(""); activateTab(k); }} onExit={onExit} /> : null}
+          {status === "ready" && plan ? <StepNav plan={plan} tab={viewTab} notice={lockNotice} onGo={(k) => { setLockNotice(""); activateTab(k); }} onExit={onExit} /> : null}
         </div>
       </div>
       <ToolsDrawer isOpen={toolsOpen} onClose={() => setToolsOpen(false)} theme={theme} setTheme={setTheme} onHome={onExit} workflowLabel="Upgrade" />

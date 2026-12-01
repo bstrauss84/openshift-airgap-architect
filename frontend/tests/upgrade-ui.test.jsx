@@ -11,7 +11,7 @@
  */
 import React from "react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, waitFor, fireEvent, within, cleanup } from "@testing-library/react";
+import { render, screen, waitFor, fireEvent, within, cleanup, act } from "@testing-library/react";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
@@ -177,7 +177,9 @@ describe("Path", () => {
     expect(within(target).queryByRole("option", { name: /4.22.1 ⚠ known risk/ })).toBeNull();
     // One line says how many targets need an update with a known risk and how to choose one. Owner review
     // 2026-11-20: no pooled risk table of OTHER targets' routes (those risks are not on the chosen route).
-    expect(within(target.closest(".field-control-stack")).getByText((_, el) => el?.tagName === "LABEL" && /Show 1 more target reachable only through an update Red Hat lists with a known risk/.test(el.textContent))).toBeInTheDocument();
+    // Owner QA final delta: one compact row — "Include releases with known risks" + the count; details behind the help icon.
+    expect(within(target.closest(".upgrade-fields")).getByRole("switch", { name: "Include releases with known risks" })).toHaveAttribute("aria-checked", "false");
+    expect(within(target.closest(".upgrade-fields")).getByText("1 more")).toBeInTheDocument();
     expect(screen.queryByRole("note", { name: "Why some targets need a conditional update" })).toBeNull();
     expect(screen.queryByText(/Which risks, and do they apply to my cluster/)).toBeNull();
     cleanup();
@@ -187,7 +189,7 @@ describe("Path", () => {
     await waitFor(() => expect(within(t2).getByRole("option", { name: /4.22.1 ⚠ known risk/ })).toBeInTheDocument());
   });
 
-  it("T07: drag pans the graph; Ctrl+wheel zooms; a plain wheel scrolls the page (not trapped)", () => {
+  it("T07: drag pans the graph; a wheel over the graph zooms (plain or Ctrl/pinch); a wheel elsewhere scrolls the page", () => {
     // jsdom has no PointerEvent; a MouseEvent with pointerId is what browsers deliver for mouse, pen and touch.
     if (!window.PointerEvent) window.PointerEvent = class extends MouseEvent { constructor(t, i = {}) { super(t, i); this.pointerId = i.pointerId; } };
     render(<UpgradeGraphView graph={GRAPH} path={basePlan().path} />);
@@ -199,13 +201,17 @@ describe("Path", () => {
     fireEvent.pointerUp(svg, { pointerId: 1 });
     const moved = svg.getAttribute("viewBox");
     expect(moved).not.toBe(before);
-    const plain = new WheelEvent("wheel", { deltaY: -100, bubbles: true, cancelable: true });
-    svg.dispatchEvent(plain);
-    expect(plain.defaultPrevented).toBe(false);
-    expect(svg.getAttribute("viewBox")).toBe(moved);
-    const pinch = new WheelEvent("wheel", { deltaY: -100, ctrlKey: true, bubbles: true, cancelable: true });
-    svg.dispatchEvent(pinch);
+    const plain = new WheelEvent("wheel", { deltaY: -100, clientX: 300, clientY: 200, bubbles: true, cancelable: true });
+    act(() => { svg.dispatchEvent(plain); });
+    expect(plain.defaultPrevented).toBe(true);
+    const zoomed = svg.getAttribute("viewBox");
+    expect(zoomed).not.toBe(moved);
+    const pinch = new WheelEvent("wheel", { deltaY: -100, ctrlKey: true, clientX: 300, clientY: 200, bubbles: true, cancelable: true });
+    act(() => { svg.dispatchEvent(pinch); });
     expect(pinch.defaultPrevented).toBe(true);
+    const outside = new WheelEvent("wheel", { deltaY: -100, bubbles: true, cancelable: true });
+    document.body.dispatchEvent(outside);
+    expect(outside.defaultPrevented).toBe(false);
     expect(screen.getByRole("button", { name: "Fit" })).toBeInTheDocument();
   });
   it("the channel graph has an accessible table and keyboard zoom", () => {
@@ -226,15 +232,19 @@ describe("Instructions and readiness", () => {
     ok: true, status: { state: "incomplete", message: "This procedure is conditional: 2 readiness check(s) are blocked or not checked (etcd-backup, cvo-health).", clusterReadiness: "not verified (no cluster evidence)" },
     target: "4.22.22", targetMinor: "4.22", route: ["4.20.14", "4.20.44"], selectedBy: "default-convention", tieBreakNote: "Among equally short recommended routes, the one with the highest release at each step is shown by convention. That is not a safety ranking; you may choose another route.",
     never: ["--force", "--allow-upgrade-with-warnings", "--allow-not-recommended", "oc adm upgrade accept"],
-    methods: Object.fromEntries(["osus", "cli", "web"].map((m) => [m, { method: m, recommended: m === "osus", note: `${m} note`, setup: m === "osus" ? [{ title: "Install the OpenShift Update Service Operator", kind: "command", commands: [] }] : [], before: [], after: [], cpo: null,
-      hops: [{ index: 0, from: "4.20.14", to: "4.20.44", channel: "stable-4.20", kind: "z-stream", conditional: false, docs: [], steps: [{ title: "Update to 4.20.44", kind: "command", requires: ["etcd-backup"], commands: [{ label: "Start the update", text: m === "cli" ? `oc adm upgrade --allow-explicit-upgrade --to-image r/openshift/release-images@sha256:${"b".repeat(64)}` : "oc adm upgrade --to=4.20.44" }], doc: { title: "Updating a cluster in a disconnected environment (OpenShift 4.20)", url: "https://docs.redhat.com/en/documentation/openshift_container_platform/4.20/html/disconnected_environments/updating-a-cluster-in-a-disconnected-environment", humanVerified: false } }] }] }]))
+    // v2.3.0 method restructure: the backend names each method (label + description); console with OSUS first.
+    methods: Object.fromEntries([["osus-console", "Web console (with your OpenShift Update Service)"], ["osus-cli", "Command line (with your OpenShift Update Service)"], ["no-osus", "Without OpenShift Update Service (advanced)"]].map(([m, label]) => [m, { method: m, label, description: `${m} description: when to use it`, osus: m !== "no-osus", recommended: m === "osus-console", note: `${m} note`, setup: m !== "no-osus" ? [{ title: "Install the OpenShift Update Service Operator", kind: "command", commands: [] }] : [], before: [], after: [], cpo: null,
+      hops: [{ index: 0, from: "4.20.14", to: "4.20.44", channel: "stable-4.20", kind: "z-stream", conditional: false, docs: [], steps: [{ title: "Update to 4.20.44", kind: "command", requires: ["etcd-backup"], commands: [{ label: "Start the update", text: m === "no-osus" ? `oc adm upgrade --allow-explicit-upgrade --to-image r/openshift/release-images@sha256:${"b".repeat(64)}` : "oc adm upgrade --to=4.20.44" }], doc: { title: "Updating a cluster in a disconnected environment (OpenShift 4.20)", url: "https://docs.redhat.com/en/documentation/openshift_container_platform/4.20/html/disconnected_environments/updating-a-cluster-in-a-disconnected-environment", humanVerified: false } }] }] }]))
   };
-  it("three methods, OSUS first; conditional status and open checks are spelled out", async () => {
+  it("three methods, web console with OSUS first (an old stored 'osus' key maps to it); conditional status and open checks are spelled out", async () => {
     sessionStorage.setItem("oaa.upgrade.step.v2", "update");
     mock(basePlan({ mirror: { registryUrl: "mirror.example.com:8443/ocp", method: "mirrorToDisk", catalogTag: "source" } }), { instructions: INS });
     render(<UpgradeShell onExit={() => {}} />);
     // v2.3.0 R05: the method is a plain (non-sticky) radio group, not a second sticky tab row.
-    expect(await screen.findByRole("radio", { name: "OpenShift Update Service (recommended)" })).toHaveAttribute("aria-checked", "true");
+    expect(await screen.findByRole("radio", { name: "Web console (with your OpenShift Update Service)" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getAllByRole("radio").map((r) => r.textContent)).toEqual(["Web console (with your OpenShift Update Service)", "Command line (with your OpenShift Update Service)", "Without OpenShift Update Service (advanced)"]);
+    // The backend's "when to use it" description is shown under the selector.
+    expect(screen.getByText("osus-console description: when to use it")).toBeInTheDocument();
     expect(document.querySelector(".upgrade-instructions .mirroring-tabs")).toBeNull();
     // R01: the next update leads, in the first viewport.
     expect(screen.getByRole("heading", { name: /^Next: update 1 of \d+ — / })).toBeInTheDocument();
@@ -248,11 +258,18 @@ describe("Instructions and readiness", () => {
     // The blocker counts lead ("Before you start"); the long status sentence is not repeated as a banner.
     expect(screen.getByText(/Before you start:/)).toBeInTheDocument();
     expect(screen.queryByText(/This procedure is conditional/)).toBeNull();
-    expect(screen.getByText(/First time: do/)).toBeInTheDocument();
+    expect(screen.getByText(/First time:/)).toBeInTheDocument();
     // R04: one-time setup is its own collapsible section (open while the first update is next).
-    expect(screen.getByRole("button", { name: /Expand Set up once: OpenShift Update Service \(1 step\)/ })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("radio", { name: "CLI without OSUS" }));
+    // Owner QA final delta: one instruction section at a time; a first-time plan opens "Set up once".
+    expect(screen.getByRole("heading", { name: /Set up once: OpenShift Update Service/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Set up once" })).toHaveAttribute("aria-current", "step");
+    fireEvent.click(screen.getByRole("radio", { name: "Without OpenShift Update Service (advanced)" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Update 1 of 1/ }));
     expect(screen.getByText(/--to-image r\/openshift\/release-images@sha256:/)).toBeInTheDocument();
+    expect(screen.getByText("no-osus description: when to use it")).toBeInTheDocument();
+    // Keyboard: ArrowRight from the last method wraps to the first.
+    fireEvent.keyDown(screen.getByRole("radio", { name: "Without OpenShift Update Service (advanced)" }), { key: "ArrowRight" });
+    expect(screen.getByRole("radio", { name: "Web console (with your OpenShift Update Service)" })).toHaveAttribute("aria-checked", "true");
     // Documentation provenance labels moved out of the task text (into the link's title).
     expect(screen.queryByText(/link not yet confirmed by a person/)).toBeNull();
   });
@@ -264,6 +281,10 @@ describe("Instructions and readiness", () => {
     // Mirror & export can be entered only with prepared stages (owner QA delta D01: the stepper uses Next's gate).
     mock(basePlan({ stages: [{ id: "s1", release: "4.20.44", minor: "4.20", profileId: "p-s1" }] }), { readiness });
     render(<UpgradeShell onExit={() => {}} />);
+    // Owner QA final delta: the readiness checks are in the "Before updating" instruction section.
+    // (Here the instructions do not load, so the checks show without the section navigator — never hidden.)
+    const beforeBtn = screen.queryByRole("button", { name: /^Before updating/ });
+    if (beforeBtn) fireEvent.click(beforeBtn);
     expect(await screen.findByText("✎ Your statement")).toBeInTheDocument();
     expect(screen.getAllByText("? Not checked").length).toBeGreaterThan(0);
     expect(screen.getByText(/Cluster readiness: not verified/)).toBeInTheDocument();

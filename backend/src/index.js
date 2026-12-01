@@ -80,7 +80,7 @@ import { SERVER_OWNED_SLICES, stripServerOwnedSlices, withServerOwnedSlices, wor
 import { normalizeUpgradeSlice, emptyUpgradeSlice, unknownUpgradeSchema, planCatalogTag } from "./upgradeState.js";
 import { registerUpgradeRoutes, upgradeImportSchema } from "./upgradeRoutes.js";
 import { stageRouteMismatch, stageSpecs, stageContentStatus, summarizeConfigChange, PROFILE_ARCH, stageProfileFor } from "./upgradeStages.js";
-import { buildPackageDocument, verifyPackageDocument, PackageError, toolAcquisition, instructionsMarkdown, exportableReadiness, PACKAGE_MAX_BYTES } from "./upgradePackage.js";
+import { buildPackageDocument, verifyPackageDocument, PackageError, toolAcquisition, instructionsMarkdown, INSTRUCTION_FILES, exportableReadiness, PACKAGE_MAX_BYTES } from "./upgradePackage.js";
 import { rootFolderName, stageFolder, stageDir, buildTransferManifest, readmeFirst, validateTransferManifest, parseRootSums, ROOT_PREFIX, MANIFEST_MAX_BYTES, SUMS_MAX_BYTES } from "./upgradeTransfer.js";
 import { evaluateReadiness } from "./upgradeReadiness.js";
 import { buildInstructions } from "./upgradeInstructions.js";
@@ -2614,8 +2614,10 @@ async function computeOcMirrorPreflight(state, bodyIn, opts = {}) {
       || destinationCredentialProblem({ mode, isMirroring, mirrorAuthSource, mirrorPullSecret, installSecret: state.credentials?.mirrorRegistryPullSecret });
     const mirrorSecretPresent = !problem;
     if (problem) {
-      blockers.push(problem);
-      fieldErrors.mirrorPullSecret = { severity: "blocker", message: problem };
+      // Where to enter them (owner QA final delta): an Upgrade stage takes them from its plan's settings.
+      const msg = opts.credentialsHint && !destinationAuth.error ? `${problem} ${opts.credentialsHint}` : problem;
+      blockers.push(msg);
+      fieldErrors.mirrorPullSecret = { severity: "blocker", message: msg };
     }
     if (mode === "diskToMirror") checks.auth = mirrorSecretPresent ? "present" : "missing";
     else if (!mirrorSecretPresent) checks.auth = "missing";
@@ -2624,7 +2626,10 @@ async function computeOcMirrorPreflight(state, bodyIn, opts = {}) {
   if (mode === "diskToMirror" || mode === "mirrorToMirror") {
     checks.registryUrl = registryUrl ? "non-empty" : "empty";
     if (!registryUrl) {
-      const msg = "Registry URL is required for this mode.";
+      // Name the missing value, the mode that needs it and where it is set (owner QA final delta P0). Mirror to disk —
+      // dry run included — never needs a destination registry (file:// only; verified on the shipped 4.22 binary).
+      const what = mode === "diskToMirror" ? "Disk to mirror (loading the received content into your registry)" : "Mirror to mirror";
+      const msg = `${what} needs a destination registry (host[:port]/path), and none is set. ${opts.registryHint || "Enter the destination registry for this run."}`;
       blockers.push(msg);
       fieldErrors.registryUrl = { severity: "blocker", message: msg };
     }
@@ -3323,7 +3328,7 @@ async function startOcMirrorRun(ctx) {
     return { status: 400, json: { error: "Workspace path is required." } };
   }
   if ((mode === "diskToMirror" || mode === "mirrorToMirror") && !registryUrl) {
-    return { status: 400, json: { error: "Registry URL is required for this mode." } };
+    return { status: 400, json: { error: "Disk to mirror and mirror to mirror need a destination registry (host[:port]/path), and none is set." } };
   }
   if (configSourceType === "external" && !configPathExternal) {
     return { status: 400, json: { error: "Config path is required when using external config." } };
@@ -4519,6 +4524,33 @@ const VERIFICATION_TEXT = {
   incomplete: "incomplete — see what is missing in the operation's details",
   unverifiable: "could not be verified"
 };
+/**
+ * The Upgrade plan a Mirroring profile belongs to: the planned plan that owns it, or the RECEIVED plan whose stage it
+ * is (received stage profiles are linked by stageProfileFor, not ownedBy). null for ordinary Mirroring profiles.
+ */
+const upgradePlanOfProfile = (profile) => {
+  if (!profile) return null;
+  const plans = readUpgradeSlice().plans || [];
+  if (profile.ownedBy?.workflow === "upgrade") return plans.find((p) => p.id === profile.ownedBy.planId) || null;
+  if (profile.kind !== "received") return null;
+  const profiles = readMirroringSlice().profiles;
+  return plans.find((p) => p.kind === "received" && p.stages.some((st) => stageProfileFor(p, st, profiles)?.id === profile.id)) || null;
+};
+/**
+ * The destination registry a stage really uses (owner QA final delta P0, reproduced on the owner's received plan 3):
+ * the request's, else the stage's own (a deliberate per-stage registry), else its Upgrade plan's Mirror registry. The
+ * plan registry was shown on the page but never reached RECEIVED stage profiles (applyMirrorToStages only updates
+ * profiles a planned plan owns), so "Load into registry" refused with "Registry URL is required for this mode".
+ */
+const effectiveRegistry = (profile, requested) => requested || profile.execution?.registryUrl || upgradePlanOfProfile(profile)?.mirror?.registryUrl || undefined;
+const registryHintFor = (profile) => {
+  const plan = upgradePlanOfProfile(profile);
+  if (!plan) return "Enter it under Destination registry for this profile.";
+  return plan.kind === "received"
+    ? `Set it once for the plan: Upgrade › "${plan.name}" › Receive & update › Stages › Mirror registry (or give this stage its own registry in its dialog).`
+    : `Set it once for the plan: Upgrade › "${plan.name}" › Mirror & export › Mirror registry (or give this stage its own registry in its dialog).`;
+};
+
 const mirroringExecutionBody = (body, profile) => {
   const paths = profilePaths(storeOf(profile), profile.id);
   const { archivePath: _a, workspacePath: _w, cachePath: _c, configPath: _p, configSourceType: _s, advanced, receivedPlanId, isolateNetwork, fullBaseline, ...rest } = body || {};
@@ -4530,7 +4562,7 @@ const mirroringExecutionBody = (body, profile) => {
   return {
     ...rest,
     mode,
-    registryUrl: rest.registryUrl || profile.execution.registryUrl || undefined,
+    registryUrl: effectiveRegistry(profile, rest.registryUrl),
     // Disk to mirror reads the verified copy of the received transfer.
     archivePath: received ? receivedDir(storeOf(profile), profile.id, received.planId) : paths.archivePath,
     workspacePath: paths.workspacePath,
@@ -4765,6 +4797,8 @@ const mirroringPreflightHandler = async (req, res) => {
   let generated = null;
   const result = await computeOcMirrorPreflight(ensureState(), body, {
     workflow: "mirroring",
+    registryHint: registryHintFor(profile),
+    credentialsHint: upgradePlanOfProfile(profile) ? `Enter them once for the plan under ${upgradePlanOfProfile(profile).kind === "received" ? "Receive & update" : "Mirror & export"} › Credentials › Destination registry credentials (kept in this browser tab only).` : null,
     pullSecretPolicy: profile.content.platform || profile.content.operators ? "redhat" : "optional",
     imageRegistries: profile.content.additionalImages ? profile.additionalImages.map((img) => registryOfImage(img.name)) : [],
     ...(ready ? { buildGeneratedConfig: () => { const p = projectProfileForGeneration(profile); generated = buildCheckedImageSetConfig(p.state, p.options); return generated; } } : {})
@@ -6405,14 +6439,15 @@ const buildUpgradePackageFiles = (plan) => {
     "Integrity: SHA256SUMS and contentSha256 show these files were not changed after they were written.",
     "They do not prove who wrote them; the package is not signed. Recommendations are 'as of' the graph time above.",
     "",
-    "Contents: instructions/ (OSUS, CLI, web), stages/ (validated ImageSetConfigurations), templates/,",
+    "Contents: instructions/ (web-console-osus.md, command-line-osus.md: with your OpenShift Update Service;",
+    "without-osus.md: without it, advanced), stages/ (validated ImageSetConfigurations), templates/,",
     "readiness.json, readiness/oaa-readiness-collector.sh (read-only; prints Ready / Not ready / Unable to",
     "confirm for one update on the disconnected side), tools/ACQUIRE_TOOLS.md. No credentials, cluster IDs or",
     "kubeconfigs are included.",
     ...(notReadyStages.length ? ["", "NOT INCLUDED — stage files that a run would refuse as they stand (see stages/NOT_READY.txt):", ...notReadyStages.map((x) => `  stage ${x.id.slice(1)} (${x.release}): ${x.reason}`)] : []),
     ""
   ].join("\n"));
-  if (inputs.instructions?.ok) for (const m of ["osus", "cli", "web"]) add(`instructions/${m}.md`, instructionsMarkdown(inputs.instructions, m));
+  if (inputs.instructions?.ok) for (const [m, file] of Object.entries(INSTRUCTION_FILES)) add(`instructions/${file}`, instructionsMarkdown(inputs.instructions, m));
   for (const st of inputs.stages) if (st.imagesetConfig) add(`stages/stage-${st.id.slice(1)}-${st.release}/imageset-config.yaml`, st.imagesetConfig);
   if (notReadyStages.length) add("stages/NOT_READY.txt", ["These stages have no ImageSetConfiguration in this package, because a run would refuse it as it stands:", "", ...notReadyStages.map((x) => `stage ${x.id.slice(1)} (${x.release}): ${x.reason}`), "", "Fix them on Content in Architect, then download the package again.", ""].join("\n"));
   add("readiness/oaa-readiness-collector.sh", COLLECTOR_SCRIPT);

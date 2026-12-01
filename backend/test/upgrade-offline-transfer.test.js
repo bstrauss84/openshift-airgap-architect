@@ -248,10 +248,11 @@ describe("Receive offline transfer (disconnected side)", () => {
   test("a changed file is refused and nothing is received", async () => {
     const { root } = await prepared();
     const media = carry(root);
-    fs.appendFileSync(path.join(media, "plan", "instructions", "cli.md"), "\ntampered\n");
+    // The instruction files are named per update method (v2.3.0 restructure; earlier builds wrote cli.md).
+    fs.appendFileSync(path.join(media, "plan", "instructions", "without-osus.md"), "\ntampered\n");
     const r = await receive(media);
     assert.equal(r.job.status, "failed");
-    assert.match(r.job.message, /Changed since it was prepared: plan\/instructions\/cli\.md.*nothing was received/);
+    assert.match(r.job.message, /Changed since it was prepared: plan\/instructions\/without-osus\.md.*nothing was received/);
     assert.equal((await receivedPlans()).length, 0);
   });
 

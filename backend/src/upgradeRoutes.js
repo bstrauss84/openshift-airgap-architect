@@ -11,7 +11,7 @@ import { z } from "zod";
 import { SUPPORTED_MINORS, buildUnsupportedVersionError } from "./versionPolicy.js";
 import {
   MAX_PLANS, emptyUpgradeSlice, newPlanId, isValidPlanId, normalizePlan, SELECTION_FIELDS,
-  UPDATE_METHODS, STRATEGIES, CHANNEL_STRATEGIES
+  UPDATE_METHODS, LEGACY_UPDATE_METHODS, STRATEGIES, CHANNEL_STRATEGIES
 } from "./upgradeState.js";
 import {
   refreshPublicGraph, importGraph, readCachedGraph, describeGraphEntry, assertGraphRequest, UpdateGraphError, GRAPH_STALE_MS,
@@ -47,7 +47,8 @@ export const upgradePlanUpdateSchema = z.object({
   target: versionField.nullable().optional(),
   strategy: z.enum(STRATEGIES).optional(),
   channelStrategy: z.enum(CHANNEL_STRATEGIES).optional(),
-  method: z.enum(UPDATE_METHODS).optional(),
+  // Earlier builds' keys (osus, cli, web) are still accepted; normalizePlan maps them (LEGACY_UPDATE_METHODS).
+  method: z.enum([...UPDATE_METHODS, ...Object.keys(LEGACY_UPDATE_METHODS)]).optional(),
   graphSource: z.enum(["public", "imported"]).optional(),
   conditionalReview: z.object({
     enabled: z.boolean(),

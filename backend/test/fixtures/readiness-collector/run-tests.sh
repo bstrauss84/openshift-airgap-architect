@@ -51,6 +51,15 @@ run plan-mismatch base ok 2 "UNABLE" "The plan says this update starts at 4.20.6
 run already-done base ok 2 "already runs 4.20.8" -- --from 4.20.6 --target 4.20.8 --risks none --format text
 run two-minors base ok 2 "not a single forward update" -- --target 4.22.3 --risks none --format text
 run cpo healthy ok 0 "READY" "\[ OK \] Control Plane Only: pools to pause: Non-master pools: worker" "paused-pool window" -- --target 4.21.42 --risks none --strategy cpo --format text
+# Update methods (v2.3.0): both update-service methods (console, osus = command line) list the OSUS item; no-osus (and
+# its earlier name cli) does not; anything else is refused.
+run method-console healthy ok 0 "READY" "\[ ME \] The OpenShift Update Service answers" -- --target 4.21.42 --risks none --method console --format text
+run method-osus healthy ok 0 "\[ ME \] The OpenShift Update Service answers" -- --target 4.21.42 --risks none --method osus --format text
+run method-no-osus healthy ok 0 "READY" -- --target 4.21.42 --risks none --method no-osus --format text
+if grep -q "OpenShift Update Service answers" "$OUTDIR/method-no-osus.txt"; then fail=$((fail+1)); echo "FAIL method-no-osus lists the OSUS item"; else pass=$((pass+1)); echo "PASS method-no-osus has no OSUS item"; fi
+run method-legacy-cli healthy ok 0 "READY" -- --target 4.21.42 --risks none --method cli --format text
+( cd "$W" && FAKE_BUNDLE="$W/healthy.json" bash "$SCRIPT" --target 4.21.42 --method web --format text ) >"$OUTDIR/method-bad.txt" 2>&1; rc=$?
+if [ $rc != 0 ] && grep -q "must be osus, console or no-osus" "$OUTDIR/method-bad.txt"; then pass=$((pass+1)); echo "PASS method-bad refused"; else fail=$((fail+1)); echo "FAIL method-bad ($rc)"; fi
 
 echo "== preflight (no cluster check runs; nothing about health is said)"
 run not-logged-in base notlogged 2 "UNABLE TO CONFIRM - no cluster check could run \(not-logged-in\)" "oc login" "not a finding about the cluster" -- --target 4.21.42 --format text

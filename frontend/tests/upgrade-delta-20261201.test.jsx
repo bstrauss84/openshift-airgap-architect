@@ -6,7 +6,7 @@
  */
 import React from "react";
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
-import { render, screen, within, cleanup, waitFor } from "@testing-library/react";
+import { render, screen, within, cleanup, waitFor, fireEvent } from "@testing-library/react";
 
 vi.mock("../src/api.js", () => ({ apiFetch: vi.fn(), API_BASE: "" }));
 vi.mock("../src/upgrade/upgradeApi.js", async (orig) => ({ ...(await orig()), fetchInstructions: vi.fn(), fetchReadiness: vi.fn(), setClusterProgress: vi.fn() }));
@@ -59,6 +59,8 @@ describe("D05 — each update is one chronological checklist", () => {
     vi.mocked(fetchInstructions).mockResolvedValue({ ok: true, route: ["4.20.46", "4.21.42"], never: ["--force"], methods: Object.fromEntries(["osus", "cli", "web"].map((m) => [m, { method: m, note: "n", setup: [], before: [], after: [], cpo: null, hops: [hop] }])) });
     const plan = { id: "u-p", kind: "received", path: { path: ["4.20.46", "4.21.42"], hops: [hop] }, stageViews: [{ id: "s1", release: "4.21.42", content: { state: "transfer-received" } }], mirror: {}, strategy: "standard" };
     render(<InstructionsTab plan={plan} onPlanChanged={() => {}} onGoToStep={() => {}} />);
+    // Owner QA final delta: one section at a time — open "Update 1 of 1" in the section navigator.
+    fireEvent.click(await screen.findByRole("button", { name: /^Update 1 of 1/ }));
     const card = (await screen.findByRole("heading", { name: /Update 1 · 4.20.46 → 4.21.42/ })).closest("section");
     const text = card.textContent;
     const at = (s) => text.indexOf(s);

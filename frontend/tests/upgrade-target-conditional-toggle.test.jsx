@@ -52,8 +52,8 @@ const mock = (plan, graph = WITH_RISKS) => {
   });
 };
 
-const targetStack = (target) => target.closest(".field-control-stack");
-const toggleIn = (stack) => within(stack).getByRole("switch", { name: /Show targets that need an update with a known risk/ });
+const targetStack = (target) => target.closest(".upgrade-fields"); // the Target field and its known-risk row (owner, 2026-12-01)
+const toggleIn = (stack) => within(stack).getByRole("switch", { name: /Include releases with known risks/ });
 
 beforeEach(() => { sessionStorage.clear(); vi.mocked(apiFetch).mockReset(); });
 afterEach(cleanup);
@@ -67,9 +67,11 @@ describe("U01: known-risk targets toggle next to the Target release", () => {
     const stack = targetStack(target);
     const sw = toggleIn(stack);
     expect(sw).toHaveAttribute("aria-checked", "false");
-    expect(within(stack).getByText(/2 more targets/)).toBeInTheDocument();
-    // Conditional risks apply only to some clusters: the copy must not imply every cluster.
-    expect(stack.textContent).toMatch(/some clusters/);
+    expect(within(stack).getByText("2 more")).toBeInTheDocument();
+    // Owner QA final delta: no "Showing" label and no stacked text; the explanation (risks may apply to only some
+    // clusters; never forced) is behind the help icon.
+    expect(stack.textContent).not.toMatch(/Showing|Not listed\?/);
+    expect(within(stack.querySelector(".upgrade-cond-row")).getByRole("button", { name: /help|More information/i })).toBeInTheDocument();
     // One control, not two: the old distant "Review conditional updates" row is gone.
     expect(screen.getAllByRole("switch", { name: /known risk|conditional/i })).toHaveLength(1);
     expect(screen.queryByText("Review conditional updates")).toBeNull();
@@ -100,7 +102,7 @@ describe("U01: known-risk targets toggle next to the Target release", () => {
     await waitFor(() => expect(within(target).getByRole("option", { name: /4.22.22/ })).toBeInTheDocument());
     const stack = targetStack(target);
     expect(within(stack).queryByRole("switch")).toBeNull();
-    expect(within(stack).getByText(/No other target needs an update with a known risk/)).toBeInTheDocument();
+    expect(within(stack).getByText(/No releases with known risks for this route/)).toBeInTheDocument();
   });
 
   it("a review left on with nothing to reveal can still be turned off from the same place", async () => {
