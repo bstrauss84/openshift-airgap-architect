@@ -681,9 +681,9 @@ bodies are strict (unknown fields are refused). Nothing here contacts a cluster.
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/api/upgrade` | Plans (with route status, stage views, graph freshness), supported minors, high-side flag |
+| GET | `/api/upgrade` | Plans (with route status, stage views, graph freshness), supported minors, high-side flag. Each stage view carries `operatorSelection` (`entries[]` with `status` `available` · `channel-unconfirmed` · `catalog-default` · `package-missing` · `channel-missing` · `range-empty` · `catalog-unknown`, `excluded[]`, `blocking`) — the effective selection every generated file uses — and `operatorsSelected` counts it. QA only: `simulatedMirror` (plan) / `output.simulated` / `receivedSimulated` (stage) when the oc-mirror binary reports itself as the QA stand-in |
 | POST | `/api/upgrade/plans` | Create a plan `{ name? }` |
-| POST | `/api/upgrade/plans/:id` | Update selections (`arch`, `currentChannel`, `current`, `target`, `channelPolicy`, `strategy`, `channelStrategy`, `graphSource`, `conditionalReview`, v2.3.0 `omittedOperators: [{ key: "<catalog>|<package>", minor, reason? }]` — operators deliberately left out of a stage whose catalog does not publish them, …); unsupported minors → 422 `UNSUPPORTED_VERSION`; a selection change clears the route |
+| POST | `/api/upgrade/plans/:id` | Update selections (`arch`, `currentChannel`, `current`, `target`, `channelPolicy`, `strategy`, `channelStrategy`, `graphSource`, `conditionalReview`, v2.3.0 `omittedOperators: [{ key: "<catalog>|<package>", minor, reason? }]` — a recorded statement only, kept for older plans; since the 2026-12-01 correction a stage whose verified catalog does not publish an operator leaves it out automatically and the UI no longer writes this field, …); unsupported minors → 422 `UNSUPPORTED_VERSION`; a selection change clears the route |
 | DELETE | `/api/upgrade/plans/:id?removeStageProfiles=true\|false` | Delete the plan record; stage profile records only when asked; refused while a stage or sequence runs |
 | GET | `/api/upgrade/plans/:id/deletion-preview` | What deletion would touch (no change) |
 | GET | `/api/upgrade/plans/:id/offline-transfer` | v2.3.0: what an offline transfer would contain now (each stage included / excluded with reason and next action), totals, running flag, the last prepared folder |

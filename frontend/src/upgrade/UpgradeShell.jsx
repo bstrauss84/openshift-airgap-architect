@@ -121,6 +121,15 @@ function RouteStrip({ plan }) {
   );
 }
 
+/**
+ * The offset the NEXT sticky layer uses: this layer's measured height, rounded DOWN (owner QA 2026-12-01). Rounding
+ * up (the old Math.ceil) left a sub-pixel gap under a fractional layer (the step row is 42.39px: the route strip
+ * stuck at 43px), and the scrolled content showed through it as a white line across the sticky header after
+ * "Catalog data and pull secret" scrolled the page. Rounding down makes each layer overlap the one above by less than
+ * a pixel; the layers' z-order (step header 6 > steps 5 > route strip 4 > stage bar 3) hides the overlap.
+ */
+export const stickyOffset = (el) => `${Math.floor(el.getBoundingClientRect().height)}px`;
+
 export default function UpgradeShell({ onExit, onOpenMirroring = null }) {
   const [theme, setTheme] = useThemePreference();
   const [status, setStatus] = useState("loading");
@@ -155,7 +164,7 @@ export default function UpgradeShell({ onExit, onOpenMirroring = null }) {
     const header = stepHeaderRef.current;
     const shell = shellRef.current;
     if (!header || !shell) return undefined;
-    const apply = () => shell.style.setProperty("--mirroring-header-h", `${Math.ceil(header.getBoundingClientRect().height)}px`);
+    const apply = () => shell.style.setProperty("--mirroring-header-h", stickyOffset(header));
     apply();
     if (typeof ResizeObserver === "undefined") return undefined;
     const ro = new ResizeObserver(apply);
@@ -167,7 +176,7 @@ export default function UpgradeShell({ onExit, onOpenMirroring = null }) {
     const tabs = tabsRef.current;
     const shell = shellRef.current;
     if (!tabs || !shell) return undefined;
-    const apply = () => shell.style.setProperty("--upgrade-tabs-h", `${Math.ceil(tabs.getBoundingClientRect().height)}px`);
+    const apply = () => shell.style.setProperty("--upgrade-tabs-h", stickyOffset(tabs));
     apply();
     if (typeof ResizeObserver === "undefined") return undefined;
     const ro = new ResizeObserver(apply);
@@ -179,7 +188,7 @@ export default function UpgradeShell({ onExit, onOpenMirroring = null }) {
     const shell = shellRef.current;
     const strip = shell?.querySelector(".upgrade-route-strip");
     if (!strip) return undefined;
-    const apply = () => shell.style.setProperty("--upgrade-strip-h", `${Math.ceil(strip.getBoundingClientRect().height)}px`);
+    const apply = () => shell.style.setProperty("--upgrade-strip-h", stickyOffset(strip));
     apply();
     if (typeof ResizeObserver === "undefined") return undefined;
     const ro = new ResizeObserver(apply);
@@ -518,7 +527,7 @@ export default function UpgradeShell({ onExit, onOpenMirroring = null }) {
                     {preview.draft.error ? <div className="subtle">The draft could not be rendered: {preview.draft.error}</div> : null}
                   </>
                 ) : null}
-                statusNote={preview.yaml && preview.validation ? `${preview.validation.summary} The same file goes into the offline transfer.` : null}
+                statusNote={preview.yaml && preview.validation ? `${preview.validation.summary}${yamlStage?.operatorSelection?.excluded?.length ? ` Left out of this stage automatically (not published in its ${yamlStage.minor} catalog): ${yamlStage.operatorSelection.excluded.join(", ")}.` : ""} The same file goes into the offline transfer.` : null}
                 loading={preview.loading || (Boolean(yamlStage?.linkedProfileId) && !yamlProfile)}
                 error={preview.error}
                 stale={preview.stale}

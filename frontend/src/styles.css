@@ -8471,6 +8471,8 @@ body[data-theme="dark"] .upgrade-shell button:focus-visible { outline-color: #93
 .upgrade-mx-opgrid { display: grid; grid-template-columns: 1.1rem minmax(0, 1fr); column-gap: 8px; row-gap: 2px; align-items: center; }
 .upgrade-mx-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .upgrade-operator-matrix .upgrade-matrix-why { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.75rem; font-weight: 400; }
+.upgrade-operator-matrix .upgrade-matrix-availability { display: block; font-size: 0.75rem; font-weight: 600; color: var(--text-secondary, inherit); overflow-wrap: anywhere; }
+.upgrade-matrix-auto { margin: 4px 0 8px; font-size: 0.8125rem; }
 .upgrade-mx-details { justify-self: start; margin-left: -6px; }
 .upgrade-shell .upgrade-matrix-pick { width: 1rem; height: 1rem; margin: 0; }
 .upgrade-mx-note { min-width: 11rem; }
@@ -8640,3 +8642,7 @@ body[data-theme="dark"] .landing-subtitle { color: #9ca3af; }
 .upgrade-stages-head-actions { margin-left: auto; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: flex-end; }
 .upgrade-mirror-all-why { font-size: 0.85rem; }
 .upgrade-storage-where summary code { overflow-wrap: anywhere; }
+/* QA only (owner QA correction 2026-12-01): mirror runs made by the isolated QA stand-in for oc-mirror. */
+.upgrade-simulated-mirror { margin: 6px 0 10px; padding: 6px 10px; border: 2px dashed #b45309; border-radius: 6px; background: #fffbeb; color: #78350f; font-size: 0.875rem; }
+.upgrade-simulated-mirror.is-compact { margin: 4px 0; padding: 3px 8px; font-size: 0.8125rem; }
+body[data-theme="dark"] .upgrade-simulated-mirror { background: #2a1d05; color: #fcd34d; border-color: #f59e0b; }

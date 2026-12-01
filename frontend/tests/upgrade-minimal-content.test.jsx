@@ -1,8 +1,9 @@
 /**
  * v2.3.0 minimalist redesign — Choose content (T09, U03, U04).
  *
- * An operator chosen for the route but not published in a later stage's (scanned) catalog is a visible state with
- * a deliberate decision, not a "—" that looks like "not chosen". "In catalog" never reads as "verified to work".
+ * An operator chosen for the route but not published in a later stage's (scanned) catalog is a visible state, left
+ * out of that stage automatically (owner QA correction 2026-12-01: no decision click), never a "—" that looks like
+ * "not chosen". Unscanned catalogs exclude nothing. "In catalog" never reads as "verified to work".
  */
 import React from "react";
 import { describe, it, expect, vi, afterEach } from "vitest";
@@ -36,24 +37,44 @@ describe("an operator missing from a later stage's catalog (T09)", () => {
     expect(absentFromCatalog(row, "4.22", {})).toBe(false);
   });
 
-  it("shows a persistent cell and asks for a decision; the decision is recorded per minor", () => {
-    const onOmit = vi.fn();
+  it("is left out automatically: compact row status, no decision buttons (owner QA correction 2026-12-01)", () => {
     const plan = { id: "u-c", operatorIntent: [], omittedOperators: [] };
-    render(<OperatorMatrix plan={plan} views={views} profiles={profiles} readOnly={false} onSaveIntent={() => {}} statusByMinor={statusByMinor} scans={{}} onOmit={onOmit} />);
+    render(<OperatorMatrix plan={plan} views={views} profiles={profiles} readOnly={false} onSaveIntent={() => {}} statusByMinor={statusByMinor} scans={{}} />);
     const row = screen.getByText("rhods-prometheus-operator").closest("tr");
     const cell = within(row).getAllByRole("cell").at(-1);
     expect(cell.textContent).toMatch(/not in 4\.22 catalog/);
-    expect(cell.textContent).toMatch(/not mirrored here — decide/);
-    expect(screen.getByText(/not in a later stage's catalog/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Leave it out of that stage" }));
-    expect(onOmit).toHaveBeenCalledWith([{ key: "redhat|rhods-prometheus-operator", minor: "4.22", reason: "Not published in the 4.22 catalog" }]);
+    expect(cell.textContent).toMatch(/excluded automatically/);
+    expect(within(row).getByText("Available in 4.20 and 4.21 only. Automatically excluded from 4.22.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Leave (it|them) out/ })).toBeNull();
+    expect(screen.queryByText(/decide/)).toBeNull();
+    // Safety: exclusion from mirror content is not a statement that an installed operator can be skipped.
+    expect(screen.getByRole("note").textContent).toMatch(/does not mean an installed operator can be skipped/);
   });
 
-  it("once decided, the cell says so and the banner is gone", () => {
-    const plan = { id: "u-c", operatorIntent: [], omittedOperators: [{ key: "redhat|rhods-prometheus-operator", minor: "4.22", reason: "x", at: "2026-11-20T00:00:00Z" }] };
-    render(<OperatorMatrix plan={plan} views={views} profiles={profiles} readOnly={false} onSaveIntent={() => {}} statusByMinor={statusByMinor} scans={{}} onOmit={() => {}} />);
-    expect(screen.getByText("left out (your decision)")).toBeInTheDocument();
-    expect(screen.queryByText(/not in a later stage's catalog/)).toBeNull();
+  it("the server's effective selection wins: an entry the stage's verified catalog lacks shows as excluded (the owner's ocs-tls-profiles)", () => {
+    const tls = (m) => op("ocs-tls-profiles", m, "stable-4.22");
+    const prof = { p1: profile("p1", [tls("4.20")]), p2: profile("p2", []), p3: profile("p3", [tls("4.22")]) };
+    const sv = [
+      { ...views[0], operatorSelection: { entries: [{ name: "ocs-tls-profiles", catalog: "redhat", status: "package-missing", included: false, reason: "ocs-tls-profiles is not published in the 4.20 redhat catalog (scan); this stage does not mirror it." }], excluded: ["ocs-tls-profiles"] } },
+      { ...views[1], operatorSelection: { entries: [], excluded: [] } },
+      { ...views[2], operatorSelection: { entries: [{ name: "ocs-tls-profiles", catalog: "redhat", status: "available", included: true }], excluded: [] } }
+    ];
+    const st = { "4.20": scanned(["odf-operator"]), "4.21": scanned(["odf-operator"]), "4.22": { redhat: { updatedAt: 1, results: [{ name: "ocs-tls-profiles", defaultChannel: "stable-4.22" }] } } };
+    render(<OperatorMatrix plan={{ id: "u-c", operatorIntent: [] }} views={sv} profiles={prof} readOnly={false} onSaveIntent={() => {}} statusByMinor={st} scans={{}} />);
+    const row = screen.getByText("ocs-tls-profiles").closest("tr");
+    expect(within(row).getByText("Available in 4.22 only. Automatically excluded from 4.20 and 4.21.")).toBeInTheDocument();
+    const cells = within(row).getAllByRole("cell");
+    expect(cells[0].textContent).toMatch(/excluded automatically/);
+    expect(cells[1].textContent).toMatch(/excluded automatically/);
+    expect(cells[2].textContent).toMatch(/stable-4\.22/);
+    expect(screen.queryByText(/Channel suggestions/)).toBeNull();
+  });
+
+  it("an unscanned catalog never excludes anything", () => {
+    const st = { "4.20": scanned(["rhods-prometheus-operator"]), "4.21": scanned(["rhods-prometheus-operator"]) };
+    render(<OperatorMatrix plan={{ id: "u-c", operatorIntent: [] }} views={views} profiles={profiles} readOnly={false} onSaveIntent={() => {}} statusByMinor={st} scans={{}} />);
+    expect(screen.queryByText(/Automatically excluded/)).toBeNull();
+    expect(screen.queryByRole("note")).toBeNull();
   });
 });
 

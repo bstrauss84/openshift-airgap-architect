@@ -40,9 +40,16 @@ Install; Next is refused, with the reason, while the phase's blocker stands (no 
    tie-break, alternatives and the channel graph are behind one **Route details**. A changed graph names what changed
    for this route (A1).
 2. **Choose content** (connected side) — first, **What each update mirrors**: *OpenShift releases only* (a complete,
-   valid choice: no operators, no dummy content) or *Releases and Operators*. Then operators chosen **once**; each stage takes them from its own catalog. An
-   operator missing from a later stage's catalog is shown as such and needs a decision (leave it out of that stage, or
-   remove it everywhere). **Extra images** are entered once for the route. A stage's own differences are listed
+   valid choice: no operators, no dummy content) or *Releases and Operators*. Then operators chosen **once**; each stage takes them from its own catalog. Each
+   stage mirrors its **effective selection**: the route's operators evaluated against that stage's own verified catalog
+   (`backend/src/upgradeStageSelection.js`). An operator its scanned catalog does not publish is **left out of that stage
+   automatically** and stays chosen for the route (the row says, e.g., "Available in 4.22 only. Automatically excluded
+   from 4.20 and 4.21."); a channel copied from another minor where it is that catalog's default becomes this catalog's
+   default; a channel the catalog lacks is a blocker, never guessed; an unscanned, failed or empty catalog never excludes
+   anything (a channel copied from another minor waits for the scan). The YAML preview, download, run input, pinned
+   config, stage status, offline transfer and Handoff all generate from this selection, so a rescan that changes it marks
+   an earlier archive as changed. Leaving content out of a stage is not evidence an installed operator can be skipped
+   during that update. **Extra images** are entered once for the route. A stage's own differences are listed
    compactly; the full catalog controls for one stage are one disclosure deeper.
 3. **Mirror & export** (connected side) — exactly two choices: **Make an offline transfer** (most sites) or **Copy
    directly to registry**. **Mirror this stage…** / **Mirror all N stages…** open one review (jobs, output, run options

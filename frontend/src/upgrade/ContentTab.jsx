@@ -378,7 +378,6 @@ export default function ContentTab({ plan, onPlanChanged, onShowOperation = null
           <OperatorMatrix plan={plan} views={views} profiles={profiles} readOnly={received} onSaveIntent={saveIntent} statusByMinor={statusByMinor} scans={scans} detailsFor={(op) => channelEvidence[`${op.catalogImage}|${op.name}`] || null} onApplyChannels={applyChannels}
             onRecordInstalled={!received && plan.inventory?.operators?.length ? recordInstalled : null} clusterOperatorCount={plan.inventory?.operators?.length || 0}
             onRemoveRoute={received ? null : removeRoute}
-            onOmit={received ? null : async (omittedOperators) => { try { onPlanChanged(await updatePlan(plan.id, { omittedOperators })); } catch (err) { setError(String(err.message || err)); } }}
             emptyText="No operators chosen yet. Add them below (Quick Picks or the catalog list), or import a previous configuration." />
 
           {!received && browseProfile ? (

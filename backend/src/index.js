@@ -18,7 +18,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { ZipArchive } from "archiver";
 import { pipeline } from "node:stream/promises";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { nanoid } from "nanoid";
 import logger from "./logger.js";
 import { loggingMiddleware } from "./middleware/logging.js";
@@ -99,9 +99,9 @@ import {
   profilePaths,
   validateProfileStructure,
   findUnsupportedProfileVersion,
-  generationReadiness,
-  draftProfileView,
-  projectProfileForGeneration,
+  generationReadiness as baseGenerationReadiness,
+  draftProfileView as baseDraftProfileView,
+  projectProfileForGeneration as baseProjectProfileForGeneration,
   describeProfile,
   profileWarnings,
   parseExactMinor,
@@ -132,6 +132,7 @@ import {
   storePackageDetails,
   getPackageDetails
 } from "./operatorPackageLookup.js";
+import { effectiveStageSelection, copiedFromStage } from "./upgradeStageSelection.js";
 import {
   analyzeFiles as analyzeImportFiles,
   detectMergeConflicts,
@@ -4279,6 +4280,49 @@ app.delete("/api/mirroring/profiles/:id", (req, res) => {
  * Generation boundary for a profile. Returns { yaml } or sends the error and
  * returns null.
  */
+/**
+ * The ONE effective selection of an Upgrade stage (owner QA correction 2026-12-01; upgradeStageSelection.js):
+ * the route selection evaluated against the stage's own verified catalog. Every generation path in this file
+ * goes through the three wrappers below (readiness, draft view, projection) and catalogVerificationSummary, so
+ * the YAML preview, download, oc-mirror run input (and its pinned config), stage status, offline transfer and
+ * Handoff package are generated from the same selection. Mirroring's own profiles are passed through unchanged.
+ */
+const upgradeStageSelectionFor = (profile) => {
+  if (!profile || profile.kind === "received" || profile.ownedBy?.workflow !== "upgrade" || !profile.content?.operators) return null;
+  const plan = readUpgradeSlice().plans.find((p) => p.id === profile.ownedBy.planId) || null;
+  const stage = plan?.stages?.find((s) => s.id === profile.ownedBy.stageId) || null;
+  const minor = parseExactMinor(profile.operators.catalogMinor) || stage?.minor || null;
+  if (!minor) return null;
+  const parsed = new Map();
+  const catalog = (m, kind) => {
+    const k = `${m}|${kind}`;
+    if (!parsed.has(k)) parsed.set(k, m ? getResults(m, kind) : null);
+    return parsed.get(k);
+  };
+  return effectiveStageSelection(profile, {
+    minor,
+    catalog,
+    details: (image, name) => (image ? getPackageDetails(image, name) : null),
+    sourceMinorOf: (op) => plan?.stages?.find((s) => s.id === copiedFromStage(op))?.minor || null,
+    liveVerdict: operatorVerificationState
+  });
+};
+const upgradeGenerationProfile = (profile) => {
+  const selection = upgradeStageSelectionFor(profile);
+  if (!selection) return { profile, selection: null };
+  const allExcluded = profile.operators.selected.length > 0 && selection.selected.length === 0;
+  return {
+    profile: { ...profile, content: allExcluded ? { ...profile.content, operators: false } : profile.content, operators: { ...profile.operators, selected: selection.selected } },
+    selection
+  };
+};
+const generationReadiness = (profile) => {
+  const g = upgradeGenerationProfile(profile);
+  return [...baseGenerationReadiness(g.profile), ...(g.selection?.blockers || [])];
+};
+const draftProfileView = (profile) => baseDraftProfileView(upgradeGenerationProfile(profile).profile);
+const projectProfileForGeneration = (profile) => baseProjectProfileForGeneration(upgradeGenerationProfile(profile).profile);
+
 const generateMirroringConfig = (res, profile) => {
   if (!checkMirroringProfileBoundaries(res, profile)) return null;
   const readiness = generationReadiness(profile);
@@ -4365,7 +4409,8 @@ app.post("/api/mirroring/profiles/:id/preview", validateBody(mirroringEmptySchem
   }
   const generated = generateMirroringConfig(res, loaded.profile);
   if (!generated) return;
-  const p = loaded.profile;
+  // An Upgrade stage reports (and counts) its effective selection, exactly what the YAML contains.
+  const { profile: p, selection: stageSelection } = upgradeGenerationProfile(loaded.profile);
   const resolvedOps = p.operators.selected.filter((op) => op.catalogImage && op.defaultChannel);
   const unverified = p.content.operators ? resolvedOps.filter((op) => op.verifiedMinor !== p.operators.catalogMinor).length : 0;
   const schema = loadImageSetConfigSchema();
@@ -4399,7 +4444,8 @@ app.post("/api/mirroring/profiles/:id/preview", validateBody(mirroringEmptySchem
       additionalImages: p.content.additionalImages
         ? { status: "included", included: p.additionalImages.length }
         : { status: "not-selected" }
-    }
+    },
+    ...(stageSelection ? { stageSelection: { entries: stageSelection.entries, excluded: stageSelection.excluded } } : {})
   });
 });
 
@@ -4510,7 +4556,8 @@ const receivedConfigProblems = (profile, record) => {
 };
 
 /** Live-catalog standing of a profile's included operators (M5). */
-const catalogVerificationSummary = (profile) => {
+const catalogVerificationSummary = (input) => {
+  const profile = upgradeGenerationProfile(input).profile;
   if (!profile.content.operators) return null;
   const ops = profile.operators.selected.filter((op) => op.catalogImage && op.defaultChannel);
   const rows = ops.map((op) => ({ id: op.id, name: op.name, displayName: op.displayName || null, catalogImage: op.catalogImage, channel: op.defaultChannel, ...operatorVerificationState(op) }));
@@ -5829,9 +5876,42 @@ const stageOutput = (profile, jobs) => {
   const t = (profile.transfers || [])[profile.transfers.length - 1] || null;
   if (!set && !t) return null;
   return {
+    // QA stand-in run (no images): from the version the run's own binary reported.
+    simulated: Boolean(last && isQaStandInVersion(last.meta?.tool?.version)),
     mirrored: set?.dir ? { jobId: last.id, finishedAt: last.meta.finishedAt || null, dir: set.dir, files: (set.files || []).map((f) => ({ file: f.file, bytes: f.bytes })) } : null,
     transfer: t ? { planId: t.planId, preparedAt: t.preparedAt || null, dir: t.transferDir || null, offlineReady: Boolean(t.offlineReady), archives: (t.archives || []).map((a) => ({ file: a.file, bytes: a.bytes, sha256: a.sha256 })) } : null
   };
+};
+
+/**
+ * QA only (owner QA correction 2026-12-01): is a mirror run made by the isolated QA STAND-IN for oc-mirror? Read
+ * from the binary's OWN reported version ("…-QA-STAND-IN"), never from a setting, so it cannot be switched on in
+ * production and is true wherever it is shown: the stand-in downloads no images. Production binaries never match.
+ */
+const QA_STAND_IN_VERSION = /QA-STAND-IN/i;
+const isQaStandInVersion = (v) => typeof v === "string" && QA_STAND_IN_VERSION.test(v);
+const standInProbe = new Map();
+let standInCached = { key: null, at: 0, value: false };
+const localOcMirrorSimulated = () => {
+  // peekOcMirrorBinary spawns the binary; plan views are read often, so the answer is reused for 30 s.
+  const key = process.env.OC_MIRROR_BIN || "";
+  if (standInCached.key === key && Date.now() - standInCached.at < 30000) return standInCached.value;
+  standInCached = { key, at: Date.now(), value: probeOcMirrorSimulated() };
+  return standInCached.value;
+};
+const probeOcMirrorSimulated = () => {
+  try {
+    const peek = peekOcMirrorBinary();
+    if (!peek?.path) return false;
+    const st = fs.statSync(peek.path);
+    const key = `${peek.path}:${st.size}:${st.mtimeMs}`;
+    if (!standInProbe.has(key)) {
+      const r = spawnSync(peek.path, ["version", "--output=json"], { encoding: "utf8", timeout: 15000 });
+      let v = null; try { v = JSON.parse(r.stdout || "")?.clientVersion?.gitVersion || null; } catch { v = null; }
+      standInProbe.set(key, isQaStandInVersion(v));
+    }
+    return standInProbe.get(key);
+  } catch { return false; }
 };
 
 const upgradeStageViews = (plan) => {
@@ -5841,6 +5921,7 @@ const upgradeStageViews = (plan) => {
     const jobs = profile ? profileJobs(profile) : [];
     // A received plan's content is the transfer exactly as received; it is never regenerated.
     const gen = profile && plan.kind !== "received" ? upgradeStageGeneration(profile) : null;
+    const sel = plan.kind !== "received" ? upgradeStageSelectionFor(profile) : null;
     const currentYaml = gen ? gen.yaml || gen.draftYaml || null : null;
     const currentSha = gen ? gen.sha256 || gen.draftSha256 || null : null;
     let content = stageContentStatus({ profile, jobs, current: currentSha ? { sha256: currentSha } : null });
@@ -5855,11 +5936,16 @@ const upgradeStageViews = (plan) => {
       profileName: profile?.name || null,
       owned: plan.kind !== "received" && Boolean(profile),
       received: plan.kind === "received" && Boolean(profile),
-      operatorsSelected: profile ? profile.operators.selected.length : 0,
+      // What the stage mirrors: its effective selection (an operator its catalog does not publish is not counted).
+      operatorsSelected: sel ? sel.selected.length : profile ? profile.operators.selected.length : 0,
+      // The stage's effective selection against its own verified catalog (what its YAML mirrors), per entry.
+      operatorSelection: sel ? { entries: sel.entries, excluded: sel.excluded, blocking: sel.blockers.length } : null,
       // Why this stage cannot be mirrored yet, in the same words a run would use (null = ready).
       configBlockers: gen && gen.blockers.length ? gen.blockers : null,
       // Where the stage's files are (owner item 8): shown on Mirror and Carry across, not behind Details.
       output: stageOutput(profile, jobs),
+      // Disconnected side: the received archives were made by the QA stand-in (recorded tool version) — no images.
+      receivedSimulated: plan.kind === "received" && Boolean(profile?.received?.some((r) => isQaStandInVersion(r.toolVersion))),
       content
     };
   });
@@ -5981,7 +6067,8 @@ const previewUpgradeSequence = (plan, input) => {
     const paths = profilePaths(storeOf(p), p.id);
     return {
       stageId: s.id, release: s.release, minor: s.minor, profileId: p.id, profileName: p.name,
-      operators: p.content.operators ? p.operators.selected.length : 0,
+      // The effective selection (what the run's configuration contains), as on the stage row.
+      operators: (() => { const e = upgradeGenerationProfile(p).profile; return e.content.operators ? e.operators.selected.length : 0; })(),
       catalogMinor: p.content.operators ? p.operators.catalogMinor : null,
       // Mirror to mirror: the reviewed registry, else the stage's own (deliberately different) registry, else the plan's.
       destination: input.mode === "mirrorToMirror" ? input.registryUrl || p.execution.registryUrl || plan.mirror?.registryUrl || null : paths.archivePath,
@@ -6394,8 +6481,14 @@ app.post("/api/upgrade/plans/:id/offline-transfer", validateBody(upgradeOfflineT
       // 2. One root folder next to the first included stage's archives (hard links work on the same filesystem).
       const first = readMirroringSlice().profiles[included[0].profileId];
       const transfersBase = path.join(storeOf(first).base, "transfers");
-      rootDir = path.join(transfersBase, rootFolderName(plan.id));
-      fs.mkdirSync(rootDir, { recursive: true, mode: 0o750 });
+      // A new folder every time, claimed atomically: two preparations in the same second get "-2", "-3"…
+      // (the name has one-second resolution; an existing folder is never reused or rewritten).
+      fs.mkdirSync(transfersBase, { recursive: true, mode: 0o750 });
+      const baseName = rootFolderName(plan.id);
+      for (let n = 1; ; n++) {
+        const candidate = path.join(transfersBase, n === 1 ? baseName : `${baseName}-${n}`);
+        try { fs.mkdirSync(candidate, { mode: 0o750 }); rootDir = candidate; break; } catch (e) { if (e.code !== "EEXIST" || n >= 50) throw e; }
+      }
       const sumLines = [];
       const addText = (rel, content) => { writeFileExclusive(path.join(rootDir, rel), content); sumLines.push(`${crypto.createHash("sha256").update(content).digest("hex")}  ${rel}`); };
       // 3. plan/ — the same files as the plan package download.
@@ -6827,7 +6920,7 @@ const upgradeApi = registerUpgradeRoutes(app, {
   writeUpgradeSlice,
   isHighSide: isHighSideRuntime,
   materializeStages: materializeUpgradeStages,
-  describePlanExtras: (plan) => ({ stageViews: upgradeStageViews(plan) }),
+  describePlanExtras: (plan) => ({ stageViews: upgradeStageViews(plan), ...(localOcMirrorSimulated() ? { simulatedMirror: true } : {}) }),
   onPlanDeleted: releaseUpgradePlanProfiles,
   previewSequence: previewUpgradeSequence,
   startSequence: startUpgradeSequence,

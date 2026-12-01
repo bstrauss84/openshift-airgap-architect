@@ -59,18 +59,34 @@ export { fmtBytes };
 const when = (ms) => (ms ? new Date(ms).toLocaleString() : "");
 
 /**
+ * QA only (owner QA correction 2026-12-01). Shown only when the server reports that the oc-mirror in use — or the one
+ * that made a run or a received archive — is the isolated QA STAND-IN (its own reported version). That binary
+ * downloads nothing, so the archives hold no container images; production binaries never trigger it.
+ */
+export const SIMULATED_MIRROR_TEXT = "SIMULATED MIRROR — Test archives only; no container images were downloaded.";
+export function SimulatedMirrorNote({ compact = false }) {
+  return (
+    <p className={`upgrade-simulated-mirror${compact ? " is-compact" : ""}`} role="note">
+      <strong>SIMULATED MIRROR</strong> — Test archives only; no container images were downloaded.
+    </p>
+  );
+}
+
+/**
  * Where a stage's files are, and what to do with them next (owner item 8) — on the stage row, not
  * behind Details: the archive folder, what to carry, how to check it on arrival, and a stale-content
  * warning when the stage changed after it was mirrored.
  */
-export function StageFiles({ plan, view, profile, onOpenRun, onProfileChanged, method }) {
+export function StageFiles({ plan, view, profile, onOpenRun, onProfileChanged, method, simulatedNote = true }) {
   const out = view.output;
   const cc = view.content?.state === "content-changed" ? view.content.contentChanged : null;
   const t = out?.transfer;
   const m = out?.mirrored;
   const lacks = cc?.change?.notMirrored || [];
+  const simulated = Boolean(out?.simulated || view.receivedSimulated);
   return (
     <div className="upgrade-stage-files">
+      {simulatedNote && simulated && (t || m || view.receivedSimulated) ? <SimulatedMirrorNote compact /> : null}
       {cc ? (
         <div className="note warning" role="status">
           <strong>This stage changed after it was mirrored{cc.mirroredAt ? ` (${when(cc.mirroredAt)})` : ""}.</strong>{" "}
@@ -154,6 +170,7 @@ export function MirrorJobsDialog({ plan, review, sourceReady, destReady, destAno
   return (
     <Modal isOpen onClose={onCancel} ariaLabelledBy={`upgrade-jobs-${plan.id}`} className="modal upgrade-jobs-dialog">
       <h3 id={`upgrade-jobs-${plan.id}`}>{title}</h3>
+      {plan.simulatedMirror ? <SimulatedMirrorNote /> : null}
       {error ? <Banner variant="error">{error}</Banner> : null}
       {problems.length ? <Banner variant="error">{problems.map((p) => `Stage ${p.stageId.slice(1)}: ${p.problem}`).join(" ")}</Banner> : null}
       <h4>{n === 1 ? "Job that will run" : "Jobs that will run (one after another)"}</h4>
@@ -306,6 +323,10 @@ export default function MirrorTab({ plan, highSide, onPlanChanged, credentialKey
   const canRunAll = !received && !plan.stagesStale && (method === "mirrorToDisk" || method === "mirrorToMirror") && views.length > 0;
   const needsRegistry = method !== "mirrorToDisk";
   const notReady = views.filter((v) => v.configBlockers?.length || !v.linkedProfileId);
+  // QA stand-in archives (simulated): which stages have them, and whether the stages differ.
+  const simStages = views.map((v) => Boolean(v.output?.simulated || v.receivedSimulated));
+  const withFiles = views.map((v, i) => [Boolean(v.output || v.receivedSimulated), simStages[i]]).filter(([has]) => has).map(([, sim]) => sim);
+  const simMixed = withFiles.some(Boolean) && !withFiles.every(Boolean);
 
   const openReview = async (stageIds = null) => {
     setReviewError("");
@@ -435,6 +456,8 @@ export default function MirrorTab({ plan, highSide, onPlanChanged, credentialKey
             </div>
           ) : null}
         </div>
+        {/* One note for the card; a stage repeats it only when the stages differ (some real, some simulated). */}
+        {plan.simulatedMirror || simStages.some(Boolean) ? <SimulatedMirrorNote /> : null}
         {plan.stagesStale ? (
           <Banner variant="warning">These stages were prepared for a different route, so they cannot be mirrored as this plan&apos;s content. {onGoToStep ? <Button variant="secondary" className="mini" onClick={() => onGoToStep("content")}>Prepare them again on Content</Button> : null}</Banner>
         ) : null}
@@ -461,7 +484,7 @@ export default function MirrorTab({ plan, highSide, onPlanChanged, credentialKey
                   </div>
                   <StageProgress view={v} compact />
                   {v.configBlockers?.length && !received ? <p className="note warning" role="status">Not ready to mirror: {v.configBlockers.map((b) => b.message).join(" ")}{v.configBlockers.some((b) => /operator/i.test(b.message)) ? " Choose operators, or choose “OpenShift releases only” on Choose content." : ""} {onGoToStep ? <Button variant="secondary" className="mini" onClick={() => onGoToStep("content")}>Fix on Choose content</Button> : null}</p> : null}
-                  <StageFiles plan={plan} view={v} profile={p} method={method} onProfileChanged={(np) => { setProfiles((all) => ({ ...all, [np.id]: np })); seenRef.current?.([np]); onPlanChanged(null); }}
+                  <StageFiles plan={plan} view={v} profile={p} method={method} simulatedNote={simMixed} onProfileChanged={(np) => { setProfiles((all) => ({ ...all, [np.id]: np })); seenRef.current?.([np]); onPlanChanged(null); }}
                     onOpenRun={() => setDetails(v.id)} />
                 </li>
               );
