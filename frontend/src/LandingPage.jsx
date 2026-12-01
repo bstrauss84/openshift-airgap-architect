@@ -104,7 +104,7 @@ const LandingPage = ({ hasProgress, installStatus = null, onStartInstall, onStar
               </div>
               <p className="landing-card-desc">
                 Plan a supported update route from the OpenShift update graph, mirror every release on it in
-                stages, move them across the air gap, and follow OSUS, CLI or web console steps.
+                stages, move them across the air gap, and follow web console or command-line steps (with or without your OpenShift Update Service).
               </p>
               {upgradeLine ? <p className="landing-card-status" data-testid="landing-upgrade-status">{upgradeLine}</p> : null}
               <div className="landing-card-footer-rail">{summaries.upgrade?.plans ? "Open Upgrade →" : "Plan an upgrade →"}</div>

@@ -245,7 +245,7 @@ Like a native picker, for folders on the server (inside its container when it ru
 ## Sticky elements
 
 Only the primary step row (and the Upgrade route strip right under it) may be sticky. A secondary tab-like choice
-inside a step (for example OSUS / CLI / Web console) is an ordinary control in the flow: reusing `.mirroring-tabs`
+inside a step (for example the update method: web console, command line or without OSUS) is an ordinary control in the flow: reusing `.mirroring-tabs`
 for it made it slide under the step row (v2.3.0 R05).
 
 ## Help instead of permanent explanation panels
