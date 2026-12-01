@@ -137,8 +137,10 @@ export function cellEvidence(op, minor, status, scan, details = null, ctx = {}) 
     if (catalogDefault && ch !== catalogDefault) return notDefault(`The ${minor} catalog lists the channel (last Live catalog check).`);
     return { ...base, state: "VERIFIED", mark: "✓", label: "listed · default", detail: `The ${minor} catalog lists ${op.name} channel ${ch} as its default (channels: ${listed.join(", ")}), from its last Live catalog check.` };
   }
-  if (scan?.state === "running" || scan?.state === "queued") return { ...base, state: "PENDING", mark: "…", label: "scanning", detail: `The ${minor} catalogs are being scanned.` };
   const at = scannedAt(status);
+  // A refresh of a minor that already has usable cached results keeps using them until the new scan succeeds
+  // (owner finding U09): only a minor with nothing cached shows "scanning".
+  if ((scan?.state === "running" || scan?.state === "queued") && !at) return { ...base, state: "PENDING", mark: "…", label: "scanning", detail: `The ${minor} catalogs are being scanned.` };
   if (!at && !scanDef) {
     if (scan?.state === "failed" || scan?.state === "timeout") return { ...base, state: "WARNING", mark: "!", label: "scan failed", detail: `The last scan of the ${minor} catalogs did not finish (${scan.message || scan.state}). ${ch ? `Channel ${ch} is the selection, not confirmed for this stage.` : ""}`.trim() };
     return { ...base, state: "NOT_CHECKED", mark: "○", label: "not scanned", detail: `The ${minor} catalogs have not been scanned. ${ch ? `Channel ${ch} is the selection, not confirmed for this stage.` : "No channel chosen yet."}`.trim() };

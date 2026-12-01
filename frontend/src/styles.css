@@ -5628,8 +5628,10 @@ body[data-theme="dark"] .tooltip-info-icon:hover {
   max-height: 200px;
   overflow-y: auto;
   padding: 10px 12px;
-  background: #1f2937;
-  color: #f9fafb;
+  /* U11: help surfaces follow the page theme (tokens), never a fixed dark panel. */
+  background: var(--card-bg);
+  color: inherit;
+  border: 1px solid var(--border-color);
   font-size: 12px;
   line-height: 1.4;
   border-radius: 8px;
@@ -5644,16 +5646,7 @@ body[data-theme="dark"] .tooltip-info-icon:hover {
   left: 50%;
   transform: translateX(-50%);
   border: 6px solid transparent;
-  border-top-color: #1f2937;
-}
-
-body[data-theme="dark"] .tooltip-info-content {
-  background: #374151;
-  color: #e5e7eb;
-}
-
-body[data-theme="dark"] .tooltip-info-content::after {
-  border-top-color: #374151;
+  border-top-color: var(--border-color);
 }
 
 /* Field label with inline ( i ) tooltip — portaled so never behind nav/cards.
@@ -5788,8 +5781,10 @@ body[data-theme="dark"] .field-info-icon:active {
 
 .field-tooltip-content {
   padding: 10px 12px;
-  background: #1f2937;
-  color: #f9fafb;
+  /* U11: themed via tokens; text inherits the body colour of the active theme. */
+  background: var(--card-bg);
+  color: inherit;
+  border: 1px solid var(--border-color);
   font-size: 12px;
   line-height: 1.4;
   border-radius: 8px;
@@ -5801,17 +5796,8 @@ body[data-theme="dark"] .field-info-icon:active {
 }
 
 .field-tooltip-content strong {
-  font-weight: 600;
-  color: #fbbf24;
-}
-
-body[data-theme="dark"] .field-tooltip-content {
-  background: #374151;
-  color: #e5e7eb;
-}
-
-body[data-theme="dark"] .field-tooltip-content strong {
-  color: #fcd34d;
+  font-weight: 700;
+  color: inherit;
 }
 
 /* Long-hint click popover: persistent panel with scroll and Close button */
@@ -5823,10 +5809,15 @@ body[data-theme="dark"] .field-tooltip-content strong {
   flex-direction: column;
   max-height: min(360px, 70vh);
 }
+.field-help-popover {
+  background: var(--card-bg);
+  color: inherit;
+  border: 1px solid var(--border-color);
+}
 .field-help-popover-content {
   padding: 12px 14px;
-  background: #1f2937;
-  color: #f9fafb;
+  background: var(--card-bg);
+  color: inherit;
   font-size: 12px;
   line-height: 1.45;
   border-radius: 10px 10px 0 0;
@@ -5837,38 +5828,38 @@ body[data-theme="dark"] .field-tooltip-content strong {
 }
 
 .field-help-popover-content strong {
-  font-weight: 600;
-  color: #fbbf24;
+  font-weight: 700;
+  color: inherit;
 }
 .field-help-popover-actions {
   padding: 8px 12px;
-  background: #111827;
+  background: var(--card-bg-subtle);
+  border-top: 1px solid var(--border-color);
   border-radius: 0 0 10px 10px;
   flex-shrink: 0;
 }
-.field-help-popover-actions .ghost {
+/* U11: the Close control is themed explicitly. These selectors out-rank the global
+   .ghost / body[data-theme="dark"] .ghost rules, which previously left a white (#fff,
+   #f9fafb on hover) button under #f9fafb hover text — the label vanished. */
+.field-help-popover .field-help-popover-actions .field-help-popover-close {
   font-size: 12px;
-  color: #9ca3af;
+  background: transparent;
+  border: 1px solid var(--border-color);
+  color: inherit;
+  box-shadow: none;
 }
-.field-help-popover-actions .ghost:hover {
-  color: #f9fafb;
+.field-help-popover .field-help-popover-actions .field-help-popover-close:hover:not(:disabled) {
+  background: var(--border-color);
+  border-color: var(--text-subtle);
+  color: inherit;
 }
-body[data-theme="dark"] .field-help-popover-content {
-  background: #374151;
-  color: #e5e7eb;
+.field-help-popover .field-help-popover-actions .field-help-popover-close:focus-visible {
+  outline: 2px solid var(--accent-path);
+  outline-offset: 2px;
 }
-
-body[data-theme="dark"] .field-help-popover-content strong {
-  color: #fcd34d;
-}
-body[data-theme="dark"] .field-help-popover-actions {
-  background: #1f2937;
-}
-body[data-theme="dark"] .field-help-popover-actions .ghost {
-  color: #9ca3af;
-}
-body[data-theme="dark"] .field-help-popover-actions .ghost:hover {
-  color: #e5e7eb;
+.field-help-popover .field-help-popover-actions .field-help-popover-close:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 
 /* Tools step: action groups */
@@ -8516,7 +8507,10 @@ body[data-theme="dark"] .upgrade-shell button:focus-visible { outline-color: #93
 .upgrade-side[data-side="carry"] { border-color: var(--state-warning); color: var(--state-warning); border-style: dashed; }
 .upgrade-card-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .upgrade-card-head h3 { margin: 0; }
-.upgrade-content-toolbar { position: sticky; top: var(--upgrade-sticky-offset, 0px); z-index: 3; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px; margin: 12px 0; background: var(--card-bg-subtle, var(--card-bg)); border: 1px solid var(--border-color); border-radius: 8px; }
+/* Owner QA delta U07: an ordinary block. It was a hidden sticky layer: its offset variable was never set, so it
+   stuck at the top UNDER the step header, steps and route strip, 7–14px from showing below the strip as a white band
+   whenever its text wrapped further. */
+.upgrade-content-toolbar { position: static; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px; margin: 12px 0; background: var(--card-bg-subtle, var(--card-bg)); border: 1px solid var(--border-color); border-radius: 8px; }
 .upgrade-content-toolbar-status { display: flex; flex-wrap: wrap; gap: 6px 12px; flex: 1 1 260px; min-width: 0; font-size: 0.9rem; }
 .upgrade-content-toolbar-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .upgrade-content-panel { border: 1px solid var(--border-color); border-radius: 8px; padding: 12px; margin: 0 0 12px; }
@@ -8646,3 +8640,53 @@ body[data-theme="dark"] .landing-subtitle { color: #9ca3af; }
 .upgrade-simulated-mirror { margin: 6px 0 10px; padding: 6px 10px; border: 2px dashed #b45309; border-radius: 6px; background: #fffbeb; color: #78350f; font-size: 0.875rem; }
 .upgrade-simulated-mirror.is-compact { margin: 4px 0; padding: 3px 8px; font-size: 0.8125rem; }
 body[data-theme="dark"] .upgrade-simulated-mirror { background: #2a1d05; color: #fcd34d; border-color: #f59e0b; }
+/* Upgrade › Choose content on a received plan (owner QA delta D02). */
+.upgrade-received-stages { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; }
+.upgrade-received-stage { border: 1px solid var(--border-color); border-radius: 8px; padding: 8px 12px; }
+.upgrade-received-stage-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.upgrade-received-stage-actions { margin-left: auto; display: flex; gap: 6px; }
+.upgrade-received-stage-list ul { margin: 6px 0; padding-left: 20px; }
+.upgrade-received-stage-list li { overflow-wrap: anywhere; }
+
+/* v2.3.0 owner finding U01: the known-risk target reveal sits directly under the Target release select. */
+.field-control-stack .upgrade-cond-toggle { display: flex; align-items: flex-start; gap: 8px; margin-top: 6px; }
+.upgrade-cond-toggle .switch-control { flex: 0 0 auto; }
+.upgrade-cond-toggle-text { min-width: 0; overflow-wrap: anywhere; }
+.upgrade-cond-toggle-text label { cursor: pointer; }
+/* Upgrade stepper: a step that may not be entered yet (owner QA delta D01) — same gate as Next. */
+.upgrade-step-tab.is-locked { opacity: 0.55; cursor: not-allowed; }
+.upgrade-lock-notice { margin: 4px 0 0; font-size: 0.875rem; color: var(--text-primary, inherit); }
+/* Upgrade › Content: catalog scan queue (owner finding U09) — one minor at a time, queued items cancellable. */
+.upgrade-scan-queue-wrap { margin: 0 0 10px; }
+.upgrade-scan-queue-wrap h4 { margin: 0 0 4px; font-size: 0.9rem; }
+.upgrade-scan-queue { margin: 0; padding-left: 1.4rem; display: flex; flex-direction: column; gap: 4px; font-size: 0.875rem; }
+.upgrade-scan-queue li { overflow-wrap: anywhere; }
+.upgrade-scan-queue li[data-state="PENDING"] { font-weight: 600; }
+/* Shared server-path display (owner QA delta U10): path + Copy path + Browse files in Architect. */
+.oaa-path-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 4px 0; }
+.oaa-path-value { overflow-wrap: anywhere; padding: 2px 6px; border-radius: 4px; background: var(--code-bg); color: var(--code-color); font-size: 0.85rem; }
+.oaa-path-buttons { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.oaa-path-hint { flex-basis: 100%; font-size: 0.8125rem; }
+/* Owner QA delta U08: use the viewport. Desktop: the Plans panel stays in view while the step scrolls (the column was
+   empty below the fold). Phones: only the steps row stays pinned — the step header and route strip scroll away, so the
+   pinned chrome no longer takes about half of an 844px screen. */
+@media (min-width: 901px) {
+  .upgrade-layout > section.card:first-child { position: sticky; top: calc(var(--mirroring-header-h, 0px) + 8px); }
+}
+@media (max-width: 600px) {
+  .upgrade-shell .step-header { position: static; }
+  .upgrade-shell { --mirroring-header-h: 0px !important; }
+  .upgrade-route-strip { position: static; margin-top: 0; }
+}
+/* U04: what the last pick did, inside the picker. */
+.upgrade-last-change { margin: 8px 0; padding: 6px 10px 6px 26px; border-left: 3px solid var(--accent-path); background: var(--card-bg-subtle, transparent); border-radius: 4px; font-size: 0.875rem; }
+/* U05: the per-stage file and overrides, collapsed. */
+.upgrade-stage-advanced > summary { cursor: pointer; font-weight: 600; }
+.upgrade-stage-blockers { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 6px; }
+/* D05: per-update prerequisites list. */
+.upgrade-hop-prereqs { list-style: none; margin: 4px 0 8px; padding: 0; display: grid; gap: 4px; }
+.upgrade-hop-prereqs li { overflow-wrap: anywhere; }
+/* Owner QA delta (found in Chrome): a long scan result wraps inside its card instead of running off it, and every
+   plan card in the Plans list is full width (short routes made narrower cards). */
+.upgrade-route-scan .upgrade-badge { white-space: normal; overflow-wrap: anywhere; max-width: 100%; text-align: left; border-radius: 8px; }
+.upgrade-plan-list .select-card { width: 100%; box-sizing: border-box; }

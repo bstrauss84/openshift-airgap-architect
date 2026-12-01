@@ -167,7 +167,7 @@ export default function InstructionsTab({ plan, onPlanChanged = () => {}, onGoTo
           <p className="upgrade-next-status" role="status">
             <strong>Before you start:</strong>{" "}
             {ready ? <>{blockers ? <span className="upgrade-badge" data-state="BLOCKED">{blockers} blocker{blockers === 1 ? "" : "s"}</span> : <span className="upgrade-badge" data-state="VERIFIED">no blockers</span>} {toCheck ? <span className="upgrade-badge" data-state="NOT_CHECKED">{toCheck} to check</span> : null}</> : "…"}
-            {" "}<span className="subtle">(listed under “Before updating the cluster” below)</span>
+            {" "}<span className="subtle">(each update's “1 · Before you start” lists them; every check is under “Before updating the cluster” below)</span>
           </p>
         ) : null}
         {!allDone && nextIndex === 0 && (setupCount || m.before.length) ? <p className="subtle">First time: do <strong>Set up once</strong>{m.before.length ? <> and <strong>Before the first update</strong></> : null} (below) before update 1.</p> : null}
@@ -211,20 +211,51 @@ export default function InstructionsTab({ plan, onPlanChanged = () => {}, onGoTo
             </div>
             {open ? (
               <>
-                <div className="upgrade-hop-check" role="group" aria-label={`Check readiness for update ${hop.index + 1}`}>
-                  <p><strong>1 · Check readiness</strong> <span className="subtle">(on the disconnected side, where <code>oc</code> is logged in; read-only)</span></p>
-                  <Command cmd={{ label: "Readiness check for this update", text: readinessCommand(hop, m.hops.length, method, plan.strategy) }} />
-                  <p className="subtle">It prints <strong>Ready</strong> (automated checks passed — still confirm the manual items it lists), <strong>Not ready</strong> (what failed and how to fix it) or <strong>Unable to confirm</strong> (for example no <code>oc</code> login or missing permission). Nothing has to be brought back.</p>
-                </div>
-                <p><strong>2 · Update</strong> <span className="subtle">({hop.steps.length} step{hop.steps.length === 1 ? "" : "s"}, channel {hop.channel})</span></p>
-                <ol className="upgrade-steps">{hop.steps.map((st) => <Step key={st.title} step={st} />)}</ol>
-                <p className="subtle">Cluster evidence: {clusterVersion ? `the uploaded readiness file shows ${clusterVersion}.` : "none uploaded."}</p>
-                {stage ? (
-                  <label className="toggle-row upgrade-attest">
-                    <input type="checkbox" checked={done} onChange={async (e) => onPlanChanged(await setClusterProgress(plan.id, stage.id, e.target.checked ? "attested" : "none"))} />
-                    <span><strong>3 · Confirm:</strong> I have completed this update to {hop.to}. <em className="subtle">(Your statement — Architect never infers it and never checks the cluster.)</em></span>
-                  </label>
-                ) : null}
+                {(() => {
+                  // D05 (owner QA delta 2026-12-01): one chronological checklist per update — what must be true first
+                  // (blockers with their fix, what is still unchecked, the operator steps that come BEFORE the platform
+                  // update), then the update, then what follows it (operator steps AFTER, then your confirmation).
+                  const isOpBefore = (st) => /^Operators before updating/.test(st.title);
+                  const isOpAfter = (st) => /^Operators after updating/.test(st.title);
+                  const before = hop.steps.filter(isOpBefore);
+                  const after = hop.steps.filter(isOpAfter);
+                  const core = hop.steps.filter((st) => !isOpBefore(st) && !isOpAfter(st));
+                  const checks = ready?.checks || [];
+                  const blocked = checks.filter((c) => c.state === "BLOCKED" && c.group !== "mirror");
+                  const contentTodo = checks.filter((c) => c.group === "content" && c.state !== "VERIFIED" && c.id === `content-${stage?.id}`);
+                  const unchecked = checks.filter((c) => c.group === "cluster" && c.state === "NOT_CHECKED");
+                  const statements = unchecked.filter((c) => ready?.attestable?.[c.id]);
+                  const warnings = checks.filter((c) => c.group === "cluster" && c.state === "WARNING");
+                  return (
+                    <>
+                      <div className="upgrade-hop-check" role="group" aria-label={`Before update ${hop.index + 1}`}>
+                        <p><strong>1 · Before you start</strong></p>
+                        <ul className="upgrade-hop-prereqs">
+                          {blocked.map((c) => <li key={c.id}><span className="upgrade-badge" data-state="BLOCKED">✕ blocked</span> <strong>{c.title}:</strong> {c.detail}</li>)}
+                          {contentTodo.map((c) => <li key={c.id}><span className="upgrade-badge" data-state="PENDING">to do</span> <strong>{c.title}:</strong> {c.detail}</li>)}
+                          {warnings.map((c) => <li key={c.id}><span className="upgrade-badge" data-state="WARNING">⚠</span> <strong>{c.title}:</strong> {c.detail}</li>)}
+                          {unchecked.length ? <li><span className="upgrade-badge" data-state="NOT_CHECKED">? {unchecked.length} not checked</span> Not checked is not ready: the readiness command below checks {unchecked.length - statements.length ? "most of them" : "none of them"}{statements.length ? `; ${statements.length} need${statements.length === 1 ? "s" : ""} your statement (${statements.map((c) => c.title).join(", ")})` : ""}. <Button variant="tertiary" className="mini" onClick={() => document.getElementById(`upgrade-ready-cluster-${plan.id}`)?.scrollIntoView?.({ block: "start" })}>Open every check</Button></li> : null}
+                          {!blocked.length && !contentTodo.length && !warnings.length && !unchecked.length && ready ? <li><span className="upgrade-badge" data-state="VERIFIED">no open checks</span></li> : null}
+                        </ul>
+                        {before.length ? <ol className="upgrade-steps upgrade-ops-before">{before.map((st) => <Step key={st.title} step={st} />)}</ol> : null}
+                        <p className="subtle">Run the read-only readiness check on the disconnected side, where <code>oc</code> is logged in:</p>
+                        <Command cmd={{ label: "Readiness check for this update", text: readinessCommand(hop, m.hops.length, method, plan.strategy) }} />
+                        <p className="subtle">It prints <strong>Ready</strong> (automated checks passed — still confirm the manual items it lists), <strong>Not ready</strong> (what failed and how to fix it, then run it again) or <strong>Unable to confirm</strong> (for example no <code>oc</code> login or missing permission). Nothing has to be brought back.</p>
+                      </div>
+                      <p><strong>2 · Update</strong> <span className="subtle">({core.length} step{core.length === 1 ? "" : "s"}, channel {hop.channel})</span></p>
+                      <ol className="upgrade-steps">{core.map((st) => <Step key={st.title} step={st} />)}</ol>
+                      <p><strong>3 · After the update</strong></p>
+                      {after.length ? <ol className="upgrade-steps upgrade-ops-after">{after.map((st) => <Step key={st.title} step={st} />)}</ol> : null}
+                      <p className="subtle">Cluster evidence: {clusterVersion ? `the uploaded readiness file shows ${clusterVersion}.` : "none uploaded."}</p>
+                      {stage ? (
+                        <label className="toggle-row upgrade-attest">
+                          <input type="checkbox" checked={done} onChange={async (e) => onPlanChanged(await setClusterProgress(plan.id, stage.id, e.target.checked ? "attested" : "none"))} />
+                          <span><strong>Confirm:</strong> I have completed this update to {hop.to}. <em className="subtle">(Your statement — Architect never infers it and never checks the cluster. Opening a later update to read it does not mark anything completed.)</em></span>
+                        </label>
+                      ) : null}
+                    </>
+                  );
+                })()}
               </>
             ) : null}
           </section>

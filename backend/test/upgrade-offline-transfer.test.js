@@ -51,7 +51,8 @@ const settle = async (id, ms = 30000) => {
 before(async () => {
   stubDir = fs.mkdtempSync(path.join(os.tmpdir(), "oaa-offline-stub-"));
   const p = path.join(stubDir, "oc-mirror");
-  // A miniature oc-mirror: a real tar with a working-dir and the pinned config, as Prepare transfer expects.
+  // A miniature oc-mirror: a real tar with a working-dir and the pinned config (catalogs pinned to a digest, as the
+  // real oc-mirror pins them), as Prepare transfer expects.
   fs.writeFileSync(p, `#!${process.execPath}
 const fs = require("fs"); const path = require("path"); const { spawnSync } = require("child_process");
 const args = process.argv.slice(2);
@@ -64,7 +65,7 @@ else {
     for (const f of fs.readdirSync(dir)) if (/^mirror_.*\\.tar$/.test(f)) fs.unlinkSync(path.join(dir, f));
     const tmp = fs.mkdtempSync(path.join(require("os").tmpdir(), "stub-wd-"));
     fs.mkdirSync(path.join(tmp, "working-dir"), { recursive: true });
-    fs.writeFileSync(path.join(tmp, "working-dir", "isc_pinned_2026-11-20T00:00:00Z.yaml"), fs.readFileSync(cfg, "utf8"));
+    fs.writeFileSync(path.join(tmp, "working-dir", "isc_pinned_2026-11-20T00:00:00Z.yaml"), fs.readFileSync(cfg, "utf8").replace(/^(\\s*-?\\s*catalog:\\s*)(\\S+?):([\\w][\\w.-]*)\\s*$/gm, (m, lead, repo) => lead + repo + "@sha256:" + "b".repeat(64)));
     fs.writeFileSync(path.join(tmp, "working-dir", "content.txt"), "layer " + Math.random());
     spawnSync("tar", ["-cf", path.join(dir, "mirror_000001.tar"), "-C", tmp, "working-dir"]);
     fs.rmSync(tmp, { recursive: true, force: true });
@@ -316,5 +317,45 @@ describe("Receive offline transfer (disconnected side)", () => {
     assert.equal(r.status, 400);
     assert.equal(r.json.code, "NOT_A_TRANSFER");
     assert.equal((await api("POST", "/api/upgrade/offline-transfer/receive", { dir, extra: 1 })).status, 400, "strict body");
+  });
+});
+
+/**
+ * Owner QA delta (2026-12-01) D02/D04, reproduced on the owner's received plan at 1b9e35c: the received plan showed
+ * "0 operators selected" while its YAML carried 18, and its update instructions lost every product rule (ODF named 12
+ * times on the connected side, 0 times after receipt) because both read the received stage profiles' empty editable
+ * selection. Both now read the verified received configuration.
+ */
+describe("a received plan keeps its operators (owner QA delta D02/D04)", () => {
+  test("counts and per-operator update guidance come from the received configuration, identical to the connected plan", async () => {
+    const plan = await stagedPlan();
+    await api("POST", `/api/upgrade/plans/${plan.id}`, { contentScope: "operators" });
+    const profiles = Object.fromEntries((await api("GET", "/api/mirroring")).json.profiles.map((p) => [p.id, p]));
+    for (const st of plan.stages) {
+      const img = `registry.redhat.io/redhat/redhat-operator-index:v${st.minor}`;
+      const p = profiles[st.profileId];
+      const r = await api("POST", `/api/mirroring/profiles/${st.profileId}`, { content: { ...p.content, operators: true }, operators: { selected: [{ id: `${img}::odf-operator`, name: "odf-operator", catalog: "redhat", catalogImage: img, defaultChannel: `stable-${st.minor}` }] } });
+      assert.equal(r.status, 200, JSON.stringify(r.json));
+    }
+    await mirrorToDisk(plan);
+    const { meta } = await prepareTransfer(plan);
+    const connectedIns = (await api("GET", `/api/upgrade/plans/${plan.id}/instructions`)).json;
+    const media = carry(meta.rootDir);
+    // Act as a separate disconnected server: one server playing both sides would attach the transfer to its own
+    // planned profiles. The plan record and its profile records go; the carried folder is all that remains.
+    assert.equal((await api("DELETE", `/api/upgrade/plans/${plan.id}?removeStageProfiles=true`)).status, 200);
+    const got = await receive(media);
+    assert.equal(got.job.status, "completed", `${got.job.message} ${JSON.stringify(got.meta.stages)}`);
+    const rp = (await receivedPlans())[0];
+    assert.ok(rp, "received plan");
+    for (const v of rp.stageViews) {
+      assert.equal(v.operatorsSelected, 1, `stage ${v.id} counts the received operator: ${JSON.stringify(v.receivedContent)}`);
+      assert.deepEqual(v.receivedContent.operators.map((o) => [o.name, o.channels[0]]), [["odf-operator", `stable-${v.minor}`]]);
+      assert.equal(v.receivedContent.source, "received-transfer");
+    }
+    const receivedIns = (await api("GET", `/api/upgrade/plans/${rp.id}/instructions`)).json;
+    const ruleSteps = (ins) => JSON.stringify(ins).match(/OpenShift Data Foundation/g)?.length || 0;
+    assert.ok(ruleSteps(connectedIns) > 0, "the connected plan has ODF guidance");
+    assert.equal(ruleSteps(receivedIns), ruleSteps(connectedIns), "the guidance survives the transfer");
   });
 });

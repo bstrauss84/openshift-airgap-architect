@@ -177,7 +177,7 @@ describe("Path", () => {
     expect(within(target).queryByRole("option", { name: /4.22.1 ⚠ known risk/ })).toBeNull();
     // One line says how many targets need an update with a known risk and how to choose one. Owner review
     // 2026-11-20: no pooled risk table of OTHER targets' routes (those risks are not on the chosen route).
-    expect(screen.getByText(/1 more release is reachable only through an update Red Hat lists with a known risk/)).toBeInTheDocument();
+    expect(within(target.closest(".field-control-stack")).getByText((_, el) => el?.tagName === "LABEL" && /Show 1 more target reachable only through an update Red Hat lists with a known risk/.test(el.textContent))).toBeInTheDocument();
     expect(screen.queryByRole("note", { name: "Why some targets need a conditional update" })).toBeNull();
     expect(screen.queryByText(/Which risks, and do they apply to my cluster/)).toBeNull();
     cleanup();
@@ -261,7 +261,8 @@ describe("Instructions and readiness", () => {
     const readiness = { summary: { state: "incomplete", blocked: 0, pending: 0, notChecked: 1, warnings: 0, attested: 1, clusterReadiness: "not verified (no cluster evidence)" }, cpo: null,
       checks: [{ id: "etcd-backup", group: "cluster", state: "ATTESTED", title: "etcd backup", detail: "Stated by the administrator.", attestable: true }, { id: "cvo-health", group: "cluster", state: "NOT_CHECKED", title: "Cluster version operator", detail: "Import it.", action: { kind: "import", inventoryKind: "clusterversion" } }],
       attestable: { "etcd-backup": "A current etcd backup exists." }, inventoryCommands: { clusterversion: "oc get clusterversion version -o json", csv: "c", subscription: "s", mcp: "m" } };
-    mock(basePlan(), { readiness });
+    // Mirror & export can be entered only with prepared stages (owner QA delta D01: the stepper uses Next's gate).
+    mock(basePlan({ stages: [{ id: "s1", release: "4.20.44", minor: "4.20", profileId: "p-s1" }] }), { readiness });
     render(<UpgradeShell onExit={() => {}} />);
     expect(await screen.findByText("✎ Your statement")).toBeInTheDocument();
     expect(screen.getAllByText("? Not checked").length).toBeGreaterThan(0);
@@ -321,7 +322,7 @@ describe("sticky tabs and tab-change scrolling (correction pass)", () => {
     expect(css).toMatch(/@media \(max-width: 900px\) \{\s*\.upgrade-layout \{\s*grid-template-columns: minmax\(0, 1fr\);/);
   });
   it("the tab row sits after an anchor, the header height is measured, and a deep scroll returns to the new tab's start", async () => {
-    mock(basePlan());
+    mock(basePlan({ stages: [{ id: "s1", release: "4.20.44", minor: "4.20", profileId: "p-s1" }] }));
     const { container } = render(<UpgradeShell onExit={() => {}} />);
     const tabs = await screen.findByRole("tablist", { name: /Prod: steps/ });
     const anchor = tabs.previousElementSibling;

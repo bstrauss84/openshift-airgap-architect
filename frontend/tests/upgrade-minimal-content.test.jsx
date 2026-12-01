@@ -114,24 +114,45 @@ describe("extra images: one editor, two scopes (U06; owner Quick Start P1)", () 
     expect(sharedNames).toEqual(["r.io/a/x:1"]);
     expect(differences.map((d) => [d.view.id, d.only])).toEqual([["s1", ["r.io/a/y:1"]]]);
   });
-  it("every update: Add image / Add several / Remove, written to every stage; the last removal switches each section off", async () => {
+  it("U06 default: a new image goes to the final release only (one copy), not to every stage", async () => {
+    const profs = { p1: withImages("p1", []), p2: withImages("p2", []), p3: withImages("p3", []) };
+    const bodies = [];
+    vi.mocked(apiFetch).mockImplementation((p, o = {}) => { const b = JSON.parse(o.body || "{}"); bodies.push([p, b]); return Promise.resolve({ ...profs[p.split("/").pop()], ...b }); });
+    const changed = vi.fn();
+    render(<RouteImages views={views} profiles={profs} readOnly={false} onProfilesChanged={changed} />);
+    expect(screen.getByText(/For the final release \(4\.22\.22\)/)).toBeInTheDocument();
+    fireEvent.click(screen.getAllByRole("button", { name: "Add image" })[0]);
+    const input = screen.getByLabelText(/Image 1/, { selector: "input" });
+    fireEvent.change(input, { target: { value: "registry.example.com/team/tool:1.2" } });
+    fireEvent.blur(input);
+    await waitFor(() => expect(changed).toHaveBeenCalled());
+    expect(bodies.map(([p]) => p.split("/").pop())).toEqual(["p3"]);
+    expect(bodies[0][1].additionalImages.map((i) => i.name)).toEqual(["registry.example.com/team/tool:1.2"]);
+  });
+  it("every update (explicit): Add image / Add several / Remove, written to every stage; the last removal switches each section off", async () => {
     const profs = { p1: withImages("p1", []), p2: withImages("p2", []), p3: withImages("p3", []) };
     const bodies = [];
     vi.mocked(apiFetch).mockImplementation((p, o = {}) => { const b = JSON.parse(o.body || "{}"); bodies.push([p, b]); return Promise.resolve({ ...profs[p.split("/").pop()], ...b }); });
     const changed = vi.fn();
     const { rerender } = render(<RouteImages views={views} profiles={profs} readOnly={false} onProfilesChanged={changed} />);
-    expect(screen.getByRole("button", { name: "Add several…" })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Add image" }));
-    const input = screen.getByLabelText(/Image 1/, { selector: "input" });
+    const every = screen.getByText(/Needed at every update/).closest("details");
+    expect(every.open).toBe(false);
+    expect(every.textContent).toMatch(/3 copies/);
+    every.open = true;
+    expect(within(every).getByRole("button", { name: "Add several…" })).toBeInTheDocument();
+    fireEvent.click(within(every).getByRole("button", { name: "Add image" }));
+    const input = within(every).getByLabelText(/Image 1/, { selector: "input" });
     fireEvent.change(input, { target: { value: "registry.example.com/team/tool:1.2" } });
     fireEvent.blur(input);
     await waitFor(() => expect(changed).toHaveBeenCalled());
     expect(bodies.map(([p]) => p.split("/").pop())).toEqual(["p1", "p2", "p3"]);
     expect(bodies.every(([, b]) => b.content.additionalImages === true && b.additionalImages[0].name === "registry.example.com/team/tool:1.2")).toBe(true);
+    // An existing plan with the image in every stage is shown under "every update", unchanged (no silent move).
     const after = Object.fromEntries(Object.keys(profs).map((k) => [k, withImages(k, ["registry.example.com/team/tool:1.2"])]));
     bodies.length = 0;
     rerender(<RouteImages views={views} profiles={after} readOnly={false} onProfilesChanged={changed} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Remove image 1" }));
+    const every2 = screen.getByText(/Needed at every update \(1\)/).closest("details");
+    fireEvent.click(await within(every2).findByRole("button", { name: "Remove image 1" }));
     await waitFor(() => expect(bodies).toHaveLength(3));
     expect(bodies.every(([, b]) => b.content.additionalImages === false && b.additionalImages.length === 0)).toBe(true);
   });
@@ -153,7 +174,7 @@ describe("extra images: one editor, two scopes (U06; owner Quick Start P1)", () 
   });
   it("refuses an invalid reference with a message", async () => {
     render(<RouteImages views={views} profiles={{ p1: withImages("p1", []), p2: withImages("p2", []), p3: withImages("p3", []) }} readOnly={false} onProfilesChanged={() => {}} />);
-    fireEvent.click(screen.getByRole("button", { name: "Add image" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "Add image" })[0]);
     const input = screen.getByLabelText(/Image 1/, { selector: "input" });
     fireEvent.change(input, { target: { value: "no spaces allowed" } });
     fireEvent.blur(input);

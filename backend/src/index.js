@@ -133,6 +133,7 @@ import {
   getPackageDetails
 } from "./operatorPackageLookup.js";
 import { effectiveStageSelection, copiedFromStage } from "./upgradeStageSelection.js";
+import yaml from "js-yaml";
 import {
   analyzeFiles as analyzeImportFiles,
   detectMergeConflicts,
@@ -4555,6 +4556,55 @@ const receivedConfigProblems = (profile, record) => {
   return problems;
 };
 
+/**
+ * What a RECEIVED stage contains, read from the configuration its verified transfer carried (owner QA delta D02/D04,
+ * 2026-12-01). A received stage profile holds no editable operator selection — its content is the transfer's
+ * imageset-config.yaml, checked at receipt — so counts and per-operator guidance on the disconnected side come from
+ * here, never from a local catalog scan. The file is re-hashed against the recorded configSha256 (cheap: the archives
+ * are not re-hashed here); a mismatch is reported, not shown as content. Cached by path, size and mtime.
+ */
+const receivedContentCache = new Map();
+const receivedStageContent = (profile) => {
+  // Called only for a received PLAN's stages; the profile may be a received profile or (one server playing both
+  // sides) a planned profile holding its own received transfers.
+  const r = profile?.received?.length ? pickReceived(profile) : null;
+  if (!r) return null;
+  const file = path.join(receivedDir(storeOf(profile), profile.id, r.planId), TRANSFER_DIR, "imageset-config.yaml");
+  let st;
+  try { st = fs.statSync(file); } catch { return { planId: r.planId, problem: "The received configuration file is missing from this server's copy. Receive the transfer again." }; }
+  const key = `${file}:${st.size}:${st.mtimeMs}:${r.configSha256}`;
+  if (receivedContentCache.has(key)) return receivedContentCache.get(key);
+  let out;
+  try {
+    const text = fs.readFileSync(file, "utf8");
+    if (r.configSha256 && sha256Hex(text) !== r.configSha256) {
+      out = { planId: r.planId, problem: "The received configuration no longer matches the checksum recorded when it was received. Receive the transfer again." };
+    } else {
+      const doc = yaml.load(text) || {};
+      const m = doc.mirror || {};
+      const operators = [];
+      for (const cat of m.operators || []) {
+        for (const pkg of cat.packages || []) operators.push({ name: String(pkg.name), catalog: String(cat.catalog || ""), channels: (pkg.channels || []).map((c) => String(c.name)), ...(pkg.minVersion ? { minVersion: String(pkg.minVersion) } : {}), ...(pkg.maxVersion ? { maxVersion: String(pkg.maxVersion) } : {}) });
+      }
+      const ch = (m.platform?.channels || [])[0] || null;
+      out = {
+        source: "received-transfer",
+        planId: r.planId,
+        configSha256: r.configSha256 || null,
+        receivedAt: r.receivedAt || null,
+        sourceDir: r.sourceDir || null,
+        release: ch ? (ch.minVersion && ch.minVersion === ch.maxVersion ? ch.minVersion : `${ch.name}${ch.minVersion ? ` ${ch.minVersion}–${ch.maxVersion || ""}` : ""}`) : null,
+        operators,
+        additionalImages: (m.additionalImages || []).map((i) => String(i.name))
+      };
+    }
+  } catch (err) {
+    out = { planId: r.planId, problem: `The received configuration could not be read: ${String(err?.message || err).slice(0, 200)}` };
+  }
+  receivedContentCache.set(key, out);
+  return out;
+};
+
 /** Live-catalog standing of a profile's included operators (M5). */
 const catalogVerificationSummary = (input) => {
   const profile = upgradeGenerationProfile(input).profile;
@@ -5922,6 +5972,7 @@ const upgradeStageViews = (plan) => {
     // A received plan's content is the transfer exactly as received; it is never regenerated.
     const gen = profile && plan.kind !== "received" ? upgradeStageGeneration(profile) : null;
     const sel = plan.kind !== "received" ? upgradeStageSelectionFor(profile) : null;
+    const received = plan.kind === "received" && profile ? receivedStageContent(profile) : null;
     const currentYaml = gen ? gen.yaml || gen.draftYaml || null : null;
     const currentSha = gen ? gen.sha256 || gen.draftSha256 || null : null;
     let content = stageContentStatus({ profile, jobs, current: currentSha ? { sha256: currentSha } : null });
@@ -5937,7 +5988,9 @@ const upgradeStageViews = (plan) => {
       owned: plan.kind !== "received" && Boolean(profile),
       received: plan.kind === "received" && Boolean(profile),
       // What the stage mirrors: its effective selection (an operator its catalog does not publish is not counted).
-      operatorsSelected: sel ? sel.selected.length : profile ? profile.operators.selected.length : 0,
+      operatorsSelected: received ? (received.operators?.length || 0) : sel ? sel.selected.length : profile ? profile.operators.selected.length : 0,
+      // Disconnected side: what the verified received transfer contains (not a local scan, not editable).
+      ...(received ? { receivedContent: received } : {}),
       // The stage's effective selection against its own verified catalog (what its YAML mirrors), per entry.
       operatorSelection: sel ? { entries: sel.entries, excluded: sel.excluded, blocking: sel.blockers.length } : null,
       // Why this stage cannot be mirrored yet, in the same words a run would use (null = ready).
@@ -6933,7 +6986,11 @@ const upgradeApi = registerUpgradeRoutes(app, {
   // The operator packages the plan's stages mirror (owner Quick Start P0: per-operator update guidance).
   planOperators: (plan) => {
     const profiles = readMirroringSlice().profiles;
-    return [...new Set(plan.stages.flatMap((st) => { const p = profiles[st.profileId]; return p?.content?.operators ? (p.operators.selected || []).map((o) => o.name) : []; }))];
+    // A received plan's operators are in its verified transfer configurations (D04: the per-operator guidance must
+    // survive the offline transfer); a planned plan's are its stages' effective selections.
+    // (A received stage is linked to its received profile by stageProfileFor, not by stage.profileId.)
+    if (plan.kind === "received") return [...new Set(plan.stages.flatMap((st) => (receivedStageContent(stageProfileFor(plan, st, profiles))?.operators || []).map((o) => o.name)))];
+    return [...new Set(plan.stages.flatMap((st) => { const p = profiles[st.profileId]; const e = p ? upgradeGenerationProfile(p).profile : null; return e?.content?.operators ? (e.operators.selected || []).map((o) => o.name) : []; }))];
   },
   copyStageOperators: copyUpgradeStageOperators,
   syncRouteOperators: syncUpgradeRouteOperators,

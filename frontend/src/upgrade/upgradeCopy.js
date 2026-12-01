@@ -68,7 +68,7 @@ export const TARGET_HINT = (channel) => `The release to end on.
 Only releases reachable from the current one through recommended updates are offered (computed in ${channel}).
 
 **Caveats:**
-Releases reachable only through conditional updates appear only while “Review conditional updates” is on. Releases of unsupported minors are never offered.
+Releases reachable only through an update with a known risk (a conditional update) appear only while “Show targets that need an update with a known risk”, directly under this list, is on. Releases of unsupported minors are never offered.
 
 **Example:**
 4.y.z, the newest release you want to reach (within the supported minors).`;

@@ -26,11 +26,12 @@ import { fetchMirroring, updateProfile, verifyCatalogs, fetchJob } from "../mirr
 import { useSourceCredential } from "../mirroring/sourceCredentialSession.js";
 import { useProfilePreview } from "../mirroring/useProfilePreview.js";
 import PresetImporter, { SOURCE_TO_KIND } from "./OperatorsTab.jsx";
-import OperatorMatrix from "./OperatorMatrix.jsx";
+import OperatorMatrix, { availabilityText, routeRow } from "./OperatorMatrix.jsx";
 import RouteCatalogScan from "./RouteCatalogScan.jsx";
 import { buildScanPlan, scannedAt } from "./routeCatalogs.js";
 import { prepareStages, saveOperatorIntent, copyStageOperators, fetchStageConfig, fetchCatalogStatus, fetchChannelEvidence, syncRouteOperators, updatePlan } from "./upgradeApi.js";
 import SideBadge from "./SideBadge.jsx";
+import ReceivedContent from "./ReceivedContent.jsx";
 
 export const checkTiming = { pollMs: 1500 };
 export const downloadText = (name, text, type = "application/yaml") => {
@@ -61,6 +62,9 @@ export default function ContentTab({ plan, onPlanChanged, onShowOperation = null
   const [checkAll, setCheckAll] = useState(null);
   const [catalogOpen, setCatalogOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
+  const [stageAdvOpen, setStageAdvOpen] = useState(false);
+  // U04: what the last pick did, shown inside the picker (the table may be off screen).
+  const [lastChange, setLastChange] = useState(null);
   const [browseStageId, setBrowseStageId] = useState(null);
   const checkCred = useSourceCredential(credentialKey, "check");
   const loadEvidence = useCallback(async () => {
@@ -83,9 +87,11 @@ export default function ContentTab({ plan, onPlanChanged, onShowOperation = null
   const loadProfiles = useCallback(async () => {
     try {
       const m = await fetchMirroring();
-      setProfiles(Object.fromEntries((m.profiles || []).map((p) => [p.id, p])));
+      const map = Object.fromEntries((m.profiles || []).map((p) => [p.id, p]));
+      setProfiles(map);
       seenRef.current?.(m.profiles || []);
       loadEvidenceRef.current?.();
+      return map;
     } catch (err) {
       setError(`Could not load the stage profiles: ${String(err.message || err)}`);
     }
@@ -206,6 +212,11 @@ export default function ContentTab({ plan, onPlanChanged, onShowOperation = null
   const stagePreview = useProfilePreview(plan.kind === "received" ? null : shownProfile);
   const profilesRef = useRef(profiles);
   profilesRef.current = profiles;
+  // U02 (above every early return — hooks run in the same order on every render): with nothing chosen the picker
+  // opens; it then stays open until the user closes it (the first pick used to close it).
+  const profilesKnown = Object.keys(profiles).length > 0;
+  const anyChosen = (plan.stageViews || []).some((v) => profiles[v.linkedProfileId]?.operators?.selected?.length);
+  useEffect(() => { if (profilesKnown && !anyChosen) setAddOpen(true); }, [profilesKnown, anyChosen]);
 
   if (!plan.path) {
     return (
@@ -250,7 +261,8 @@ export default function ContentTab({ plan, onPlanChanged, onShowOperation = null
     try {
       const r = await syncRouteOperators(plan.id, { fromStageId: browseView.id, ...(add.length ? { add } : {}), ...(remove.length ? { remove } : {}) });
       onPlanChanged(r.plan);
-      await loadProfiles();
+      const fresh = await loadProfiles();
+      setLastChange({ added: add, removed: remove, views: r.plan?.stageViews || null, profiles: fresh || null, at: Date.now() });
       setNotice(`Applied to every stage — ${reportText(r.report, "change")}`);
     } catch (err) { setError(`The change was saved for stage ${browseView.id.slice(1)} only: ${String(err.message || err)}`); }
   };
@@ -273,25 +285,43 @@ export default function ContentTab({ plan, onPlanChanged, onShowOperation = null
   const operatorsOn = views.some((v) => profiles[v.linkedProfileId]?.content?.operators);
   const scope = plan.contentScope || (selectionsCount || operatorsOn ? "operators" : null);
   const keptSelections = scope === "platform" ? selectionsCount : 0;
+  /** Scroll a section into view once (after it renders), honouring reduced motion; sticky offsets come from scroll-margin. */
+  const reveal = (id) => setTimeout(() => {
+    const reduce = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    document.getElementById(id)?.scrollIntoView?.({ behavior: reduce ? "auto" : "smooth", block: "start" });
+  }, 50);
   const chooseScope = async (k) => {
     setBusy("scope");
     setError("");
-    try { onPlanChanged(await updatePlan(plan.id, { contentScope: k })); await loadProfiles(); } catch (err) { setError(String(err.message || err)); } finally { setBusy(""); }
+    try {
+      onPlanChanged(await updatePlan(plan.id, { contentScope: k }));
+      await loadProfiles();
+      // U03: reveal the next thing to do, once, on this deliberate choice: catalog data when a stage's catalog has no
+      // usable scan (nothing is downloaded until the user clicks Scan), otherwise the operator picker.
+      if (k === "operators") {
+        if (scansDone < scanPlan.length) openCatalogPanel();
+        else { setAddOpen(true); reveal(`upgrade-add-operators-${plan.id}`); }
+      }
+    } catch (err) { setError(String(err.message || err)); } finally { setBusy(""); }
   };
   const scanPlan = buildScanPlan(views, profiles, statusByMinor, statusLoaded);
   const scansDone = scanPlan.filter((e) => e.cached).length;
   const scanBusy = Object.values(scans).some((x) => x.state === "running" || x.state === "queued");
   const anySelected = views.some((v) => profiles[v.linkedProfileId]?.operators?.selected?.length);
+  // U02: with nothing chosen the picker opens; it then stays open (the first pick used to close it) until closed.
+
   const totalSelected = new Set(views.flatMap((v) => (profiles[v.linkedProfileId]?.operators?.selected || []).map(opKey))).size;
   // Open by itself only when catalog data is missing; the pull secret is needed only to scan or check.
   // Decided only once every minor's cache status is known (a still-loading status is not "missing").
   const needsCatalogPanel = !received && statusLoaded.size >= stageMinors.length && scansDone < scanPlan.length;
-  const openCatalogPanel = () => { setCatalogOpen(true); setTimeout(() => document.getElementById(`upgrade-route-scan-${plan.id}`)?.scrollIntoView?.({ behavior: "smooth", block: "start" }), 50); };
+  const openCatalogPanel = () => { setCatalogOpen(true); reveal(`upgrade-route-scan-${plan.id}`); };
   const checkSelected = async () => {
     if (!checkCred.usable) { openCatalogPanel(); setError("Enter the plan's Red Hat pull secret first (Catalog data and pull secret)."); return; }
     await checkEveryStage();
   };
 
+  // D02: a received plan shows its verified transfer content, never the (empty) editable selection or local scans.
+  if (received) return <div className="upgrade-content"><ReceivedContent plan={plan} views={views} onPreviewStage={onPreviewStage} /></div>;
   return (
     <div className="upgrade-content">
       {error ? <Banner variant="error">{error}</Banner> : null}
@@ -375,14 +405,21 @@ export default function ContentTab({ plan, onPlanChanged, onShowOperation = null
             </details>
           ) : null}
 
-          <OperatorMatrix plan={plan} views={views} profiles={profiles} readOnly={received} onSaveIntent={saveIntent} statusByMinor={statusByMinor} scans={scans} detailsFor={(op) => channelEvidence[`${op.catalogImage}|${op.name}`] || null} onApplyChannels={applyChannels}
-            onRecordInstalled={!received && plan.inventory?.operators?.length ? recordInstalled : null} clusterOperatorCount={plan.inventory?.operators?.length || 0}
-            onRemoveRoute={received ? null : removeRoute}
-            emptyText="No operators chosen yet. Add them below (Quick Picks or the catalog list), or import a previous configuration." />
-
           {!received && browseProfile ? (
-            <details className="upgrade-content-panel" open={!anySelected || addOpen}>
-              <summary onClick={(e) => { e.preventDefault(); setAddOpen(!(!anySelected || addOpen)); }}>Add operators{anySelected ? "" : " (start here)"}</summary>
+            <details className="upgrade-content-panel upgrade-add-operators" open={addOpen} id={`upgrade-add-operators-${plan.id}`}>
+              <summary onClick={(e) => { e.preventDefault(); setAddOpen(!addOpen); }}>Add operators{anySelected ? "" : " (start here)"}<span className="subtle"> — stays open while you choose; close it when you are done</span></summary>
+              {lastChange && (lastChange.added.length || lastChange.removed.length) ? (
+                <ul className="upgrade-last-change" role="status" aria-live="polite">
+                  {lastChange.added.slice(0, 6).map((a) => {
+                    const vs = lastChange.views || views;
+                    const txt = availabilityText(routeRow(a.name, a.catalog, vs, lastChange.profiles || profiles), vs, statusByMinor);
+                    return <li key={`a-${a.catalog}-${a.name}`}>Added <strong>{a.name}</strong> to every stage{txt ? ` — ${txt}` : " — in every stage's catalog."}</li>;
+                  })}
+                  {lastChange.added.length > 6 ? <li>…and {lastChange.added.length - 6} more added to every stage (the table below shows each).</li> : null}
+                  {lastChange.removed.slice(0, 6).map((a) => <li key={`r-${a.catalog}-${a.name}`}>Removed <strong>{a.name}</strong> from every stage.</li>)}
+                  {lastChange.removed.length > 6 ? <li>…and {lastChange.removed.length - 6} more removed.</li> : null}
+                </ul>
+              ) : null}
               <div className="upgrade-browse-from">
                 <label htmlFor={`upgrade-browse-stage-${plan.id}`} className="subtle">Browse the operator catalog of</label>{" "}
                 <select id={`upgrade-browse-stage-${plan.id}`} value={browseView.id} onChange={(e) => setBrowseStageId(e.target.value)}>
@@ -398,6 +435,12 @@ export default function ContentTab({ plan, onPlanChanged, onShowOperation = null
               )}
             </details>
           ) : null}
+
+          <OperatorMatrix plan={plan} views={views} profiles={profiles} readOnly={received} onSaveIntent={saveIntent} statusByMinor={statusByMinor} scans={scans} detailsFor={(op) => channelEvidence[`${op.catalogImage}|${op.name}`] || null} onApplyChannels={applyChannels}
+            onRecordInstalled={!received && plan.inventory?.operators?.length ? recordInstalled : null} clusterOperatorCount={plan.inventory?.operators?.length || 0}
+            onRemoveRoute={received ? null : removeRoute}
+            emptyText="No operators chosen yet. Add them below (Quick Picks or the catalog list), or import a previous configuration." />
+
         </section>
       ) : null}
 
@@ -408,10 +451,20 @@ export default function ContentTab({ plan, onPlanChanged, onShowOperation = null
       ) : null}
 
       {views.length ? (
-        <section className="card" aria-labelledby={`upgrade-stage-detail-${plan.id}`}>
-          <div className="upgrade-card-head">
-            <h3 id={`upgrade-stage-detail-${plan.id}`}>Stage files and stage-only settings</h3>
-          </div>
+        <section className="card upgrade-stage-advanced-card" aria-labelledby={`upgrade-stage-detail-${plan.id}`}>
+          {/* U05: rarely needed, so collapsed; a stage that cannot be mirrored is still named here, on the main screen. */}
+          {views.some((v) => v.configBlockers?.length) ? (
+            <ul className="upgrade-stage-blockers" role="status">
+              {views.filter((v) => v.configBlockers?.length).map((v) => (
+                <li key={v.id} className="note warning">
+                  <strong>Stage {v.id.slice(1)} · {v.release} is not ready to mirror:</strong> {v.configBlockers.map((b) => b.message).join(" ")}{" "}
+                  <Button variant="tertiary" className="mini" onClick={() => { setSelected(v.id); setStageAdvOpen(true); }}>Open stage {v.id.slice(1)}</Button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          <details className="upgrade-stage-advanced" open={stageAdvOpen}>
+          <summary id={`upgrade-stage-detail-${plan.id}`} onClick={(e) => { e.preventDefault(); setStageAdvOpen(!stageAdvOpen); }}>Advanced: one stage&apos;s file and stage-only settings <span className="subtle">— rarely needed; Show YAML (top right) previews every stage</span></summary>
           <p className="subtle">Each stage is mirrored from its own file (ImageSetConfiguration). Preview or download it here. Only change a single stage when it genuinely differs.</p>
           <nav className="upgrade-stage-bar" aria-label="Stages">
             <div className="upgrade-stage-chips" role="group" aria-label="Stage shown below">
@@ -467,6 +520,7 @@ export default function ContentTab({ plan, onPlanChanged, onShowOperation = null
               ) : null}
             </>
           )) : null}
+          </details>
         </section>
       ) : null}
 

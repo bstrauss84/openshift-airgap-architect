@@ -10,6 +10,9 @@
  *  - cached minors are skipped unless rescanned; one minor runs at a time (bounded), each job has
  *    a timeout, Stop cancels the running jobs and skips the rest, and one minor's failure does not
  *    stop the others;
+ *  - "Refresh all catalogs" (explicit click only) rescans every minor; requests made while a scan runs are queued
+ *    in minor order and shown, queued minors can be cancelled before they start, and cached results stay in use
+ *    (labelled with their age) until a new scan succeeds (owner finding U09);
  *  - the Red Hat pull secret is the plan's in-memory credential (D-2), sent per request only.
  * Catalog availability is not compatibility with a running cluster; that stays a readiness item.
  *
@@ -25,6 +28,7 @@ import { useSourceCredential } from "../mirroring/sourceCredentialSession.js";
 import { fetchJob, stopJob } from "../mirroring/mirroringApi.js";
 import { startCatalogScan } from "./upgradeApi.js";
 import { catalogKindLabel, CATALOG_KINDS } from "./routeCatalogs.js";
+import { compareVersions } from "../../../shared/versionUtils.js";
 
 export const scanTiming = { pollMs: 2000, jobTimeoutMs: 45 * 60 * 1000 };
 /** planId → true: the user allowed automatic scans of new stage catalogs (memory only). */
@@ -45,8 +49,9 @@ export default function RouteCatalogScan({ plan, scanPlan, credentialKey, scans,
   const cred = useSourceCredential(credentialKey, "scan");
   const [error, setError] = useState("");
   const [auto, setAuto] = useState(() => autoScanAllowed.get(plan.id) === true);
-  const runRef = useRef({ stop: false, jobs: [], active: false });
-  const running = Object.values(scans).some((s) => s.state === "running" || s.state === "queued");
+  const runRef = useRef({ stop: false, jobs: [], active: false, queue: [], current: null, done: [], prev: {} });
+  const [queueView, setQueueView] = useState({ done: [], current: null, pending: [] });
+  const running = Object.values(scans).some((s) => s.state === "running" || s.state === "queued") || Boolean(queueView.current);
   const checking = scanPlan.some((e) => e.checking);
   const toScan = scanPlan.filter((e) => !e.cached && !e.checking);
 
@@ -105,24 +110,86 @@ export default function RouteCatalogScan({ plan, scanPlan, credentialKey, scans,
     }
   }, [cred.mounted, cred.secret, onScanned, setScan]);
 
-  const run = useCallback(async (entries) => {
-    if (!entries.length) return;
-    // One run at a time per panel: a second start (StrictMode double effect, double click,
-    // automatic + manual) is ignored instead of downloading the same catalogs again.
-    if (runRef.current.active) return;
-    setError("");
-    if (!cred.usable) { setError("Enter the Red Hat pull secret for this plan first."); return; }
-    runRef.current = { stop: false, jobs: [], active: true };
-    for (const e of entries) setScan(e.minor, { state: "queued", message: "Waiting", progress: 0, catalogs: {} });
+  // Owner finding U09: one serial queue per panel. A request made while a scan runs is QUEUED (never refused and
+  // never run in parallel); the queue runs in minor order (4.20 → 4.21 → 4.22); a queued minor can be cancelled
+  // before it starts (its previous state, including cached results, is restored); Stop uses the existing job stop
+  // (POST /api/jobs/:id/stop) for the running minor and drops the rest of the queue.
+  const scanOneRef = useRef(scanOne);
+  scanOneRef.current = scanOne;
+  const syncQueue = useCallback(() => {
+    const r = runRef.current;
+    setQueueView({ done: [...r.done], current: r.current, pending: r.queue.map((q) => q.minor) });
+  }, []);
+  const restore = useCallback((minor) => {
+    const r = runRef.current;
+    const prev = r.prev[minor];
+    delete r.prev[minor];
+    setScans((all) => { const next = { ...all }; if (prev) next[minor] = prev; else delete next[minor]; return next; });
+  }, [setScans]);
+
+  const drain = useCallback(async () => {
+    const r = runRef.current;
+    r.active = true;
     try {
-      for (const e of entries) {
-        if (runRef.current.stop) { setScan(e.minor, { state: "cancelled", message: "Not started (stopped)." }); continue; }
-        await scanOne(e); // one minor at a time; a failure is recorded and the next minor still runs
+      while (r.queue.length) {
+        const e = r.queue.shift();
+        r.current = e.minor;
+        r.stop = false;
+        delete r.prev[e.minor];
+        syncQueue();
+        await scanOneRef.current(e); // one minor at a time; a failure is recorded and the next minor still runs
+        r.done.push(e.minor);
+        r.current = null;
+        syncQueue();
       }
     } finally {
-      runRef.current.active = false;
+      r.active = false;
+      r.current = null;
+      r.stop = false;
+      syncQueue();
     }
-  }, [cred.usable, scanOne, setScan]);
+  }, [syncQueue]);
+
+  const run = useCallback((entries) => {
+    if (!entries.length) return;
+    setError("");
+    if (!cred.usable) { setError("Enter the Red Hat pull secret for this plan first."); return; }
+    const r = runRef.current;
+    // A minor already running or queued is not added again (StrictMode double effect, double click,
+    // automatic + manual): the same catalogs are never downloaded twice.
+    const fresh = entries.filter((e) => e.minor !== r.current && !r.queue.some((q) => q.minor === e.minor));
+    if (!fresh.length) return;
+    if (!r.active) r.done = [];
+    for (const e of fresh) {
+      r.prev[e.minor] = scans[e.minor];
+      setScan(e.minor, { state: "queued", message: "Waiting", progress: 0, catalogs: {} });
+    }
+    r.queue = [...r.queue, ...fresh].sort((a, b) => compareVersions(a.minor, b.minor));
+    syncQueue();
+    if (!r.active) drain();
+  }, [cred.usable, drain, scans, setScan, syncQueue]);
+
+  const cancelQueued = (minor) => {
+    const r = runRef.current;
+    const before = r.queue.length;
+    r.queue = r.queue.filter((q) => q.minor !== minor);
+    if (r.queue.length !== before) restore(minor);
+    syncQueue();
+  };
+  const cancelAllQueued = () => {
+    const r = runRef.current;
+    const dropped = r.queue.map((q) => q.minor);
+    r.queue = [];
+    for (const m of dropped) restore(m);
+    syncQueue();
+  };
+  const stopAll = () => {
+    const r = runRef.current;
+    for (const q of r.queue) { delete r.prev[q.minor]; setScan(q.minor, { state: "cancelled", message: "Not started (stopped)." }); }
+    r.queue = [];
+    r.stop = true;
+    syncQueue();
+  };
 
   // Opt-in only: scan catalogs of new stages automatically for this plan in this session.
   const autoKey = toScan.map((e) => e.minor).join(",");
@@ -137,18 +204,34 @@ export default function RouteCatalogScan({ plan, scanPlan, credentialKey, scans,
     run(fresh);
   }, [auto, autoKey, checking, cred.usable]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Cached results stay in use until a new scan succeeds (the server writes the cache only for a scan that lists
+  // packages), so a refresh that is running, queued, stopped or failed says which results are in use and how old
+  // they are; an old scan is never presented as fresh (owner finding U09).
   const stateText = (e) => {
     const s = scans[e.minor];
-    if (s?.state === "running") return `Scanning… ${s.progress ?? 0}%`;
-    if (s?.state === "queued") return "Waiting to start";
-    if (s?.state === "failed" || s?.state === "timeout") return `Failed: ${s.message}`;
-    if (s?.state === "cancelled") return s.message;
+    const kept = e.cached ? `results scanned ${ago(e.scannedAt)}` : "";
+    if (s?.state === "running") return e.cached ? `Refreshing… ${s.progress ?? 0}% — the ${kept} stay in use until this scan succeeds` : `Scanning… ${s.progress ?? 0}%`;
+    if (s?.state === "queued") return e.cached ? `Queued for refresh — the ${kept} stay in use until the refresh succeeds` : "Waiting to start";
+    if (s?.state === "failed" || s?.state === "timeout") return e.cached ? `Refresh failed: ${s.message} — not refreshed: still using the ${kept}` : `Failed: ${s.message}`;
+    if (s?.state === "cancelled") return e.cached ? `${s.message} Not refreshed: still using the ${kept}.` : s.message;
     if (e.checking) return "Checking the cache…";
     if (e.cached) return `Scanned ${ago(e.scannedAt)}`;
     if (e.emptyCatalogs?.length) return `Scan listed no operators (${e.emptyCatalogs.map(catalogKindLabel).join(", ")}) — not usable; scan again`;
     if (e.partial) return `Partly scanned — ${e.missingCatalogs.map(catalogKindLabel).join(", ")} missing`;
     return "Not scanned";
   };
+  const queueResult = (minor) => {
+    const s = scans[minor];
+    const cached = scanPlan.some((e) => e.minor === minor && e.cached);
+    if (s?.state === "completed") return "Scanned";
+    if (s?.state === "failed" || s?.state === "timeout") return cached ? "Failed — previous results kept" : "Failed";
+    if (s?.state === "cancelled") return "Stopped";
+    return "Finished";
+  };
+  const inQueue = (minor) => queueView.current === minor || queueView.pending.includes(minor);
+  const refreshable = scanPlan.filter((e) => !e.checking && !inQueue(e.minor));
+  const hasResults = scanPlan.some((e) => e.cached);
+  const showQueue = Boolean(queueView.current || queueView.pending.length || queueView.done.length);
   const stateToken = (e) => {
     const s = scans[e.minor]?.state;
     return s === "running" || s === "queued" ? "PENDING" : s === "failed" || s === "timeout" || (!e.cached && e.emptyCatalogs?.length) ? "WARNING" : e.cached ? "VERIFIED" : "NOT_CHECKED";
@@ -180,7 +263,7 @@ export default function RouteCatalogScan({ plan, scanPlan, credentialKey, scans,
             <div className="upgrade-scan-row-main">
               <strong>OpenShift {e.minor}</strong>
               <span className="upgrade-badge" data-state={stateToken(e)}>{stateText(e)}</span>
-              {!running && !e.checking ? <Button variant="secondary" className="mini" disabled={!cred.usable} onClick={() => run([e])}>{e.cached ? "Rescan" : e.partial ? "Scan missing" : "Scan"}</Button> : null}
+              {!e.checking && !inQueue(e.minor) ? <Button variant="secondary" className="mini" disabled={!cred.usable} onClick={() => run([e])}>{running ? (e.cached ? "Queue rescan" : e.partial ? "Queue missing catalogs" : "Queue scan") : e.cached ? "Rescan" : e.partial ? "Scan missing" : "Scan"}</Button> : null}
             </div>
             <div className="subtle upgrade-scan-why">{e.reason}</div>
             <details className="upgrade-scan-details">
@@ -194,14 +277,42 @@ export default function RouteCatalogScan({ plan, scanPlan, credentialKey, scans,
           </li>
         ))}
       </ul>
+      {showQueue ? (
+        <div className="upgrade-scan-queue-wrap">
+          <h4 id={`upgrade-scan-queue-${plan.id}`}>{running ? "Scan queue (one minor at a time)" : "Last scan run"}</h4>
+          <ol className="upgrade-scan-queue" aria-label="Catalog scan queue" aria-live="polite">
+            {queueView.done.map((m, i) => (
+              <li key={`done-${m}-${i}`} data-state={scans[m]?.state === "completed" ? "VERIFIED" : "WARNING"}><span>{`OpenShift ${m} — ${queueResult(m)}`}</span></li>
+            ))}
+            {queueView.current ? (
+              <li key={`current-${queueView.current}`} data-state="PENDING"><span>{`OpenShift ${queueView.current} — Scanning… ${scans[queueView.current]?.progress ?? 0}%`}</span></li>
+            ) : null}
+            {queueView.pending.map((m, i) => (
+              <li key={`pending-${m}`} data-state="NOT_CHECKED">
+                <span>{`OpenShift ${m} — Queued${i === 0 && queueView.current ? " (next)" : ""}`}</span>
+                {" "}<Button variant="secondary" className="mini" onClick={() => cancelQueued(m)} aria-label={`Cancel queued scan of OpenShift ${m}`}>Cancel</Button>
+              </li>
+            ))}
+          </ol>
+        </div>
+      ) : null}
       <div className="actions">
         {!running ? (
           <Button variant="primary" disabled={!cred.usable || !toScan.length} onClick={() => run(toScan)}>
             {toScan.length ? `Scan ${toScan.length} catalog set${toScan.length === 1 ? "" : "s"} not yet scanned` : "Every catalog on the route is scanned"}
           </Button>
         ) : (
-          <Button variant="destructive" onClick={() => { runRef.current.stop = true; }}>Stop scanning</Button>
+          <>
+            <Button variant="destructive" onClick={stopAll} title="Stops the running scan's jobs on the server and drops every queued minor.">Stop scanning</Button>
+            {queueView.pending.length ? <Button variant="secondary" onClick={cancelAllQueued}>{`Cancel queued scans (${queueView.pending.length})`}</Button> : null}
+          </>
         )}
+        {hasResults ? (
+          <Button variant="secondary" disabled={!cred.usable || !refreshable.length} onClick={() => run(refreshable)}
+            aria-describedby={`upgrade-scan-refresh-help-${plan.id}`}>
+            Refresh all catalogs
+          </Button>
+        ) : null}
         {onCheckChannels ? (
           <Button variant="secondary" disabled={Boolean(checkStatus) || !hasSelections || !cred.usable} onClick={onCheckChannels}
             title="Asks each stage's catalog whether every selected channel (and version range) exists.">
@@ -209,6 +320,11 @@ export default function RouteCatalogScan({ plan, scanPlan, credentialKey, scans,
           </Button>
         ) : null}
       </div>
+      {hasResults ? (
+        <p className="subtle" id={`upgrade-scan-refresh-help-${plan.id}`}>
+          Refresh all catalogs re-downloads every catalog on the route (Red Hat, Certified and Community for each OpenShift minor, hundreds of megabytes each), one minor at a time, only when you click it. A request made while a scan runs is queued. The current results stay in use until each new scan succeeds; a failed or stopped refresh keeps them, labelled with their age.
+        </p>
+      ) : null}
       {onCheckChannels && !hasSelections ? <p className="subtle">Choose operators for a stage before checking channels.</p> : null}
       <OptionRow title="Scan new stage catalogs automatically" description={auto
         ? "On for this plan in this browser session: a stage minor whose catalogs are not cached is scanned once, without asking again. Cached catalogs are never rescanned automatically."

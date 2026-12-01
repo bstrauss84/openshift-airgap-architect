@@ -4,8 +4,8 @@
  * Dependent selection: architecture and channel policy → current channel
  * (its graph loaded) → current release → reachable targets → route. Each
  * disabled field says why. Recommended targets are offered by default;
- * targets reachable only through conditional updates appear only inside the
- * deliberate conditional review. The route shows where its graph came from
+ * targets reachable only through conditional updates appear only after the
+ * deliberate reveal directly under the Target select (owner finding U01). The route shows where its graph came from
  * and how old it is; an old or imported graph is "as of", never current.
  *
  * Developed with AI assistance from Claude (Anthropic).
@@ -195,7 +195,7 @@ export default function PathTab({ plan, supportedMinors, highSide, onPlanChanged
       // on its heading; instant when the user prefers reduced motion; never again unless Compute is pressed again.
       setRevealRoute((n) => n + 1);
     } catch (err) {
-      const conditionalHint = err.payload?.conditionalAvailable ? " A route exists only through conditional updates; open “Review conditional updates” to see it." : "";
+      const conditionalHint = err.payload?.conditionalAvailable ? " A route exists only through conditional updates; turn on “Show targets that need an update with a known risk” under Target release to see it." : "";
       setError(`${err.message}${conditionalHint}`);
     } finally {
       setBusy("");
@@ -205,6 +205,10 @@ export default function PathTab({ plan, supportedMinors, highSide, onPlanChanged
   const currentVersions = currentGraph?.normalized?.versions || [];
   const recommendedTargets = (targets || []).filter((t) => t.status === "recommended");
   const conditionalTargets = (targets || []).filter((t) => t.status === "conditional-only");
+  const reviewOn = Boolean(plan.conditionalReview?.enabled);
+  // Revealed known-risk targets; a known-risk target that is already selected stays visible so the select never
+  // pretends nothing is chosen after the reveal is turned off.
+  const shownConditionalTargets = reviewOn ? conditionalTargets : conditionalTargets.filter((t) => t.version === plan.target);
   const unreachable = (targets || []).filter((t) => t.status === "unreachable");
   const cpoPair = plan.current && plan.target ? cpoMinors(plan.current, plan.target) : null;
   const cpoEligible = prefix === "eus" && Boolean(cpoPair) && (supportedMinors || []).includes(cpoPair.to);
@@ -262,12 +266,14 @@ export default function PathTab({ plan, supportedMinors, highSide, onPlanChanged
             <FieldLabelWithInfo label="Target release" hint={TARGET_HINT(newest)}>
               <select id={`upgrade-target-${plan.id}`} className="control-enum" value={plan.target || ""} disabled={readOnly || !plan.current || !targets} onChange={(e) => save({ target: e.target.value || null })}>
                 <option value="">{!plan.current ? "Select the current release first" : !targetGraph ? `Load the ${newest} graph first` : !targets?.length ? "No newer release in this graph" : "Select the target release"}</option>
-                <optgroup label="Recommended">
-                  {recommendedTargets.map((t) => <option key={t.version} value={t.version}>{t.version} ({t.hops} update{t.hops === 1 ? "" : "s"})</option>)}
-                </optgroup>
-                {plan.conditionalReview?.enabled ? (
-                  <optgroup label="Only through conditional updates">
-                    {conditionalTargets.map((t) => <option key={t.version} value={t.version}>{t.version} ⚠ known risk</option>)}
+                {recommendedTargets.length ? (
+                  <optgroup label="Recommended route">
+                    {recommendedTargets.map((t) => <option key={t.version} value={t.version}>{t.version} ({t.hops} update{t.hops === 1 ? "" : "s"})</option>)}
+                  </optgroup>
+                ) : null}
+                {shownConditionalTargets.length ? (
+                  <optgroup label="Only via an update with a known risk">
+                    {shownConditionalTargets.map((t) => <option key={t.version} value={t.version}>{t.version} ⚠ known risk</option>)}
                   </optgroup>
                 ) : null}
               </select>
@@ -278,6 +284,24 @@ export default function PathTab({ plan, supportedMinors, highSide, onPlanChanged
                   ? <span className="field-helper">Targets are computed in {newest}. <Button variant="secondary" onClick={() => refresh(newest)} disabled={Boolean(busy)}>{busy === `refresh:${newest}` ? "Loading…" : `Load ${newest}`}</Button></span>
                   : <span className="field-helper">Import the {newest} graph to list targets. <Button variant="secondary" onClick={() => { setImportChannel(newest); setImportOpen(true); }}>Import graph…</Button></span>
               ) : null}
+              {/* Owner finding U01: the reveal sits directly under the Target select (it used to sit below Channel policy,
+                  so the user scrolled down to turn it on and back up to choose). One control; turning it on or off never
+                  changes the selected target. */}
+              {targets && (conditionalTargets.length || reviewOn) ? (
+                <div className="field-helper upgrade-cond-toggle">
+                  <Switch id={`upgrade-cond-${plan.id}`} checked={reviewOn} disabled={readOnly} onChange={(on) => save({ conditionalReview: { enabled: on, acknowledgedRisks: [] } })} aria-label="Show targets that need an update with a known risk" />
+                  <span className="upgrade-cond-toggle-text">
+                    <label htmlFor={`upgrade-cond-${plan.id}`}>
+                      {!conditionalTargets.length
+                        ? "No other target needs an update with a known risk."
+                        : reviewOn
+                          ? <>Showing <strong>{conditionalTargets.length} more target{conditionalTargets.length === 1 ? "" : "s"}</strong> listed under “Only via an update with a known risk”.</>
+                          : <>Not listed? Show <strong>{conditionalTargets.length} more target{conditionalTargets.length === 1 ? "" : "s"}</strong> reachable only through an update Red Hat lists with a known risk.</>}
+                    </label>
+                    {conditionalTargets.length ? <span className="subtle"> A known risk can apply to only some clusters; Architect shows it and never forces the update.</span> : null}
+                  </span>
+                </div>
+              ) : targets?.length ? <span className="field-helper">No other target needs an update with a known risk: every newer release here is on a recommended route.</span> : null}
               {(() => { const sel = conditionalTargets.find((t) => t.version === plan.target); return sel ? <span className="field-helper">Reached through an update with a known risk that applies to {sel.alwaysRisk ? "every cluster" : "only some clusters"} — see Route below.</span> : null; })()}
             </div>
           </div>
@@ -294,17 +318,6 @@ export default function PathTab({ plan, supportedMinors, highSide, onPlanChanged
             </div>
           </div>
         </div>
-        {targets && conditionalTargets.length ? (
-          <div className="upgrade-cond-line">
-            <OptionRow title="Review conditional updates" description={`${conditionalTargets.length} more release${conditionalTargets.length === 1 ? " is" : "s are"} reachable only through an update Red Hat lists with a known risk. Turn this on to choose one; Architect shows the risk and never forces the update.`}>
-              <Switch id={`upgrade-cond-${plan.id}`} checked={Boolean(plan.conditionalReview?.enabled)} disabled={readOnly} onChange={(on) => save({ conditionalReview: { enabled: on, acknowledgedRisks: [] } })} aria-label="Review conditional updates" />
-            </OptionRow>
-            {/* Owner review 2026-11-20: the old research table pooled the risks of the routes to every OTHER target (for
-                example three "every cluster" risks), none of which were on the chosen route — so it looked as if risks were
-                being ignored. It is gone: each conditional target in the Target list names its own risk class, and the
-                route below lists exactly the risks it contains, each with its acknowledgement. */}
-          </div>
-        ) : null}
         <CollapsibleSection title="Advanced" subtitle={cpoEligible ? "Control Plane Only, channel strategy" : "Channel strategy"} wrapInCard={false}>
           {cpoEligible ? (
             <OptionRow title="Control Plane Only update" description={`${cpoPair?.from} → ${cpoPair?.to} through ${cpoPair?.via} on eus-${cpoPair?.to}; worker pools stay paused until the end. Its steps are generated only once the documented prerequisites are verified or attested before the updates (Update the cluster).`}>
@@ -322,11 +335,6 @@ export default function PathTab({ plan, supportedMinors, highSide, onPlanChanged
               <div className="field-control-support">{prefix === "eus" ? <span className="field-helper">EUS routes stay on the EUS target channel.</span> : null}</div>
             </div>
           </div>
-          {!(targets && conditionalTargets.length) && plan.conditionalReview?.enabled ? (
-            <OptionRow title="Review conditional updates" description="Updates the graph lists with known risks. Architect shows the risks and records your judgment; it never generates a command to apply a conditional update.">
-              <Switch id={`upgrade-cond-${plan.id}`} checked disabled={readOnly} onChange={(on) => save({ conditionalReview: { enabled: on, acknowledgedRisks: [] } })} aria-label="Review conditional updates" />
-            </OptionRow>
-          ) : null}
         </CollapsibleSection>
         <div className="actions">
           <Button variant="primary" disabled={readOnly || !plan.current || !plan.target || busy === "solve"} onClick={() => solve()}>{busy === "solve" ? "Computing…" : plan.path ? "Compute the route again" : "Compute the update route"}</Button>
@@ -577,7 +585,7 @@ export function ConditionalTargetsNote({ current, targets, gates, reviewOn }) {
         </table>
         <p>A risk that applies only to matching clusters is evaluated by the cluster itself: <code>oc adm upgrade recommend --version &lt;target&gt;</code> shows whether the update is recommended for it (Receive &amp; update → Check readiness runs it for each update). Acknowledging a risk records your judgment; it never makes the update safe, and Architect never generates a command that forces a conditional update.</p>
       </details>
-      {!reviewOn ? <p>To choose one of them, turn on <strong>Review conditional updates</strong> above.</p> : null}
+      {!reviewOn ? <p>To choose one of them, turn on <strong>Show targets that need an update with a known risk</strong> under Target release.</p> : null}
     </div>
   );
 }

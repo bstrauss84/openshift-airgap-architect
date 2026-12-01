@@ -33,7 +33,12 @@ plan header has **Rename** and **Delete plan…**.
 Four phases (v2.3.0 minimalist redesign, 2026-11-20; supersedes the five consolidation steps). A glyph shows where
 each stands (✓ done · ● needs attention · ◐ in progress · ○ not started); a one-line intro says what the phase is for,
 **where it happens**, and offers a **Terms** help (plain-English definitions). **Back / Next** sit at the bottom as in
-Install; Next is refused, with the reason, while the phase's blocker stands (no route; stages not prepared or stale).
+Install. **One gate for every way forward** (owner QA delta 2026-12-01): each phase states what it needs — Choose
+content and Receive & update need a route; Mirror & export also needs prepared, current stages and a content choice —
+and Next, the stepper, arrow keys and a restored phase all use it. A locked phase is dimmed, says why when clicked,
+and is never opened; the server refuses unprepared operations on its own. A **received** plan has three phases (Plan
+route · Choose content · Receive & update): it was mirrored on the connected side, and its archives, history and
+provenance are shown read-only inside Receive & update.
 
 1. **Plan route** (connected side) — current and target release; the route; **only this route's own known risks**,
    each with the update it affects, who it applies to, the source link, the check command and what to do. Provenance,
@@ -56,9 +61,16 @@ Install; Next is refused, with the reason, while the phase's blocker stands (no 
    for all jobs plus optional per-stage overrides, preflight, credentials, failure rule). Then **Prepare offline
    transfer…** builds **one folder** to carry (A4a). History and options open in a dialog.
 4. **Receive & update** (disconnected side) — **Receive offline transfer…** (also in the Plans panel) checks the folder
-   and opens the plan here; each received stage is loaded into the registry; then **Next: update k of n** with
-   1 Check readiness (the collector command) · 2 Update (steps) · 3 Confirm. Only the next update is expanded;
-   one-time OSUS setup is its own collapsed "Set up once" section. On the connected side this phase is a preview.
+   and opens the plan here, naming the folder it came from and the instructions inside it
+   (`plan/instructions/osus.md`, `cli.md`, `web.md`); each received stage is loaded into the registry; then
+   **Next: update k of n**, each update one chronological checklist: **1 · Before you start** (blockers with their fix,
+   what is still unchecked — never read as ready —, the Operator steps that come BEFORE the platform update, the
+   read-only readiness command) · **2 · Update** · **3 · After the update** (the Operator steps that follow it, then
+   Confirm). Only the next update is expanded; **Show** opens a later one to read it without marking anything completed.
+   Readiness evidence and statements can be added on the disconnected side (they stay on that server and never change
+   the received transfer). Choose content on a received plan shows what each received stage carries, read from its
+   verified configuration. One-time OSUS setup is its own collapsed "Set up once" section. On the connected side this
+   phase is a preview.
 
 **One wizard for both sides:** a received plan opens in Receive & update with phases 1–3 read-only. The side follows
 the plan (received → disconnected); Architect never detects it (P05). Steps saved by earlier versions open their new
@@ -96,8 +108,8 @@ navigation only.
 
 **Cluster today**: architecture, current channel, current release. **Update to**:
 target release (only releases reachable through **recommended** updates;
-conditional-only ones appear only while **Review conditional updates** is on, in
-Advanced) and channel policy (**Stable**, guided default; **EUS**, which enables a
+conditional-only ones appear only after **Show targets that need an update with a known risk**, the switch directly
+under the Target release list, grouped as "Only via an update with a known risk"; it never changes the selection) and channel policy (**Stable**, guided default; **EUS**, which enables a
 Control Plane Only update from 4.20 to 4.22; **Fast**, advanced). Each disabled
 field says what it needs first. Then **Compute the update route**.
 

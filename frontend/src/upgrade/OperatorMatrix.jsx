@@ -47,6 +47,26 @@ export const absentFromCatalog = (row, minor, statusByMinor) => {
   return !scannedDefault(st, { name: row.name, catalog: row.catalog });
 };
 
+/** Is the operator left out of stage i automatically? The server's verdict when it sent one, else the same rule. */
+export const excludedInStage = (row, views, i, statusByMinor) => {
+  const se = serverEntry(views[i], row);
+  if (se) return se.status === "package-missing";
+  if (!row.cells[i]) return row.cells.some(Boolean) && absentFromCatalog(row, views[i].minor, statusByMinor);
+  return !kindUsable(statusByMinor?.[views[i].minor], row.catalog) ? false : !scannedDefault(statusByMinor[views[i].minor], { name: row.name, catalog: row.catalog });
+};
+/** "Available in 4.22 only. Automatically excluded from 4.20 and 4.21." — or null when every stage mirrors it. */
+export const availabilityText = (row, views, statusByMinor) => {
+  const ex = views.map((v, i) => (excludedInStage(row, views, i, statusByMinor) ? v.minor : null)).filter(Boolean);
+  if (!ex.length) return null;
+  const avail = views.map((v, i) => (row.cells[i] && !excludedInStage(row, views, i, statusByMinor) ? v.minor : null)).filter(Boolean);
+  return `${avail.length ? `Available in ${minorList(avail)} only.` : "Not published in any stage's catalog."} Automatically excluded from ${minorList(ex)}.`;
+};
+/** One route row (operator × stages) from the stage profiles, as the table builds it. */
+export const routeRow = (name, catalog, views, profiles) => ({
+  name, catalog: catalog || "redhat",
+  cells: views.map((v) => (profiles[v.linkedProfileId]?.content?.operators ? (profiles[v.linkedProfileId].operators.selected || []).find((o) => o.name === name && (o.catalog || "redhat") === (catalog || "redhat")) || null : null))
+});
+
 export default function OperatorMatrix({ plan, views, profiles, readOnly, onSaveIntent, statusByMinor, scans, detailsFor = () => null, onApplyChannels = null, onRecordInstalled = null, clusterOperatorCount = 0, onRemoveRoute = null, emptyText = null }) {
   const [filter, setFilter] = useState("");
   const [noteFilter, setNoteFilter] = useState("all");
@@ -90,18 +110,8 @@ export default function OperatorMatrix({ plan, views, profiles, readOnly, onSave
   const toggleOpen = (key) => setOpen((s) => { const n = new Set(s); if (n.has(key)) n.delete(key); else n.add(key); return n; });
   // Automatic exclusion: the server's effective selection when it sent one; otherwise the same rule on the
   // client (a stage with no entry whose scanned catalog of that kind lists packages but not this one).
-  const excludedAt = (r, i) => {
-    const se = serverEntry(views[i], r);
-    if (se) return se.status === "package-missing";
-    if (!r.cells[i]) return r.cells.some(Boolean) && absentFromCatalog(r, views[i].minor, statusByMinor);
-    return !kindUsable(statusByMinor?.[views[i].minor], r.catalog) ? false : !scannedDefault(statusByMinor[views[i].minor], { name: r.name, catalog: r.catalog });
-  };
-  const availability = (r) => {
-    const ex = views.map((v, i) => (excludedAt(r, i) ? v.minor : null)).filter(Boolean);
-    if (!ex.length) return null;
-    const avail = views.map((v, i) => (r.cells[i] && !excludedAt(r, i) ? v.minor : null)).filter(Boolean);
-    return `${avail.length ? `Available in ${minorList(avail)} only.` : "Not published in any stage's catalog."} Automatically excluded from ${minorList(ex)}.`;
-  };
+  const excludedAt = (r, i) => excludedInStage(r, views, i, statusByMinor);
+  const availability = (r) => availabilityText(r, views, statusByMinor);
   const autoExcluded = rows.filter((r) => views.some((_, i) => excludedAt(r, i)));
 
   // One evidence computation per cell, with the copied-from stage's catalog default (owner QA 3b).

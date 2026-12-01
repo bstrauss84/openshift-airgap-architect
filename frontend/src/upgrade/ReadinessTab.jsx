@@ -135,7 +135,11 @@ export default function ReadinessTab({ plan, onPlanChanged, credentialKey = null
   const bundleRef = React.useRef(null);
   const sourceCred = useSourceCredential(credentialKey, "run");
   const destCred = useDestinationCredential(credentialKey);
-  const readOnly = plan.kind === "received";
+  // D03 (owner QA delta 2026-12-01): a received plan's TRANSFER is read-only, but the disconnected side is where the
+  // cluster is, so evidence and statements are local records on this server and are always accepted (the server never
+  // refused them; only this screen did, silently). They never change the received transfer.
+  const readOnly = false;
+  const localNote = plan.kind === "received" ? "Recorded on this server only: evidence and statements you add here do not change the received transfer." : null;
   const load = useCallback(async () => {
     try { setData(await fetchReadiness(plan.id)); setError(""); } catch (err) { setError(String(err.message || err)); }
   }, [plan.id]);
@@ -286,6 +290,7 @@ export default function ReadinessTab({ plan, onPlanChanged, credentialKey = null
         <details className="upgrade-bundle" ref={bundleRef} aria-labelledby={`upgrade-bundle-${plan.id}`} open={Boolean(plan.inventory) || undefined}>
           <summary id={`upgrade-bundle-${plan.id}`}>The readiness script, and uploading its result (optional)</summary>
           <p className="subtle">Architect never connects to your cluster. The read-only script is in the offline transfer (<code>plan/readiness/oaa-readiness-collector.sh</code>); each update above shows its exact command, and it prints the result on the spot. Upload its file here only if files can come back to Architect.</p>
+          {localNote ? <p className="subtle upgrade-local-evidence-note">{localNote}</p> : null}
           <ol className="upgrade-bundle-steps">
             <li>
               <strong>Download the collector</strong>
@@ -304,7 +309,8 @@ export default function ReadinessTab({ plan, onPlanChanged, credentialKey = null
             </li>
             <li>
               <strong>Optional: upload the file</strong>
-              <FileDropZone id={`upgrade-bundle-file-${plan.id}`} label="Readiness bundle (.json)" accept=".json,application/json" disabled={readOnly || busy} onFiles={uploadBundle}
+              {busy ? <p className="subtle" role="status">Upload unavailable while the current file is read.</p> : null}
+              <FileDropZone id={`upgrade-bundle-file-${plan.id}`} label="Readiness bundle (.json)" accept=".json,application/json" disabled={busy} onFiles={uploadBundle}
                 help="Uploading replaces any evidence imported before, so every check reads one collection with one time. Nothing that is not used by a check is kept." />
             </li>
           </ol>

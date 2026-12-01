@@ -14,6 +14,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import Button from "../components/Button.jsx";
 import Modal from "../components/Modal.jsx";
 import ServerFolderBrowser from "../components/ServerFolderBrowser.jsx";
+import PathActions from "../components/PathActions.jsx";
 import FieldLabelWithInfo from "../components/FieldLabelWithInfo.jsx";
 import { useJobWatch } from "../mirroring/useJobWatch.js";
 import { browseStorage } from "../mirroring/mirroringApi.js";
@@ -85,7 +86,9 @@ export function PrepareOfflineTransfer({ plan, onGoToStage = null }) {
       {last && !running ? (
         <div className="upgrade-files-box" role="group" aria-label="The folder to carry">
           <p><strong>Carry this folder</strong> <span className="upgrade-badge" data-state={last.complete ? "VERIFIED" : "WARNING"}>{last.complete ? "complete" : `incomplete: ${last.totals?.included} of ${last.totals?.stages} stages`}</span></p>
-          <pre className="upgrade-path"><code>{last.rootDir}</code></pre>
+          <PathActions path={last.rootDir} idPrefix={`upgrade-offline-root-${plan.id}`} list={browseStorage} />
+          {/* D07: the instructions travel inside the folder; say exactly where, so no separate download is needed. */}
+          <p className="upgrade-transfer-includes"><strong>Included in your transfer:</strong> the update instructions <code>plan/instructions/osus.md</code> (OpenShift Update Service), <code>cli.md</code> and <code>web.md</code>; the readiness script <code>plan/readiness/oaa-readiness-collector.sh</code>; each stage&apos;s configuration <code>stages/&lt;n&gt;-&lt;release&gt;/oaa-transfer/imageset-config.yaml</code>.</p>
           <p className="subtle">{last.totals?.archiveFiles} archive file(s), {fmtBytes(last.totals?.archiveBytes || 0)}, plus small text files. Open <code>README-FIRST.txt</code> in it first. Copy the whole folder, for example <code>rsync -a --info=progress2 {last.rootDir} /media/transfer/</code>.</p>
           <p className="subtle"><strong>Then, on the disconnected side:</strong> Upgrade → <em>Receive offline transfer…</em> and name the copied folder.</p>
         </div>

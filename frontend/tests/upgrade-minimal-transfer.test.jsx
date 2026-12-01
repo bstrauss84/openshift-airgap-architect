@@ -85,9 +85,12 @@ describe("four phases; the side follows the plan", () => {
     fireEvent.click(within(d).getByRole("button", { name: "Open the plan" }));
     await waitFor(() => expect(screen.getByRole("tab", { name: /Receive & update/ })).toHaveAttribute("aria-selected", "true"));
     expect(screen.getByRole("heading", { name: /Prod \(received\)/ })).toBeInTheDocument();
-    // Phases 1–3 stay readable; Mirror & export says where the mirroring happened instead of offering it again.
-    fireEvent.click(screen.getByRole("tab", { name: /Mirror & export/ }));
-    expect(await screen.findByRole("heading", { name: "Mirrored on the connected side" })).toBeInTheDocument();
+    // Owner QA delta D06: a received plan has no Mirror & export step (it only pointed onward); route and content stay
+    // readable, and Back from Receive & update goes to Choose content.
+    expect(screen.getAllByRole("tab").map((t) => t.querySelector("span:nth-child(2)").textContent)).toEqual(["Plan route", "Choose content", "Receive & update"]);
+    expect(screen.queryByRole("tab", { name: /Mirror & export/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    await waitFor(() => expect(screen.getByRole("tab", { name: /Choose content/ })).toHaveAttribute("aria-selected", "true"));
   });
 });
 

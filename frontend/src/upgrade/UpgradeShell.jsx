@@ -40,6 +40,8 @@ import { useProfilePreview } from "../mirroring/useProfilePreview.js";
 import { planCredentialKey, forgetSourceCredential, forgetDestinationCredential } from "../mirroring/sourceCredentialSession.js";
 import { fetchUpgrade, createPlan, setActivePlan, deletionPreview, deletePlan, importPackage, updatePlan } from "./upgradeApi.js";
 import { readUpgradeReturn, clearUpgradeReturn, rememberUpgradeReturn } from "./upgradeReturn.js";
+import PathActions from "../components/PathActions.jsx";
+import { browseStorage } from "../mirroring/mirroringApi.js";
 
 const TAB_KEY = "oaa.upgrade.step.v2";
 // v2.3.0 minimalist redesign: four phases. "Carry across" did no work of its own; its two jobs (package
@@ -51,6 +53,35 @@ export const STEPS = [
   ["mirror", "Mirror & export"],
   ["update", "Receive & update"]
 ];
+/**
+ * The steps a plan has (owner QA delta D06): a received plan was mirrored on the connected side, so it has no
+ * Mirror & export step — its archives, history and provenance are shown read-only inside Receive & update.
+ */
+export const stepsFor = (plan) => (plan?.kind === "received" ? STEPS.filter(([k]) => k !== "mirror") : STEPS);
+/**
+ * One gate for every way forward (owner QA delta D01). Each step states what it needs before it can be entered —
+ * Choose content and Receive & update need a route; Mirror & export also needs prepared stages and a content choice —
+ * and the footer's Next, the stepper, arrow keys and a restored step all ask the same question. Review of anything that
+ * IS usable stays open (the update instructions need only the route). The server still refuses unprepared operations
+ * on its own. Returns { stepKey: reason } for the steps that cannot be entered yet.
+ */
+const STEP_NEEDS = { content: ["route"], mirror: ["route", "content"], update: ["route"] };
+export const lockedSteps = (plan) => {
+  const out = {};
+  for (const [k] of stepsFor(plan)) {
+    const reason = (STEP_NEEDS[k] || []).map((need) => stepBlocker(plan, need)).find(Boolean);
+    if (reason) out[k] = reason;
+  }
+  return out;
+};
+/** The step actually shown: a step the plan does not have, or one that is locked, opens the nearest allowed step. */
+export const resolveStep = (plan, requested) => {
+  const steps = stepsFor(plan);
+  let k = steps.some(([s]) => s === requested) ? requested : requested === "mirror" ? "update" : steps[0][0];
+  const locked = lockedSteps(plan);
+  if (locked[k]) k = [...steps].reverse().find(([s]) => !locked[s])?.[0] || steps[0][0];
+  return k;
+};
 /** Where each step happens (SideBadge). */
 export const STEP_SIDE = { route: "connected", content: "connected", mirror: "connected", update: "disconnected" };
 /** One sentence per step: what to do here. */
@@ -90,10 +121,11 @@ export const stepBlocker = (plan, key) => {
   return null;
 };
 export function StepNav({ plan, tab, onGo, onExit }) {
-  const i = STEPS.findIndex(([k]) => k === tab);
-  const prev = i > 0 ? STEPS[i - 1] : null;
-  const next = i < STEPS.length - 1 ? STEPS[i + 1] : null;
-  const blocker = next ? stepBlocker(plan, tab) : null;
+  const steps = stepsFor(plan);
+  const i = steps.findIndex(([k]) => k === tab);
+  const prev = i > 0 ? steps[i - 1] : null;
+  const next = i < steps.length - 1 ? steps[i + 1] : null;
+  const blocker = next ? lockedSteps(plan)[next[0]] || null : null;
   return (
     <footer className="footer upgrade-step-footer" aria-label="Step navigation">
       {prev ? <button type="button" className="ghost" onClick={() => onGo(prev[0])}>Back</button> : <button type="button" className="ghost" onClick={onExit}>Return to Home</button>}
@@ -226,6 +258,11 @@ export default function UpgradeShell({ onExit, onOpenMirroring = null }) {
   useEffect(() => { load(); }, [load]);
 
   const plan = slice?.plans.find((p) => p.id === activeId) || null;
+  // D01/D06: the step shown is always one this plan has and may enter (a restored or linked step included).
+  const viewTab = plan ? resolveStep(plan, tab) : tab;
+  const planSteps = stepsFor(plan);
+  const locked = plan ? lockedSteps(plan) : {};
+  const [lockNotice, setLockNotice] = useState("");
   const credentialKey = plan ? planCredentialKey(plan.id) : null;
   /** Keep the newest copy of every stage profile the steps load or save (drives the live preview). */
   const profilesSeen = useCallback((list) => {
@@ -281,13 +318,20 @@ export default function UpgradeShell({ onExit, onOpenMirroring = null }) {
     } catch (err) { setActionError(String(err.message || err)); }
   };
   const onTabKey = (e, i) => {
-    const n = STEPS.length;
+    // Arrow keys move between the steps that may be entered; a locked step is skipped, never opened.
+    const open = planSteps.map(([k], idx) => (locked[k] ? null : idx)).filter((x) => x !== null);
+    const at = open.indexOf(i);
     let j = null;
-    if (e.key === "ArrowRight") j = (i + 1) % n;
-    if (e.key === "ArrowLeft") j = (i + n - 1) % n;
-    if (e.key === "Home") j = 0;
-    if (e.key === "End") j = n - 1;
-    if (j != null) { e.preventDefault(); activateTab(STEPS[j][0]); tabRefs.current[STEPS[j][0]]?.focus(); }
+    if (e.key === "ArrowRight") j = open[(at + 1) % open.length];
+    if (e.key === "ArrowLeft") j = open[(at + open.length - 1) % open.length];
+    if (e.key === "Home") j = open[0];
+    if (e.key === "End") j = open[open.length - 1];
+    if (j != null) { e.preventDefault(); activateTab(planSteps[j][0]); tabRefs.current[planSteps[j][0]]?.focus(); }
+  };
+  const clickStep = (k, label) => {
+    if (locked[k]) { setLockNotice(`${label} is not available yet: ${locked[k]}`); return; }
+    setLockNotice("");
+    activateTab(k);
   };
   const openDelete = async (p) => {
     setPendingDelete(p);
@@ -420,35 +464,30 @@ export default function UpgradeShell({ onExit, onOpenMirroring = null }) {
                             </section>
                             <div ref={tabAnchorRef} className="mirroring-tabs-anchor" aria-hidden="true" />
                             <div ref={tabsRef} className="mirroring-tabs upgrade-steps-nav" role="tablist" aria-label={`${plan.name}: steps`}>
-                              {STEPS.map(([k, label], i) => {
+                              {planSteps.map(([k, label], i) => {
                                 const st = stepState(plan, k);
                                 const [glyph, glyphText] = GLYPH[st];
                                 return (
-                                  <button key={k} ref={(el) => { tabRefs.current[k] = el; }} type="button" role="tab" id={`upgrade-tab-${k}`} aria-selected={tab === k} aria-controls={`upgrade-tabpanel-${k}`} tabIndex={tab === k ? 0 : -1} className={`mirroring-tab upgrade-step-tab${tab === k ? " active" : ""}`} data-state={st} onClick={() => activateTab(k)} onKeyDown={(e) => onTabKey(e, i)}>
+                                  <button key={k} ref={(el) => { tabRefs.current[k] = el; }} type="button" role="tab" id={`upgrade-tab-${k}`} aria-selected={viewTab === k} aria-controls={`upgrade-tabpanel-${k}`} aria-disabled={locked[k] ? "true" : undefined} title={locked[k] ? `Not available yet: ${locked[k]}` : undefined} tabIndex={viewTab === k ? 0 : -1} className={`mirroring-tab upgrade-step-tab${viewTab === k ? " active" : ""}${locked[k] ? " is-locked" : ""}`} data-state={st} onClick={() => clickStep(k, label)} onKeyDown={(e) => onTabKey(e, i)}>
                                     <span className="upgrade-step-num" aria-hidden="true">{i + 1}</span>
                                     <span>{label}</span>
                                     {glyph ? <span className="upgrade-step-glyph" aria-hidden="true">{glyph}</span> : null}
                                     {glyphText ? <span className="sr-only">, {glyphText}</span> : null}
+                                    {locked[k] ? <span className="sr-only">, not available yet</span> : null}
                                   </button>
                                 );
                               })}
                             </div>
+                            {lockNotice ? <p className="upgrade-lock-notice" role="status">{lockNotice}</p> : null}
                             <RouteStrip plan={plan} />
-                            <div className="upgrade-step-intro upgrade-help-line" aria-live="polite"><SideBadge side={STEP_SIDE[tab]} /> <span>{STEP_INTRO[tab]}</span> <FieldLabelWithInfo label="Terms" hint={GLOSSARY_HINT} /></div>
-                            {STEPS.map(([k]) => (
-                              <div key={k} role="tabpanel" id={`upgrade-tabpanel-${k}`} aria-labelledby={`upgrade-tab-${k}`} hidden={tab !== k} className="mirroring-tabpanel">
+                            <div className="upgrade-step-intro upgrade-help-line" aria-live="polite"><SideBadge side={STEP_SIDE[viewTab]} /> <span>{STEP_INTRO[viewTab]}</span> <FieldLabelWithInfo label="Terms" hint={GLOSSARY_HINT} /></div>
+                            {planSteps.map(([k]) => (
+                              <div key={k} role="tabpanel" id={`upgrade-tabpanel-${k}`} aria-labelledby={`upgrade-tab-${k}`} hidden={viewTab !== k} className="mirroring-tabpanel">
                                 {k === "route" ? <PathTab key={plan.id} plan={plan} supportedMinors={slice.supportedMinors} highSide={slice.highSide} onPlanChanged={onPlanChanged} /> : null}
                                 {k === "content" ? <ContentTab key={plan.id} plan={plan} onPlanChanged={onPlanChanged} onShowOperation={showOperation} credentialKey={credentialKey} onPreviewStage={showStageYaml} onStageShown={stageShown} onProfilesSeen={profilesSeen} onGoToStep={activateTab} /> : null}
-                                {k === "mirror" && uiRoleFor(plan) === "disconnected" ? (
-                                  <section className="card">
-                                    <h3>Mirrored on the connected side</h3>
-                                    <p className="subtle">This plan was received. Its content was downloaded on the connected side; here you receive it and load it into your registry.</p>
-                                    <div className="actions"><Button variant="primary" onClick={() => activateTab("update")}>Go to Receive &amp; update</Button></div>
-                                  </section>
-                                ) : null}
                                 {k === "mirror" && uiRoleFor(plan) === "connected" ? <MirrorTab key={plan.id} plan={plan} highSide={slice.highSide} onPlanChanged={onPlanChanged} credentialKey={credentialKey} onShowOperation={showOperation} onOpenStageInMirroring={onOpenMirroring ? (view) => openInMirroring(view) : null} initialStageId={focusStage} onGoToStep={activateTab} onProfilesSeen={profilesSeen} /> : null}
-                                {k === "mirror" && uiRoleFor(plan) === "connected" && tab === k ? <PlanFiles key={`files-${plan.id}`} plan={plan} onPreviewArtifacts={showFiles} /> : null}
-                                {k === "update" && tab === k ? (
+                                {k === "mirror" && uiRoleFor(plan) === "connected" && viewTab === k ? <PlanFiles key={`files-${plan.id}`} plan={plan} onPreviewArtifacts={showFiles} /> : null}
+                                {k === "update" && viewTab === k ? (
                                   <>
                                     {uiRoleFor(plan) === "disconnected" ? (
                                       <>
@@ -459,6 +498,17 @@ export default function UpgradeShell({ onExit, onOpenMirroring = null }) {
                                             const got = vs.filter((v) => ["transfer-received", "in-registry-unverified", "registry-verified"].includes(v.content?.state)).length;
                                             const inReg = vs.filter((v) => ["in-registry-unverified", "registry-verified"].includes(v.content?.state)).length;
                                             return <p className="upgrade-received-status" role="status"><strong>{got} of {vs.length} stages received</strong> (every file checked){inReg ? ` · ${inReg} in your registry` : ""}. {got > inReg ? "Next: load each received stage into your registry (below), in update order." : got === vs.length ? "All content is in your registry." : "Receive the missing stages first."}</p>;
+                                          })()}
+                                          {(() => {
+                                            // D07: where the received folder is and what it already contains (no separate downloads needed).
+                                            const src = (plan.stageViews || []).map((v) => v.receivedContent?.sourceDir).find(Boolean);
+                                            const root = src ? src.replace(/\/stages\/[^/]+\/?$/, "") : null;
+                                            return root ? (
+                                              <div className="upgrade-received-from">
+                                                <PathActions label="Received from" path={root} idPrefix={`upgrade-received-root-${plan.id}`} list={browseStorage} />
+                                                <p className="subtle upgrade-transfer-includes">In that folder: the update instructions <code>plan/instructions/osus.md</code>, <code>cli.md</code>, <code>web.md</code> (also shown below), the readiness script <code>plan/readiness/oaa-readiness-collector.sh</code> and <code>README-FIRST.txt</code>. Paths are relative to the folder, so it can be moved.</p>
+                                              </div>
+                                            ) : null;
                                           })()}
                                           <details className="upgrade-receive-again">
                                             <summary>Receive (or resume) an offline transfer for this plan</summary>
@@ -536,7 +586,7 @@ export default function UpgradeShell({ onExit, onOpenMirroring = null }) {
               />
             ) : null}
           </div>
-          {status === "ready" && plan ? <StepNav plan={plan} tab={tab} onGo={activateTab} onExit={onExit} /> : null}
+          {status === "ready" && plan ? <StepNav plan={plan} tab={viewTab} onGo={(k) => { setLockNotice(""); activateTab(k); }} onExit={onExit} /> : null}
         </div>
       </div>
       <ToolsDrawer isOpen={toolsOpen} onClose={() => setToolsOpen(false)} theme={theme} setTheme={setTheme} onHome={onExit} workflowLabel="Upgrade" />

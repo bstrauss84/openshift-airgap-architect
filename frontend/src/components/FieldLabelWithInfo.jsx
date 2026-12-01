@@ -235,7 +235,7 @@ function FieldLabelWithInfo({ label, hint, required, id: idProp, children, class
       <div className={isLongHint ? "field-help-popover-content" : "field-tooltip-content"}>{parseHintMarkdown(hint)}</div>
       {isLongHint ? (
         <div className="field-help-popover-actions">
-          <button type="button" className="ghost" onClick={() => setVisible(false)}>Close</button>
+          <button type="button" className="ghost field-help-popover-close" onClick={() => setVisible(false)}>Close</button>
         </div>
       ) : null}
     </div>
