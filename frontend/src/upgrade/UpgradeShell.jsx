@@ -165,6 +165,16 @@ function RouteStrip({ plan }) {
  */
 export const stickyOffset = (el) => `${Math.floor(el.getBoundingClientRect().height)}px`;
 
+/**
+ * Operators a stage leaves out automatically: entries it held that its catalog does not publish, plus route
+ * operators never added to it for the same reason (RC-1; the matrix and the YAML already agreed on both).
+ */
+export const stageLeftOut = (view) => {
+  const sel = view?.operatorSelection;
+  if (!sel) return [];
+  return [...new Set([...(sel.excluded || []), ...(sel.notAdded || [])])];
+};
+
 export default function UpgradeShell({ onExit, onOpenMirroring = null }) {
   const [theme, setTheme] = useThemePreference();
   const [status, setStatus] = useState("loading");
@@ -581,7 +591,7 @@ export default function UpgradeShell({ onExit, onOpenMirroring = null }) {
                     {preview.draft.error ? <div className="subtle">The draft could not be rendered: {preview.draft.error}</div> : null}
                   </>
                 ) : null}
-                statusNote={preview.yaml && preview.validation ? `${preview.validation.summary}${yamlStage?.operatorSelection?.excluded?.length ? ` Left out of this stage automatically (not published in its ${yamlStage.minor} catalog): ${yamlStage.operatorSelection.excluded.join(", ")}.` : ""} The same file goes into the offline transfer.` : null}
+                statusNote={preview.yaml && preview.validation ? `${preview.validation.summary}${stageLeftOut(yamlStage).length ? ` Left out of this stage automatically (not published in its ${yamlStage.minor} catalog): ${stageLeftOut(yamlStage).join(", ")}.` : ""} The same file goes into the offline transfer.` : null}
                 loading={preview.loading || (Boolean(yamlStage?.linkedProfileId) && !yamlProfile)}
                 error={preview.error}
                 stale={preview.stale}

@@ -133,6 +133,32 @@ describe("the owner's reproduction: a 4.22-only package copied into the 4.20 sta
   });
 });
 
+describe("RC-1: a route operator never added to a stage (its catalog lacked it) is named for the YAML drawer note", () => {
+  test("notAdded names it only where a usable scan proves it absent; an unscanned stage stays unknown", async () => {
+    const plan = await stagedPlan();
+    const [s1, s2, s3] = plan.stages;
+    seed("4.20", CAT["4.20"]); seed("4.22", CAT["4.22"]); // 4.21: never scanned
+    await selectIn(s3, [["ocs-tls-profiles", "stable-4.22"]]);
+    const r = await addRoute(plan, s3.id, ["ocs-tls-profiles"]);
+    assert.equal(r.status, 200, r.text);
+    const p1 = (await profiles())[s1.profileId];
+    if (p1.operators.selected.some((o) => o.name === "ocs-tls-profiles")) {
+      // Defensive: the route copy may skip a stage whose verified catalog lacks the package (the RC-1 case);
+      // if it added it, this test's premise does not hold and the held-entry path (excluded) covers it instead.
+      assert.fail("premise: route copy is expected to skip a stage whose scanned catalog lacks the package");
+    }
+    const v = await views();
+    assert.deepEqual(v[0].operatorSelection.excluded, [], "stage 1 never held it");
+    assert.deepEqual(v[0].operatorSelection.notAdded, ["ocs-tls-profiles"], "the 4.20 scan proves it absent");
+    assert.doesNotMatch((await preview(s1)).json.imagesetConfig || "", /ocs-tls-profiles/);
+    const p2 = (await profiles())[s2.profileId];
+    if (!p2.operators.selected.some((o) => o.name === "ocs-tls-profiles")) {
+      assert.deepEqual(v[1].operatorSelection?.notAdded || [], [], "4.21 unscanned: unknown, never named as left out");
+    }
+    assert.deepEqual(v[2].operatorSelection.notAdded, [], "stage 3 holds it");
+  });
+});
+
 describe("one effective selection per stage", () => {
   test("a package in all three minors gets each stage's own stable-4.y default, even when copied before the target was scanned", async () => {
     const plan = await stagedPlan();

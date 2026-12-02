@@ -132,7 +132,7 @@ import {
   storePackageDetails,
   getPackageDetails
 } from "./operatorPackageLookup.js";
-import { effectiveStageSelection, copiedFromStage } from "./upgradeStageSelection.js";
+import { effectiveStageSelection, copiedFromStage, routeOperatorsNotAdded } from "./upgradeStageSelection.js";
 import yaml from "js-yaml";
 import {
   analyzeFiles as analyzeImportFiles,
@@ -2017,21 +2017,6 @@ app.post("/api/operators/scan", validateBody(operatorScanSchema), async (req, re
   if (!mirroringAuth && !authAvailable() && !req.body?.pullSecret && String(process.env.MOCK_MODE).toLowerCase() !== "true") {
     return res.status(400).json({ error: "Registry auth not configured." });
   }
-  if (String(process.env.MOCK_MODE).toLowerCase() === "true") {
-    const catalogMinor = requested.minor ?? getOpenShiftMinorFromState(state);
-    const jobs = {};
-    for (const catalog of getCatalogs()) {
-      const jobId = createJob("operator-scan", `Mock scan ${catalog.id}`);
-      const file = path.join(process.cwd(), "mock-data", `operators-${catalog.id}-${catalogMinor || "unknown"}.json`);
-      if (fs.existsSync(file)) {
-        const data = JSON.parse(fs.readFileSync(file, "utf8"));
-        dbPrepareMockStore(catalogMinor || "unknown", catalog.id, data.results);
-      }
-      updateJob(jobId, { status: "completed", progress: 100, message: "Mock data loaded." });
-      jobs[catalog.id] = jobId;
-    }
-    return res.json({ jobs });
-  }
   // Version boundary first (No Fallback), then the credential: nothing is
   // written for a request that is refused anyway.
   const catalogMinor = requested.minor ?? getOpenShiftMinorFromState(state);
@@ -2043,6 +2028,22 @@ app.post("/api/operators/scan", validateBody(operatorScanSchema), async (req, re
   if (!isSupportedMinor(catalogMinor)) {
     const vErr = buildUnsupportedVersionError(catalogMinor);
     return res.status(422).json({ error: vErr.message, code: vErr.code, requestedVersion: vErr.requestedVersion, supportedVersions: vErr.supportedVersions });
+  }
+  // MOCK_MODE (opt-in development data) answers only AFTER the version boundary above: canned results are never
+  // a way around No Fallback (v2.3.0 release audit; it used to run first and "complete" scans for any minor).
+  if (String(process.env.MOCK_MODE).toLowerCase() === "true") {
+    const jobs = {};
+    for (const catalog of getCatalogs()) {
+      const jobId = createJob("operator-scan", `Mock scan ${catalog.id}`);
+      const file = path.join(process.cwd(), "mock-data", `operators-${catalog.id}-${catalogMinor}.json`);
+      if (fs.existsSync(file)) {
+        const data = JSON.parse(fs.readFileSync(file, "utf8"));
+        dbPrepareMockStore(catalogMinor, catalog.id, data.results);
+      }
+      updateJob(jobId, { status: "completed", progress: 100, message: "MOCK_MODE: development data loaded — not a real catalog scan." });
+      jobs[catalog.id] = jobId;
+    }
+    return res.json({ jobs });
   }
   let tempAuthFile = null;
   const sourceSecret = mirroringAuth === "mounted" ? mountedRhPullSecret : req.body?.pullSecret;
@@ -6000,6 +6001,11 @@ const probeOcMirrorSimulated = () => {
 
 const upgradeStageViews = (plan) => {
   const profiles = readMirroringSlice().profiles;
+  // RC-1: every operator chosen for the route, so a stage can name the ones never added to it (absent from its catalog).
+  const routeOperators = plan.kind === "received" ? [] : plan.stages.flatMap((st) => {
+    const p = stageProfileFor(plan, st, profiles);
+    return p?.content?.operators ? (p.operators?.selected || []).map((o) => ({ name: o.name, catalog: o.catalog || "redhat" })) : [];
+  });
   return plan.stages.map((stage) => {
     const profile = stageProfileFor(plan, stage, profiles);
     const jobs = profile ? profileJobs(profile) : [];
@@ -6026,7 +6032,12 @@ const upgradeStageViews = (plan) => {
       // Disconnected side: what the verified received transfer contains (not a local scan, not editable).
       ...(received ? { receivedContent: received } : {}),
       // The stage's effective selection against its own verified catalog (what its YAML mirrors), per entry.
-      operatorSelection: sel ? { entries: sel.entries, excluded: sel.excluded, blocking: sel.blockers.length } : null,
+      operatorSelection: sel ? {
+        entries: sel.entries,
+        excluded: sel.excluded,
+        notAdded: routeOperatorsNotAdded(routeOperators, profile, parseExactMinor(profile.operators?.catalogMinor) || stage.minor, (m, kind) => getResults(m, kind)),
+        blocking: sel.blockers.length
+      } : null,
       // Why this stage cannot be mirrored yet, in the same words a run would use (null = ready).
       configBlockers: gen && gen.blockers.length ? gen.blockers : null,
       // Where the stage's files are (owner item 8): shown on Mirror and Carry across, not behind Details.

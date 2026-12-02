@@ -125,3 +125,32 @@ export function effectiveStageSelection(profile, ctx) {
   }
   return { entries, blockers, selected, excluded: entries.filter((e) => !e.included).map((e) => e.name) };
 }
+
+/**
+ * RC-1 (v2.3.0 reconciliation): route operators that were NEVER added to this stage because its verified catalog
+ * did not publish them when they were chosen. The matrix already shows them "excluded automatically" and the YAML
+ * omits them; this names them so the YAML drawer's note can say so too. Same evidence rule as above: only a
+ * usable scan of that catalog kind that does not list the package counts — unscanned is unknown, never "absent".
+ *
+ * @param {{name:string, catalog?:string}[]} routeOperators  every operator chosen for the route (any stage)
+ * @param {object} profile  the stage profile
+ * @param {string} minor    the stage's catalog minor
+ * @param {(minor:string, kind:string) => ({results:object[], updatedAt:number}|null)} catalog  cached scan results
+ * @returns {string[]} operator names, in route order
+ */
+export function routeOperatorsNotAdded(routeOperators, profile, minor, catalog) {
+  if (!profile?.content?.operators || !minor) return [];
+  const held = new Set((profile.operators?.selected || []).map((o) => `${o.catalog || "redhat"}|${lc(o.name)}`));
+  const out = [];
+  const seen = new Set();
+  for (const op of routeOperators || []) {
+    const kind = op.catalog || "redhat";
+    const key = `${kind}|${lc(op.name)}`;
+    if (held.has(key) || seen.has(key)) continue;
+    seen.add(key);
+    const c = catalog(minor, kind);
+    const usable = c && c.updatedAt && Array.isArray(c.results) && c.results.length;
+    if (usable && !c.results.some((e) => lc(e.name) === lc(op.name))) out.push(op.name);
+  }
+  return out;
+}
