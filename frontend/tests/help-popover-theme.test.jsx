@@ -153,6 +153,20 @@ describe("U11 help popover theme parity", () => {
     });
   }
 
+  // Owner approval 2026-12-02 (phase 2): the same themed emphasis in every shared helper surface. Defect on the
+  // phase-1 baseline: the short hover tooltip and TooltipInfo rendered **bold** as plain bold (color: inherit).
+  for (const theme of ["light", "dark"]) {
+    it(`${theme}: the short tooltip and TooltipInfo use the approved emphasis (#92400e light / #fcd34d dark)`, () => {
+      for (const [panel, strong] of [[".field-tooltip-content", ".field-tooltip-content strong"], [".tooltip-info-content", ".tooltip-info-content strong"]]) {
+        expect(prop(theme, "color", [strong]), strong).toMatch(/var\(--help-emphasis\)/);
+        const scoped = { ...declsFor(panel), ...(theme === "dark" ? declsFor(`body[data-theme="dark"] ${panel}`) : {}) };
+        expect(scoped["--help-emphasis"].toLowerCase()).toBe(theme === "dark" ? "#fcd34d" : "#92400e");
+        const bg = resolve(prop(theme, "background", [panel]), theme);
+        expect(contrast(scoped["--help-emphasis"], bg)).toBeGreaterThanOrEqual(4.5);
+      }
+    });
+  }
+
   it("Close selectors out-rank the global .ghost theme rules (so they actually apply)", () => {
     // specificity (a,b,c): ids, classes/pseudo-classes/attributes, elements
     const spec = (s) => {

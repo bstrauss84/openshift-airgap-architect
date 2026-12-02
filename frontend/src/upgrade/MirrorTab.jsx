@@ -411,8 +411,8 @@ export default function MirrorTab({ plan, highSide, onPlanChanged, credentialKey
         <div className="field-grid upgrade-fields">
           <div className="field-control-stack">
             <FieldLabelWithInfo label="Mirror registry" hint={SEQ_REGISTRY_HINT}>
-              <input id={`upgrade-registry-${plan.id}`} type="text" autoComplete="off" spellCheck={false} value={registryDraft} placeholder="Not set (example: registry.example.com:8443/ocp)"
-                className={registryError ? "input-error" : ""} aria-invalid={registryError ? "true" : undefined} aria-describedby={registryError ? `upgrade-registry-err-${plan.id}` : undefined}
+              <input id={`upgrade-registry-${plan.id}`} type="text" autoComplete="off" spellCheck={false} value={registryDraft} placeholder="e.g. registry.example.com:8443/ocp"
+                className={`upgrade-registry-input${registryError ? " input-error" : ""}`} aria-invalid={registryError ? "true" : undefined} aria-describedby={registryError ? `upgrade-registry-err-${plan.id}` : undefined}
                 onChange={(e) => setRegistryDraft(e.target.value)} onBlur={commitRegistry} onKeyDown={(e) => { if (e.key === "Enter") commitRegistry(); }} disabled={running} />
             </FieldLabelWithInfo>
             <div className="field-control-support">

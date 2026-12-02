@@ -58,26 +58,59 @@ Every new or modified form control, semantic helper, or annotation state must be
 
 ## Buttons
 
-Use the `Button` component (`src/components/Button.jsx`). It maps `variant` → CSS class:
+**One system, every workflow (v2.3.0, owner decision 2026-12-02).** Install, Mirroring, Upgrade, Tools, popovers and
+dialogs use the same button semantics. Use the `Button` component (`src/components/Button.jsx`); it maps `variant` to
+a class whose colours come only from the `--btn-*` tokens defined on `body` (light) and `body[data-theme="dark"]`
+in `src/styles.css`.
 
-| `variant` | CSS class | Use |
-|---|---|---|
-| `"primary"` | `.primary` | Primary action (confirm, run, submit) — blue |
-| `"secondary"` (default) | `.ghost` | Secondary / neutral actions |
-| `"destructive"` | `.danger` | Destructive actions (delete, stop) |
+| `variant` | Class | Meaning | Use for |
+|---|---|---|---|
+| `"primary"` | `.primary` | The one main action of a view, section or dialog — **filled blue** | Run, Save, Confirm, Next, Compute route |
+| `"secondary"` (default) | `.ghost` | A real alternative action — **tinted blue surface + blue border** | Cancel, Close, Back, Browse, Copy, Open in…, Refresh |
+| `"tertiary"` | `.tertiary` | A minor or inline action — **link style** (transparent, underlined blue text) | Details, Show more, Change, per-row actions in dense tables |
+| `"destructive"` (alias `"danger"`) | `.danger` | Removes, stops or overwrites — **filled red** | Delete plan, Stop run, Remove |
+| `.ghost.destructive` (class) | — | Secondary destructive — red outline on a light red tint | A destructive choice that is not the main action |
 
-- Never use raw `<button className="primary">` outside components — use `<Button variant="primary">`.
+**Hierarchy rules**
+
+1. At most one primary in a group of related actions. Do not make every button primary.
+2. Secondary is never the colour of what it sits on. **Never set a variant's `background` per screen, per section or
+   per theme** (no `transparent`, no `var(--card-bg)`, no `#fff`): that is exactly the regression the owner found in
+   Upgrade navigation and the help popover's Close. Change the tokens if the system needs to change.
+3. Close, Cancel, Back and navigation actions follow the same rules (normally secondary) — they do not acquire their
+   parent's background.
+4. Disabled buttons keep their shape and use the disabled tokens (or the primary/destructive disabled colours); they
+   are never hidden by low contrast alone and always show `cursor: not-allowed`.
+5. Raw `<button className="primary">` is allowed only inside shared components; elsewhere use `<Button>`.
+   Non-action controls (tabs, steppers, selection cards, icon toggles) have their own documented styles and are not
+   button variants.
+
+**Tokens (light / dark)**
+
+| Token | Light | Dark | Notes |
+|---|---|---|---|
+| `--btn-primary-bg` / `-hover` | `#2563eb` / `#1d4ed8` | same | white text 5.17:1 / 6.70:1 |
+| `--btn-primary-disabled-bg` / `-fg` | `#bfdbfe` / `#1e3a8a` | `#1e3a8a` / `#93c5fd` | opacity 0.75 |
+| `--btn-secondary-bg` / `-hover` | `#eaf2ff` / `#dbeafe` | `#1e3a8a` / `#1e40af` | never equal to `--card-bg`, `--card-bg-subtle` or the page background |
+| `--btn-secondary-border` / `-hover` | `#2563eb` / `#1d4ed8` | `#60a5fa` / `#93c5fd` | ≥ 3:1 against every surface |
+| `--btn-secondary-fg` | `#1e40af` | `#e0ecff` | ≥ 4.5:1 on normal and hover fills |
+| `--btn-danger-bg` / `-hover` | `#dc2626` / `#b91c1c` | same | white text 4.83:1 (was `#ef4444`, 3.76:1) |
+| `--btn-disabled-bg` / `-border` / `-fg` | `#f1f5f9` / `#cbd5e1` / `#64748b` | `#0f172a` / `#334155` / `#94a3b8` | secondary disabled |
+| `--btn-tertiary-fg` / `-bg-hover` | `#1d4ed8` / `#eff6ff` | `#93c5fd` / `rgba(96,165,250,.14)` | |
+| `--btn-focus-ring` | `#2563eb` | `#93c5fd` | `2px solid`, offset 2px, every variant |
+
+**Required states for any new or changed button style:** normal, hover, active (pressed), `:focus-visible`,
+disabled — in light **and** dark. `frontend/tests/button-system.test.jsx` resolves the tokens per theme and fails on
+missing tokens, contrast below the thresholds above, a secondary fill equal to a surface colour, or a theme/workflow
+rule that repaints the secondary fill.
+
+**Motion.** Filled variants (primary, secondary, destructive) lift 1px with a slightly deeper shadow on hover —
+only under `@media (hover: hover)`, so touch devices never keep a "stuck" lift — and press down 1px with an inset
+shadow on `:active`. `prefers-reduced-motion: reduce` removes both movements (the reduced-motion block lists them).
+Tertiary does not move.
+
 - Buttons are **inline / auto-width** by default. They expand to full-width inside `flex-direction: column` containers (e.g., `.card-body`). Wrap in a `<div style={{ display: "flex", gap: 8 }}>` or the `.actions` class to keep them inline.
-
-### Dark mode button states
-
-| State | Light | Dark |
-|---|---|---|
-| `.primary` | `#2563eb` bg, white text (5.2:1) | same — v2.3.0 restored this; the stylesheet had drifted to `#3b82f6` (3.7:1 light, 3.0:1 dark) |
-| `.primary:hover` | `#1d4ed8` | same |
-| `.primary:disabled` | `#93c5fd` bg, `#1e3a8a` text | `#1e3a8a` bg, `#93c5fd` text (inverted) |
-| `.danger:disabled` | `#fecaca` bg, `#7f1d1d` text | `#7f1d1d` bg, `#fca5a5` text (inverted) |
-| `.ghost` | `#F0F3F7` bg, `#111827` text | `#111827` bg, `#e5e7eb` text |
+- Exception: `.app-header .ghost` sits on the header image and keeps its translucent dark treatment.
 
 ---
 
@@ -163,6 +196,15 @@ A help panel must never be laid out past the usable viewport. Internal scrolling
 The math lives in the pure helper `computePopoverPlacement` (`src/shared/popoverPlacement.js`) and is unit-tested independently of the DOM. Do not re-solve clipping with per-field CSS: fix it in the shared helper so every field benefits.
 
 Keyboard and focus behaviour (Escape, Close button, click-outside) and light/dark parity must be preserved by any change to placement.
+
+### Helper emphasis and Close (v2.3.0, owner-approved 2026-12-02)
+
+`**bold**` structure words in every shared helper surface — the long-hint popover (`.field-help-popover-content`),
+the short hover tooltip (`.field-tooltip-content`) and `TooltipInfo` (`.tooltip-info-content`) — use
+`--help-emphasis` at weight 600: **`#92400e` in light** (7.09:1 on `#ffffff`) and **`#fcd34d` in dark** (11.51:1 on
+`#131e35`). The token is scoped to those three panels; inline `.field-helper` text under fields keeps plain bold so
+helper emphasis is not confused with warnings. The popover's **Close** is a secondary button (`--btn-secondary-*`),
+never the actions bar's colour. Tests: `frontend/tests/help-popover-theme.test.jsx`.
 
 ---
 
@@ -449,6 +491,17 @@ needed when the grid supplies the wrapper. Do not apply both to the same field.
 Nothing about the vertical contract changes: the label, control, validation
 message, version badge and helper text all stay in the same field wrapper, in
 the order fixed by the Field Supporting-Content Contract above.
+
+### Placeholders are examples, and they can size the field
+
+A placeholder shows an example of the expected format, prefixed `e.g.` (`e.g. registry.example.com:8443/ocp`). It
+never states a value or a status ("Not set", "None"): an empty field already says that, and status text in a
+placeholder reads like a saved value. `styles.css` "FIELD SIZING STRATEGY" sizes inputs by **placeholder content and
+id** (`[placeholder*="example.com"]`, `[placeholder*="registry" i]`, `[id*="ip" i]`, …), so a long or keyword-laden
+placeholder can impose `min-width: 320px` (overflowing a narrow card) or a 240px cap (clipping its text). A field
+whose width matters gets an explicit class instead, as the Upgrade Mirror registry does
+(`.upgrade-fields input.upgrade-registry-input`: `width: 100%; min-width: 0; max-width: 32rem`). Longer guidance
+goes in the helper text under the field, not in the placeholder.
 
 ## Validation Lifecycle (Truth vs Presentation)
 

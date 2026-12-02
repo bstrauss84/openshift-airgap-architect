@@ -54,6 +54,29 @@ body {
   --minor-tint-2: #faf5ff; --minor-edge-2: #d8b4fe;
   --minor-tint-3: #fff7ed; --minor-edge-3: #fdba74;
   --state-pending: #1d4ed8;
+  /* v2.3.0 button system (owner decision 2026-12-02; docs/DESIGN_SYSTEM.md "Buttons"). Secondary is a tinted
+     blue surface with a blue border, never the colour of the card, panel or bar it sits on. */
+  --btn-primary-bg: #2563eb;
+  --btn-primary-bg-hover: #1d4ed8;
+  --btn-primary-fg: #ffffff;
+  --btn-primary-disabled-bg: #bfdbfe;
+  --btn-primary-disabled-fg: #1e3a8a;
+  --btn-secondary-bg: #eaf2ff;
+  --btn-secondary-bg-hover: #dbeafe;
+  --btn-secondary-border: #2563eb;
+  --btn-secondary-border-hover: #1d4ed8;
+  --btn-secondary-fg: #1e40af;
+  --btn-danger-bg: #dc2626;
+  --btn-danger-bg-hover: #b91c1c;
+  --btn-danger-fg: #ffffff;
+  --btn-disabled-bg: #f1f5f9;
+  --btn-disabled-border: #cbd5e1;
+  --btn-disabled-fg: #64748b;
+  --btn-tertiary-fg: #1d4ed8;
+  --btn-tertiary-bg-hover: #eff6ff;
+  --btn-focus-ring: #2563eb;
+  --btn-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+  --btn-shadow-hover: 0 4px 8px rgba(15, 23, 42, 0.14);
 }
 
 body[data-theme="dark"] {
@@ -79,6 +102,27 @@ body[data-theme="dark"] {
   --minor-tint-2: #2e1065; --minor-edge-2: #a855f7;
   --minor-tint-3: #431407; --minor-edge-3: #f97316;
   --state-pending: #93c5fd;
+  --btn-primary-bg: #2563eb;
+  --btn-primary-bg-hover: #1d4ed8;
+  --btn-primary-fg: #ffffff;
+  --btn-primary-disabled-bg: #1e3a8a;
+  --btn-primary-disabled-fg: #93c5fd;
+  --btn-secondary-bg: #1e3a8a;
+  --btn-secondary-bg-hover: #1e40af;
+  --btn-secondary-border: #60a5fa;
+  --btn-secondary-border-hover: #93c5fd;
+  --btn-secondary-fg: #e0ecff;
+  --btn-danger-bg: #dc2626;
+  --btn-danger-bg-hover: #b91c1c;
+  --btn-danger-fg: #ffffff;
+  --btn-disabled-bg: #0f172a;
+  --btn-disabled-border: #334155;
+  --btn-disabled-fg: #94a3b8;
+  --btn-tertiary-fg: #93c5fd;
+  --btn-tertiary-bg-hover: rgba(96, 165, 250, 0.14);
+  --btn-focus-ring: #93c5fd;
+  --btn-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --btn-shadow-hover: 0 4px 10px rgba(0, 0, 0, 0.45);
 }
 
 /* Dark mode: links and visited links readable; avoid low-contrast purple default (#27) */
@@ -1487,91 +1531,101 @@ button:active {
   transform: translateY(1px) scale(0.99);
 }
 
-/* Primary buttons: prominent blue with strong visual hierarchy */
+/* ===== Button system (v2.3.0; docs/DESIGN_SYSTEM.md "Buttons") =====
+   Every variant reads its colours from the --btn-* tokens on body / body[data-theme="dark"]. Do not give a
+   variant a per-screen background: a section's own colour is never a button colour. */
 .primary {
-  background: #3b82f6;
-  color: #ffffff;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1), 0 1px 2px rgba(0, 0, 0, 0.06);
+  background: var(--btn-primary-bg);
+  color: var(--btn-primary-fg);
+  border: 1px solid var(--btn-primary-bg);
+  box-shadow: var(--btn-shadow);
 }
-
 .primary:hover:not(:disabled) {
-  background: #2563eb;
-  box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1), 0 2px 4px rgba(0, 0, 0, 0.06);
-  transform: translateY(-1px);
+  background: var(--btn-primary-bg-hover);
+  border-color: var(--btn-primary-bg-hover);
 }
-
 .primary:disabled {
-  background: #93c5fd;
-  color: #1e3a8a;
-  opacity: 0.6;
+  background: var(--btn-primary-disabled-bg);
+  border-color: var(--btn-primary-disabled-bg);
+  color: var(--btn-primary-disabled-fg);
+  opacity: 0.75;
   box-shadow: none;
-}
-
-body[data-theme="dark"] .primary {
-  background: #3b82f6;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4), 0 1px 2px rgba(0, 0, 0, 0.3);
-}
-
-body[data-theme="dark"] .primary:hover:not(:disabled) {
-  background: #2563eb;
-  box-shadow: 0 4px 6px rgba(0, 0, 0, 0.4), 0 2px 4px rgba(0, 0, 0, 0.3);
-}
-
-body[data-theme="dark"] .primary:disabled {
-  background: #1e3a8a;
-  color: #93c5fd;
-  opacity: 0.6;
-  box-shadow: none;
+  cursor: not-allowed;
 }
 
 .danger {
-  background: #ef4444;
-  color: #ffffff;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1), 0 1px 2px rgba(0, 0, 0, 0.06);
+  background: var(--btn-danger-bg);
+  color: var(--btn-danger-fg);
+  border: 1px solid var(--btn-danger-bg);
+  box-shadow: var(--btn-shadow);
 }
-
 .danger:hover:not(:disabled) {
-  background: #dc2626;
-  box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1), 0 2px 4px rgba(0, 0, 0, 0.06);
-  transform: translateY(-1px);
+  background: var(--btn-danger-bg-hover);
+  border-color: var(--btn-danger-bg-hover);
 }
-
 .danger:disabled {
   background: #fecaca;
+  border-color: #fecaca;
   color: #7f1d1d;
-  opacity: 0.6;
+  opacity: 0.75;
   box-shadow: none;
+  cursor: not-allowed;
 }
-
 body[data-theme="dark"] .danger:disabled {
   background: #7f1d1d;
+  border-color: #7f1d1d;
   color: #fca5a5;
-  opacity: 0.6;
 }
 
-/* Secondary buttons: subtle with border */
+/* Secondary (Button variant "secondary" = .ghost): tinted blue surface + blue border. */
 .ghost {
-  background: #ffffff;
-  border: 1px solid #d1d5db;
-  color: #374151;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+  background: var(--btn-secondary-bg);
+  border: 1px solid var(--btn-secondary-border);
+  color: var(--btn-secondary-fg);
+  box-shadow: var(--btn-shadow);
 }
-
 .ghost:hover:not(:disabled) {
-  background: #f9fafb;
-  border-color: #9ca3af;
+  background: var(--btn-secondary-bg-hover);
+  border-color: var(--btn-secondary-border-hover);
+  color: var(--btn-secondary-fg);
+}
+.ghost:disabled {
+  background: var(--btn-disabled-bg);
+  border-color: var(--btn-disabled-border);
+  color: var(--btn-disabled-fg);
+  box-shadow: none;
+  cursor: not-allowed;
+}
+/* body[data-theme="dark"] button sets a light text colour for unclassed buttons; the variants keep theirs. */
+body[data-theme="dark"] .ghost { color: var(--btn-secondary-fg); }
+body[data-theme="dark"] .ghost:disabled { color: var(--btn-disabled-fg); }
+body[data-theme="dark"] .primary { color: var(--btn-primary-fg); }
+body[data-theme="dark"] .primary:disabled { color: var(--btn-primary-disabled-fg); }
+
+/* Focus is always visible on every variant. */
+.primary:focus-visible,
+.ghost:focus-visible,
+.danger:focus-visible,
+.tertiary:focus-visible {
+  outline: 2px solid var(--btn-focus-ring);
+  outline-offset: 2px;
 }
 
-body[data-theme="dark"] .ghost {
-  background: #1f2937;
-  border-color: #374151;
-  color: #e5e7eb;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+/* Restrained hover lift and press feedback, filled variants only, pointer devices only (no sticky lift on touch).
+   prefers-reduced-motion removes the movement (see the reduced-motion block). */
+@media (hover: hover) {
+  .primary:hover:not(:disabled),
+  .ghost:hover:not(:disabled),
+  .danger:hover:not(:disabled) {
+    transform: translateY(-1px);
+    box-shadow: var(--btn-shadow-hover);
+  }
 }
-
-body[data-theme="dark"] .ghost:hover:not(:disabled) {
-  background: #374151;
-  border-color: #4b5563;
+.primary:active:not(:disabled),
+.ghost:active:not(:disabled),
+.danger:active:not(:disabled) {
+  transform: translateY(1px);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.2);
 }
 
 body[data-theme="dark"] button {
@@ -5494,9 +5548,11 @@ body[data-theme="dark"] .header-actions-dropdown-item:hover {
   background: #374151;
 }
 
+/* Secondary destructive (outlined red): its own red tint, never the blue secondary surface. */
 .ghost.destructive {
+  background: #fef2f2;
   color: #b91c1c;
-  border-color: #fca5a5;
+  border-color: #f87171;
 }
 
 .ghost.destructive:hover {
@@ -5505,8 +5561,9 @@ body[data-theme="dark"] .header-actions-dropdown-item:hover {
 }
 
 body[data-theme="dark"] .ghost.destructive {
+  background: rgba(127, 29, 29, 0.35);
   color: #fca5a5;
-  border-color: #7f1d1d;
+  border-color: #b91c1c;
 }
 
 body[data-theme="dark"] .ghost.destructive:hover {
@@ -5795,9 +5852,10 @@ body[data-theme="dark"] .field-info-icon:active {
   white-space: pre-wrap;
 }
 
-.field-tooltip-content strong {
-  font-weight: 700;
-  color: inherit;
+.field-tooltip-content strong,
+.tooltip-info-content strong {
+  font-weight: var(--help-emphasis-weight);
+  color: var(--help-emphasis);
 }
 
 /* Long-hint click popover: persistent panel with scroll and Close button */
@@ -5813,12 +5871,19 @@ body[data-theme="dark"] .field-info-icon:active {
   background: var(--card-bg);
   color: inherit;
   border: 1px solid var(--border-color);
-  /* Emphasis for **bold** structure words (phase 1: long-hint popover only).
-     Light: #92400e on #ffffff = 7.09:1. Dark: #fcd34d on #131e35 = 11.51:1. */
+}
+/* Emphasis for **bold** structure words in every shared helper surface (owner-approved 2026-12-02, phase 2):
+   the long-hint popover, the short hover tooltip (FieldLabelWithInfo, Install / Mirroring / Upgrade) and
+   TooltipInfo. Light: #92400e on #ffffff = 7.09:1. Dark: #fcd34d on #131e35 = 11.51:1. */
+.field-help-popover,
+.field-tooltip-content,
+.tooltip-info-content {
   --help-emphasis: #92400e;
   --help-emphasis-weight: 600;
 }
-body[data-theme="dark"] .field-help-popover {
+body[data-theme="dark"] .field-help-popover,
+body[data-theme="dark"] .field-tooltip-content,
+body[data-theme="dark"] .tooltip-info-content {
   --help-emphasis: #fcd34d;
 }
 .field-help-popover-content {
@@ -5850,18 +5915,19 @@ body[data-theme="dark"] .field-help-popover {
    #f9fafb on hover) button under #f9fafb hover text — the label vanished. */
 .field-help-popover .field-help-popover-actions .field-help-popover-close {
   font-size: 12px;
-  background: transparent;
-  border: 1px solid var(--border-color);
-  color: inherit;
-  box-shadow: none;
+  /* Owner item 7 (2026-12-02): Close is a secondary button like every other, not the actions bar's colour. */
+  background: var(--btn-secondary-bg);
+  border: 1px solid var(--btn-secondary-border);
+  color: var(--btn-secondary-fg);
+  box-shadow: var(--btn-shadow);
 }
 .field-help-popover .field-help-popover-actions .field-help-popover-close:hover:not(:disabled) {
-  background: var(--border-color);
-  border-color: var(--text-subtle);
-  color: inherit;
+  background: var(--btn-secondary-bg-hover);
+  border-color: var(--btn-secondary-border-hover);
+  color: var(--btn-secondary-fg);
 }
 .field-help-popover .field-help-popover-actions .field-help-popover-close:focus-visible {
-  outline: 2px solid var(--accent-path);
+  outline: 2px solid var(--btn-focus-ring);
   outline-offset: 2px;
 }
 .field-help-popover .field-help-popover-actions .field-help-popover-close:disabled {
@@ -7195,6 +7261,13 @@ body[data-theme="dark"] .select-card:focus-visible {
     scroll-behavior: auto !important;
   }
 
+  button:active,
+  .primary:hover:not(:disabled),
+  .ghost:hover:not(:disabled),
+  .danger:hover:not(:disabled),
+  .primary:active:not(:disabled),
+  .ghost:active:not(:disabled),
+  .danger:active:not(:disabled),
   .select-card:hover:not(:disabled),
   .landing-card-install:hover,
   .landing-card-install:active,
@@ -8420,39 +8493,24 @@ body[data-theme="dark"] .upgrade-stage-bar { background: #0b1120; }
 .upgrade-cond-note p { margin: 4px 0; }
 .upgrade-cond-note ul { margin: 4px 0; padding-left: 1.1rem; }
 
-/* ===== Upgrade button standard (owner QA 4) =====
-   Primary = the existing Install blue (unchanged). Secondary = a clear blue outline that stands out
-   from the card in both themes (the global secondary used the card's own colours). Tertiary = a
-   link-style minor action. Destructive = the existing red. Focus is always visible. Scoped to the
-   Upgrade workflow so Install and Mirroring keep their look. */
-.upgrade-shell .ghost {
-  background: #ffffff;
-  border: 1px solid #2563eb;
-  color: #1d4ed8;
-  box-shadow: none;
-}
-.upgrade-shell .ghost:hover:not(:disabled) { background: #eff6ff; border-color: #1d4ed8; color: #1e40af; }
-.upgrade-shell .ghost:disabled { border-color: #c7d2fe; color: #94a3b8; background: #f8fafc; cursor: not-allowed; }
-body[data-theme="dark"] .upgrade-shell .ghost { background: transparent; border-color: #60a5fa; color: #bfdbfe; box-shadow: none; }
-body[data-theme="dark"] .upgrade-shell .ghost:hover:not(:disabled) { background: rgba(96, 165, 250, 0.14); border-color: #93c5fd; color: #dbeafe; }
-body[data-theme="dark"] .upgrade-shell .ghost:disabled { border-color: #334155; color: #64748b; background: transparent; }
+/* ===== Upgrade button standard (owner QA 4) — superseded by the global button system (v2.3.0, 2026-12-02):
+   the Upgrade-only secondary used a white (light) or transparent (dark) fill, the colour of the card beneath it. */
 .tertiary {
   background: transparent;
   border: 1px solid transparent;
-  color: #1d4ed8;
+  color: var(--btn-tertiary-fg);
   padding: 0.25rem 0.5rem;
   text-decoration: underline;
   text-underline-offset: 2px;
   text-decoration-color: rgba(29, 78, 216, 0.4);
 }
-.tertiary:hover:not(:disabled) { background: #eff6ff; text-decoration-color: currentColor; }
+.tertiary:hover:not(:disabled) { background: var(--btn-tertiary-bg-hover); text-decoration-color: currentColor; }
 .tertiary:disabled { color: #94a3b8; cursor: not-allowed; text-decoration: none; }
 .tertiary.mini { padding: 2px 6px; font-size: 12px; }
-body[data-theme="dark"] .tertiary { color: #93c5fd; text-decoration-color: rgba(147, 197, 253, 0.45); }
-body[data-theme="dark"] .tertiary:hover:not(:disabled) { background: rgba(96, 165, 250, 0.14); }
+body[data-theme="dark"] .tertiary { color: var(--btn-tertiary-fg); text-decoration-color: rgba(147, 197, 253, 0.45); }
+body[data-theme="dark"] .tertiary:hover:not(:disabled) { background: var(--btn-tertiary-bg-hover); }
 body[data-theme="dark"] .tertiary:disabled { color: #64748b; }
-.upgrade-shell button:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
-body[data-theme="dark"] .upgrade-shell button:focus-visible { outline-color: #93c5fd; }
+.upgrade-shell button:focus-visible { outline: 2px solid var(--btn-focus-ring); outline-offset: 2px; }
 .upgrade-shell .primary:disabled { cursor: not-allowed; }
 
 /* ===== Operators across the route — one coherent matrix (owner QA 4) =====
@@ -8588,6 +8646,11 @@ body[data-theme="dark"] .upgrade-route-images { border-top-color: #1e293b; }
    so no text on the page could wrap. It has its own class now; selects never exceed their column. */
 .upgrade-route-step { min-width: 0; }
 .upgrade-browse-from select, .upgrade-fields select, .upgrade-route-step select { max-width: 100%; }
+/* Owner item 1 (2026-12-02): the Mirror registry field. Its placeholder used to match the global placeholder-based
+   sizing heuristics above (min-width 320px from "example.com"/"registry", or a 240px cap when the random plan id
+   contained "ip"), so it overflowed narrow cards and clipped its own text. It is sized explicitly: the full column,
+   never wider than a registry path needs, never forcing a minimum wider than its container. */
+.upgrade-fields input.upgrade-registry-input { width: 100%; min-width: 0; max-width: 32rem; box-sizing: border-box; text-overflow: ellipsis; }
 /* D05: the arrowhead (10px tall) sat within 2px of the hop labels above and below it and overlapped them. */
 .upgrade-rail-link { gap: 9px; min-width: 6.5rem; }
 .upgrade-rail-link-kind, .upgrade-rail-link-channel { line-height: 1.25; white-space: nowrap; }
@@ -8598,10 +8661,7 @@ body[data-theme="dark"] .upgrade-route-images { border-top-color: #1e293b; }
 /* ---- v2.3.0 D03/D15/U02: WCAG AA text contrast (shared; assessed on Install, Mirroring and Upgrade) ----------
    Measured in Chrome (scripts/contrast-audit.mjs): primary buttons were 3.68:1 (light) and 2.98:1 (dark); muted
    text (.subtle, #6b7280) was 3.0:1 on dark cards and 4.47:1 on the light page background. */
-.primary { background: #2563eb; color: #ffffff; }
-.primary:hover:not(:disabled) { background: #1d4ed8; }
-body[data-theme="dark"] .primary { background: #2563eb; color: #ffffff; }
-body[data-theme="dark"] .primary:hover:not(:disabled) { background: #1d4ed8; }
+/* Primary button colours: now the --btn-primary-* tokens (#2563eb / #1d4ed8, 5.2:1 with white). */
 .subtle { color: #5f6773; }
 body[data-theme="dark"] .subtle { color: #9ca3af; }
 .host-inventory-v2-gather-info-expand-label { opacity: 1; color: #5f6773; }

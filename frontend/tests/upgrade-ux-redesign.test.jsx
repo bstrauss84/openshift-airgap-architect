@@ -147,6 +147,20 @@ describe("Mirror", () => {
     expect(start.mirrorPullSecret).toContain("mirror.example.com:8443");
   });
 
+  // Owner item 1 (2026-12-02): the placeholder read "Not set (example: …)", clipped, and matched the global
+  // placeholder-based sizing heuristics (min-width 320px from "example.com"/"registry"), overflowing narrow cards.
+  it("the empty Mirror registry field shows only a short example placeholder and is sized explicitly", async () => {
+    mockApi();
+    render(<MirrorTab plan={plan({ mirror: { registryUrl: null, method: "mirrorToDisk", catalogTag: "source" } })} highSide={false} onPlanChanged={() => {}} credentialKey={key} />);
+    const input = await screen.findByLabelText("Mirror registry", { selector: "input" });
+    expect(input).toHaveValue("");
+    expect(input.getAttribute("placeholder")).toBe("e.g. registry.example.com:8443/ocp");
+    expect(input.getAttribute("placeholder")).not.toMatch(/not set/i);
+    expect(input.classList.contains("upgrade-registry-input")).toBe(true);
+    const css = (await import("node:fs")).readFileSync((await import("node:path")).join(__dirname, "../src/styles.css"), "utf8");
+    expect(css).toMatch(/\.upgrade-fields input\.upgrade-registry-input \{[^}]*width: 100%;[^}]*min-width: 0;/);
+  });
+
   it("a registry reference with credentials is refused inline and never saved", async () => {
     mockApi();
     render(<MirrorTab plan={plan({ mirror: { registryUrl: null, method: "mirrorToDisk", catalogTag: "source" } })} highSide={false} onPlanChanged={() => {}} credentialKey={key} />);
