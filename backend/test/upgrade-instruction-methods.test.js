@@ -186,3 +186,37 @@ describe("update methods: update service backend vs the interface that performs 
     assert.ok(!isAllowedTransferPath("plan/instructions/other.md"));
   });
 });
+
+/**
+ * Without-OSUS channel finding (closed 2026-12-02). Red Hat's 4.20–4.22 procedure "Updating a cluster in a disconnected
+ * environment without the OpenShift Update Service" (modules/update-restricted.adoc, identical on all three branches)
+ * has no channel step: prerequisites (mirrored release, signature ConfigMap, sha256 digest, oc, paused
+ * MachineHealthChecks) then `oc adm upgrade --allow-explicit-upgrade --to-image <registry>/<repo>@<digest>`.
+ * `--allow-explicit-channel` (shipped oc 4.22.0 682969f) only relaxes `oc adm upgrade channel` when the channel is not
+ * in the cluster's acceptable list — it is not part of that procedure. Architect correctly generated no channel step,
+ * but labelled each update "(channel stable-4.y)", which invites an unnecessary `oc adm upgrade channel`; and the
+ * explicit-upgrade step did not say that it skips the cluster's own recommendation check.
+ */
+describe("without OSUS: no channel change, and the explicit-upgrade protection is stated", () => {
+  const m = ins.methods["no-osus"];
+  const md = instructionsMarkdown(ins, "no-osus");
+  test("no channel command anywhere, matching Red Hat's procedure", () => {
+    assert.ok(!allSteps(m).some((s) => (s.commands || []).some((c) => /oc adm upgrade channel|allow-explicit-channel/.test(c.text))));
+  });
+  test("the transferred file never labels an update with a channel to set; it says no change is needed", () => {
+    assert.doesNotMatch(md, /^## Step .*\(channel stable-4\.\d+\)/m); // (Operator rules legitimately name Operator channels.)
+    assert.match(md, /## Step 2: 4\.20\.46 → 4\.21\.42 \(route channel stable-4\.21; not set on the cluster without OSUS\)/);
+  });
+  test("each digest update says it skips the cluster's own recommendation check and is generated only for recommended updates", () => {
+    for (const h of m.hops) {
+      const s = h.steps.find((x) => /by digest$/.test(x.title));
+      assert.match(s.body, /--allow-explicit-upgrade means the cluster skips its own check of whether this update is recommended/);
+      assert.match(s.body, /only for updates Red Hat's update graph recommends on this route, never for a conditional update/);
+      assert.match(s.commands.at(-1).text, /^oc adm upgrade --allow-explicit-upgrade --to-image mirror\.example\.invalid:8443\/ocp\/openshift\/release-images@sha256:[0-9a-f]{64}$/);
+    }
+  });
+  test("the update-service methods keep their channel label and channel command (unchanged)", () => {
+    assert.match(instructionsMarkdown(ins, "osus-cli"), /## Step 2: 4\.20\.46 → 4\.21\.42 \(channel stable-4\.21\)/);
+    assert.ok(allSteps(ins.methods["osus-cli"]).some((s) => (s.commands || []).some((c) => c.text === "oc adm upgrade channel stable-4.21")));
+  });
+});

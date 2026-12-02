@@ -159,7 +159,9 @@ export const instructionsMarkdown = (ins, method) => {
   if (m.cpo) lines.push(`> Control Plane Only: ${m.cpo.message}`, "");
   m.before.forEach((s, i) => step(s, `B${i + 1}`));
   for (const hop of m.hops) {
-    lines.push(`## Step ${hop.index + 1}: ${hop.from} → ${hop.to} (channel ${hop.channel})${hop.conditional ? " — conditional update" : ""}`, "");
+    // Without OSUS nothing sets the channel (Red Hat's procedure has no channel step): say so instead of a bare label.
+    const chan = m.osus === false ? `route channel ${hop.channel}; not set on the cluster without OSUS` : `channel ${hop.channel}`;
+    lines.push(`## Step ${hop.index + 1}: ${hop.from} → ${hop.to} (${chan})${hop.conditional ? " — conditional update" : ""}`, "");
     hop.steps.forEach((s, i) => step(s, `${hop.index + 1}.${i + 1}`));
   }
   m.after.forEach((s, i) => step(s, `A${i + 1}`));

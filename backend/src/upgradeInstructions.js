@@ -243,7 +243,9 @@ export function buildInstructions(plan, { readiness, registry = "", clusterResou
     } else {
       const digest = digestOf(hop.payload);
       steps.push({ title: `Update to ${hop.to} by digest`, kind: "command", doc: docRef("disconnected-no-osus", minor), requires,
-        body: `Without the update service, the cluster is told the exact release image. ${hop.to}'s digest comes from the update graph (${hop.payload || "unknown"}); the image must already be in your registry (stage ${stage?.id?.slice(1) || "?"}).`,
+        // Closed finding (2026-12-02): Red Hat's without-OSUS procedure has no channel step, and --allow-explicit-upgrade
+        // tells the cluster to skip its own recommendation check — so say what protects this update instead.
+        body: `Without the update service, the cluster is told the exact release image. ${hop.to}'s digest comes from the update graph (${hop.payload || "unknown"}); the image must already be in your registry (stage ${stage?.id?.slice(1) || "?"}). No channel change is needed for this method. --allow-explicit-upgrade means the cluster skips its own check of whether this update is recommended: Architect generates this command only for updates Red Hat's update graph recommends on this route, never for a conditional update — if the route was computed some time ago, compute it again before you run it.`,
         commands: digest ? [
           cmd("Check the release image is in the registry (read-only)", `oc adm release info ${releaseRepo}@${digest} | head -5`),
           cmd("Start the update", `oc adm upgrade --allow-explicit-upgrade --to-image ${releaseRepo}@${digest}`)

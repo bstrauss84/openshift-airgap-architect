@@ -18,7 +18,7 @@ const cmd = (t) => ({ title: t, kind: "command", commands: [{ label: t, text: "o
 const hops = [["4.20.3", "4.20.46", "z-stream"], ["4.20.46", "4.21.42", "minor"], ["4.21.42", "4.22.22", "minor"]].map(([from, to, kind], index) => ({ index, from, to, kind, channel: `stable-${to.slice(0, 4)}`, conditional: false, docs: [], steps: [cmd(`Update to ${to}`)] }));
 const method = { label: "Web console (with your OpenShift Update Service)", description: "d", osus: true, note: "n", setup: [cmd("Install the OpenShift Update Service Operator")], before: [cmd("Pause MachineHealthChecks")], after: [cmd("Resume MachineHealthChecks")], cpo: null, hops };
 beforeEach(() => {
-  vi.mocked(fetchInstructions).mockResolvedValue({ ok: true, route: ["4.20.3", "4.20.46", "4.21.42", "4.22.22"], never: ["--force"], methods: { "osus-console": method, "osus-cli": method, "no-osus": { ...method, osus: false, setup: [] } } });
+  vi.mocked(fetchInstructions).mockResolvedValue({ ok: true, route: ["4.20.3", "4.20.46", "4.21.42", "4.22.22"], never: ["--force"], methods: { "osus-console": method, "osus-cli": method, "no-osus": { ...method, label: "Without OpenShift Update Service (advanced)", osus: false, setup: [] } } });
   vi.mocked(fetchReadiness).mockResolvedValue({ summary: { blocked: 1, notChecked: 2 }, checks: [], attestable: {} });
 });
 const plan = (attested = []) => ({ id: "u-s", kind: "received", path: { path: ["4.20.3", "4.20.46", "4.21.42", "4.22.22"], hops }, stageViews: ["4.20.46", "4.21.42", "4.22.22"].map((r, i) => ({ id: `s${i + 1}`, release: r, content: { state: "transfer-received" }, clusterUpdated: attested.includes(i) ? "attested" : "none" })), mirror: {}, strategy: "standard" });
@@ -51,5 +51,13 @@ describe("one instruction section at a time", () => {
       expect(screen.getByText(/All 3 updates marked completed \(your statements\)/)).toBeInTheDocument();
       expect(screen.getByText(/These are statements only/)).toBeInTheDocument();
     }
+  });
+  it("without OSUS the update card says no channel change is needed (closed finding 2026-12-02); with OSUS the channel stays", async () => {
+    render(<InstructionsTab plan={{ ...plan([0]), method: "no-osus" }} readinessPanel={readiness} />);
+    expect(await screen.findByText(/route channel stable-4\.21 — no channel change without OSUS/)).toBeInTheDocument();
+    cleanup();
+    render(<InstructionsTab plan={{ ...plan([0]), method: "osus-cli" }} readinessPanel={readiness} />);
+    expect(await screen.findByText(/channel stable-4\.21\)/)).toBeInTheDocument();
+    expect(screen.queryByText(/no channel change without OSUS/)).toBeNull();
   });
 });

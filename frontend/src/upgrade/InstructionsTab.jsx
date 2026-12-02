@@ -121,7 +121,7 @@ export const instructionsMarkdown = (data, method, onlyHop = null) => {
   }
   for (const hop of m.hops) {
     if (onlyHop !== null && hop.index !== onlyHop) continue;
-    lines.push("", `## Update ${hop.index + 1}: ${hop.from} → ${hop.to} (channel ${hop.channel})`, "");
+    lines.push("", `## Update ${hop.index + 1}: ${hop.from} → ${hop.to} (${m.osus === false ? `route channel ${hop.channel}; not set on the cluster without OSUS` : `channel ${hop.channel}`})`, "");
     lines.push("- **First: check the cluster right before this update** (read-only, where oc is logged in). It prints Ready / Not ready / Unable to confirm for this update:", "", "  ```", `  ${readinessCommand(hop, m.hops.length, method, data.strategy)}`, "  ```", "");
     hop.steps.forEach(step);
   }
@@ -296,7 +296,7 @@ export default function InstructionsTab({ plan, onPlanChanged = () => {}, onGoTo
                         <Command cmd={{ label: "Readiness check for this update", text: readinessCommand(hop, m.hops.length, method, plan.strategy) }} />
                         <p className="subtle">It prints <strong>Ready</strong> (automated checks passed — still confirm the manual items it lists), <strong>Not ready</strong> (what failed and how to fix it, then run it again) or <strong>Unable to confirm</strong> (for example no <code>oc</code> login or missing permission). Nothing has to be brought back.</p>
                       </div>
-                      <p><strong>2 · Update</strong> <span className="subtle">({core.length} step{core.length === 1 ? "" : "s"}, channel {hop.channel})</span></p>
+                      <p><strong>2 · Update</strong> <span className="subtle">({core.length} step{core.length === 1 ? "" : "s"}, {m.osus === false ? <>route channel {hop.channel} — no channel change without OSUS</> : <>channel {hop.channel}</>})</span></p>
                       <ol className="upgrade-steps">{core.map((st) => <Step key={st.title} step={st} />)}</ol>
                       <p><strong>3 · After the update</strong></p>
                       {after.length ? <ol className="upgrade-steps upgrade-ops-after">{after.map((st) => <Step key={st.title} step={st} />)}</ol> : null}
