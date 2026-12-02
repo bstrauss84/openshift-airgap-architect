@@ -63,6 +63,24 @@ const when = (ms) => (ms ? new Date(ms).toLocaleString() : "");
  * that made a run or a received archive — is the isolated QA STAND-IN (its own reported version). That binary
  * downloads nothing, so the archives hold no container images; production binaries never trigger it.
  */
+/** Owner item 1: the approved example placeholder, and a shorter one where the field is narrower than the example. */
+export const REGISTRY_PLACEHOLDER = "e.g. registry.example.com:8443/ocp";
+export const REGISTRY_PLACEHOLDER_NARROW = "e.g. registry.example.com";
+const NARROW_QUERY = "(max-width: 600px)";
+function useNarrowViewport() {
+  const mq = () => (typeof window !== "undefined" && typeof window.matchMedia === "function" ? window.matchMedia(NARROW_QUERY) : null);
+  const [narrow, setNarrow] = useState(() => Boolean(mq()?.matches));
+  useEffect(() => {
+    const m = mq();
+    if (!m) return undefined;
+    const on = () => setNarrow(m.matches);
+    on();
+    m.addEventListener?.("change", on);
+    return () => m.removeEventListener?.("change", on);
+  }, []);
+  return narrow;
+}
+
 export const SIMULATED_MIRROR_TEXT = "SIMULATED MIRROR — Test archives only; no container images were downloaded.";
 export function SimulatedMirrorNote({ compact = false }) {
   return (
@@ -262,6 +280,7 @@ export default function MirrorTab({ plan, highSide, onPlanChanged, credentialKey
   seenRef.current = onProfilesSeen;
   const [error, setError] = useState("");
   const [registryDraft, setRegistryDraft] = useState(plan.mirror?.registryUrl || "");
+  const narrowViewport = useNarrowViewport();
   const [registryError, setRegistryError] = useState("");
   const [details, setDetails] = useState(initialStageId);
   const [review, setReview] = useState(null);
@@ -409,15 +428,15 @@ export default function MirrorTab({ plan, highSide, onPlanChanged, credentialKey
           ))}
         </div>}
         <div className="field-grid upgrade-fields">
-          <div className="field-control-stack">
+          <div className="field-control-stack upgrade-registry-field">
             <FieldLabelWithInfo label="Mirror registry" hint={SEQ_REGISTRY_HINT}>
-              <input id={`upgrade-registry-${plan.id}`} type="text" autoComplete="off" spellCheck={false} value={registryDraft} placeholder="e.g. registry.example.com:8443/ocp"
+              <input id={`upgrade-registry-${plan.id}`} type="text" autoComplete="off" spellCheck={false} value={registryDraft} placeholder={narrowViewport ? REGISTRY_PLACEHOLDER_NARROW : REGISTRY_PLACEHOLDER}
                 className={`upgrade-registry-input${registryError ? " input-error" : ""}`} aria-invalid={registryError ? "true" : undefined} aria-describedby={registryError ? `upgrade-registry-err-${plan.id}` : undefined}
                 onChange={(e) => setRegistryDraft(e.target.value)} onBlur={commitRegistry} onKeyDown={(e) => { if (e.key === "Enter") commitRegistry(); }} disabled={running} />
             </FieldLabelWithInfo>
             <div className="field-control-support">
               {registryError ? <span id={`upgrade-registry-err-${plan.id}`} className="field-error" role="alert">{registryError}</span>
-                : <span className="field-helper">Entered once: used by every stage{needsRegistry ? "" : " (when you load them)"}, the update instructions and the OSUS templates. Never put credentials here.</span>}
+                : <span className="field-helper">{narrowViewport && !registryDraft ? <>Example: <code>registry.example.com:8443/ocp</code>. </> : null}Entered once: used by every stage{needsRegistry ? "" : " (when you load them)"}, the update instructions and the OSUS templates. Never put credentials here.</span>}
             </div>
           </div>
         </div>

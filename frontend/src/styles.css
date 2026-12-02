@@ -1601,6 +1601,8 @@ body[data-theme="dark"] .ghost { color: var(--btn-secondary-fg); }
 body[data-theme="dark"] .ghost:disabled { color: var(--btn-disabled-fg); }
 body[data-theme="dark"] .primary { color: var(--btn-primary-fg); }
 body[data-theme="dark"] .primary:disabled { color: var(--btn-primary-disabled-fg); }
+body[data-theme="dark"] .danger { color: var(--btn-danger-fg); }
+body[data-theme="dark"] .danger:disabled { color: #fca5a5; }
 
 /* Focus is always visible on every variant. */
 .primary:focus-visible,
@@ -1632,14 +1634,20 @@ body[data-theme="dark"] button {
   color: #e2e8f0;
 }
 
-.app-header .ghost {
+/* Documented exception: header buttons sit on the header image (translucent dark, white text) in BOTH themes and
+   in every state; these selectors out-rank .ghost:hover:not(:disabled) and body[data-theme="dark"] .ghost. */
+.app-header .ghost,
+body[data-theme="dark"] .app-header .ghost {
   background: rgba(0, 0, 0, 0.45);
   border-color: rgba(255, 255, 255, 0.35);
   color: #f9fafb;
 }
 
-.app-header .ghost:hover {
+.app-header .ghost:hover:not(:disabled),
+body[data-theme="dark"] .app-header .ghost:hover:not(:disabled) {
   background: rgba(0, 0, 0, 0.6);
+  border-color: rgba(255, 255, 255, 0.6);
+  color: #ffffff;
 }
 
 .icon-button {
@@ -8648,9 +8656,12 @@ body[data-theme="dark"] .upgrade-route-images { border-top-color: #1e293b; }
 .upgrade-browse-from select, .upgrade-fields select, .upgrade-route-step select { max-width: 100%; }
 /* Owner item 1 (2026-12-02): the Mirror registry field. Its placeholder used to match the global placeholder-based
    sizing heuristics above (min-width 320px from "example.com"/"registry", or a 240px cap when the random plan id
-   contained "ip"), so it overflowed narrow cards and clipped its own text. It is sized explicitly: the full column,
-   never wider than a registry path needs, never forcing a minimum wider than its container. */
-.upgrade-fields input.upgrade-registry-input { width: 100%; min-width: 0; max-width: 32rem; box-sizing: border-box; text-overflow: ellipsis; }
+   contained "ip"), so it overflowed narrow cards and clipped its own text. It is sized explicitly: the full row,
+   never wider than a registry path needs, never forcing a minimum wider than its container.
+   The field takes the whole row (a 220px grid column is narrower than the example), and the selector out-ranks
+   input[placeholder*="registry" i]:not(…):not(…) — specificity (0,3,1) — with (0,4,1). */
+.upgrade-fields > .upgrade-registry-field { grid-column: 1 / -1; width: 100%; min-width: 0; }
+.upgrade-shell .upgrade-fields input.upgrade-registry-input[type="text"] { width: 100%; min-width: 0; max-width: 32rem; box-sizing: border-box; text-overflow: ellipsis; }
 /* D05: the arrowhead (10px tall) sat within 2px of the hop labels above and below it and overlapped them. */
 .upgrade-rail-link { gap: 9px; min-width: 6.5rem; }
 .upgrade-rail-link-kind, .upgrade-rail-link-channel { line-height: 1.25; white-space: nowrap; }

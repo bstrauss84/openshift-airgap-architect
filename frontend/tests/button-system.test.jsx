@@ -118,6 +118,25 @@ describe("variant rules use the tokens (no per-variant hard-coded or transparent
     expect(declsFor(`${CLOSE}:hover:not(:disabled)`).background).toBe("var(--btn-secondary-bg-hover)");
   });
 
+  // Defect found in browser QA: `body[data-theme="dark"] button { color: #e2e8f0 }` (0,1,2) out-ranks `.danger`
+  // (0,1,0), so dark destructive text was #e2e8f0 on #dc2626 (3.92:1). Each filled variant re-asserts its text token.
+  it("dark theme: every filled variant re-asserts its own text colour over the generic dark button rule", () => {
+    expect(declsFor('body[data-theme="dark"] button').color).toBeDefined();
+    expect(declsFor('body[data-theme="dark"] .primary').color).toBe("var(--btn-primary-fg)");
+    expect(declsFor('body[data-theme="dark"] .ghost').color).toBe("var(--btn-secondary-fg)");
+    expect(declsFor('body[data-theme="dark"] .danger').color).toBe("var(--btn-danger-fg)");
+  });
+
+  // Defect found in browser QA: the header exception had no full hover rule, so .ghost:hover painted the blue
+  // secondary text and border over the header's dark translucent fill (blue on black).
+  it("the header exception keeps white text on its dark fill in both themes, at rest and on hover", () => {
+    for (const sel of [".app-header .ghost", 'body[data-theme="dark"] .app-header .ghost']) {
+      expect(declsFor(sel).color, sel).toBe("#f9fafb");
+      expect(declsFor(`${sel}:hover:not(:disabled)`).color, `${sel}:hover`).toBe("#ffffff");
+      expect(declsFor(`${sel}:hover:not(:disabled)`)["border-color"], `${sel}:hover`).toMatch(/rgba\(255, 255, 255/);
+    }
+  });
+
   it("every variant has a visible focus ring", () => {
     const rule = rules.find((r) => r.selectors.includes(".ghost:focus-visible"));
     expect(rule?.selectors).toEqual(expect.arrayContaining([".primary:focus-visible", ".danger:focus-visible", ".tertiary:focus-visible"]));

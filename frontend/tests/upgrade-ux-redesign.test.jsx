@@ -158,7 +158,26 @@ describe("Mirror", () => {
     expect(input.getAttribute("placeholder")).not.toMatch(/not set/i);
     expect(input.classList.contains("upgrade-registry-input")).toBe(true);
     const css = (await import("node:fs")).readFileSync((await import("node:path")).join(__dirname, "../src/styles.css"), "utf8");
-    expect(css).toMatch(/\.upgrade-fields input\.upgrade-registry-input \{[^}]*width: 100%;[^}]*min-width: 0;/);
+    // Out-ranks input[placeholder*="registry" i]:not(…):not(…) (0,3,1) and takes the whole grid row.
+    expect(css).toMatch(/\.upgrade-shell \.upgrade-fields input\.upgrade-registry-input\[type="text"\] \{[^}]*width: 100%;[^}]*min-width: 0;/);
+    expect(css).toMatch(/\.upgrade-fields > \.upgrade-registry-field \{[^}]*grid-column: 1 \/ -1;/);
+    expect(input.closest(".upgrade-registry-field")).not.toBeNull();
+  });
+
+  it("at narrow widths the placeholder is shorter and the full example moves into the helper text", async () => {
+    mockApi();
+    const original = window.matchMedia;
+    window.matchMedia = (q) => ({ matches: q === "(max-width: 600px)", media: q, addEventListener() {}, removeEventListener() {} });
+    try {
+      render(<MirrorTab plan={plan({ mirror: { registryUrl: null, method: "mirrorToDisk", catalogTag: "source" } })} highSide={false} onPlanChanged={() => {}} credentialKey={key} />);
+      const input = await screen.findByLabelText("Mirror registry", { selector: "input" });
+      expect(input.getAttribute("placeholder")).toBe("e.g. registry.example.com");
+      expect(input.closest(".field-control-stack").querySelector(".field-helper")).toHaveTextContent("Example: registry.example.com:8443/ocp.");
+      fireEvent.change(input, { target: { value: "mirror.example.com/ocp" } });
+      expect(input.closest(".field-control-stack").querySelector(".field-helper")).not.toHaveTextContent("Example:");
+    } finally {
+      window.matchMedia = original;
+    }
   });
 
   it("a registry reference with credentials is refused inline and never saved", async () => {
