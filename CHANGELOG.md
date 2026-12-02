@@ -24,6 +24,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   width rules); narrow screens show a shorter placeholder and the full example under the field.
 - **YAML drawer:** "Left out of this stage automatically" also names route operators never added to a stage because
   its scanned catalog does not publish them (the table and the YAML already agreed).
+- **Build host:** the test-only `ws` (via `jsdom`, never shipped) is 8.23.1, fixing GHSA-37g9-w4hg-h9qr (memory
+  exhaustion via unbounded pong responses), found by release certification.
 - **Version boundary:** with the opt-in development `MOCK_MODE`, operator scans now meet the supported-version check
   first (a persisted unsupported minor got canned "completed" scans) and mock jobs say they are not real scans.
 
