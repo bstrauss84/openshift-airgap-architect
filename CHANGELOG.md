@@ -9,6 +9,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 > Detailed notes: [docs/releases/v2.3.0.md](docs/releases/v2.3.0.md)
 
+### Fixed / Changed (final owner corrections and release audit, 2026-12-02)
+- **Buttons, one system in every workflow:** primary = filled blue; secondary = a tinted blue surface with a blue
+  border that never takes the colour of the card, panel or bar beneath it (it was white on white cards, the panel's
+  colour in dark mode, and transparent in Upgrade's dark theme); tertiary = blue link style; destructive = filled red
+  (`#dc2626`, AA with white text; was `#ef4444`, 3.76:1). Colours come from `--btn-*` theme tokens; every variant has a
+  visible focus ring; filled buttons lift 1px on hover (pointer devices only) and press on click, with no movement
+  under reduced motion. `<Button variant="danger">` (Mirroring's **Stop**) now renders as destructive instead of a
+  neutral secondary. Contract: `docs/DESIGN_SYSTEM.md` "Buttons".
+- **Help popovers and tooltips:** bold terms are amber in every shared helper surface (light `#92400e`, dark
+  `#fcd34d`); the popover's **Close** is a secondary button.
+- **Upgrade Mirror registry field:** the placeholder is an example (`e.g. registry.example.com:8443/ocp`), not "Not
+  set (example: …)", and the field no longer overflows or clips (its old placeholder triggered placeholder-based
+  width rules); narrow screens show a shorter placeholder and the full example under the field.
+- **YAML drawer:** "Left out of this stage automatically" also names route operators never added to a stage because
+  its scanned catalog does not publish them (the table and the YAML already agreed).
+- **Version boundary:** with the opt-in development `MOCK_MODE`, operator scans now meet the supported-version check
+  first (a persisted unsupported minor got canned "completed" scans) and mock jobs say they are not real scans.
+
 ### Fixed / Changed (owner Quick Start corrections, 2026-11-30)
 - **Catalog scans:** a scan whose listing returned no packages was stored as a success, so Content said "3 of 3
   loaded" while the picker said "not scanned" and Quick Picks stayed disabled. An empty listing now fails the scan

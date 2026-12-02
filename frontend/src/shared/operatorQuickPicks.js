@@ -121,7 +121,7 @@ export const scenarios = [
     label: "ODF + Disaster Recovery",
     // 4.22: odr-volsync-plugin-operator requires the volsync.backube ReplicationSource/ReplicationDestination APIs
     // (olm.gvk.required); in the 4.22 catalog only volsync-product provides them (checked 2026-11-30).
-    description: "ODF base packages + Regional-DR/Metro-DR operators for disaster recovery configurations. On 4.22 includes VolSync, which the ODF VolSync plugin requires.",
+    description: "ODF base packages + Regional-DR/Metro-DR operators for disaster recovery configurations. Includes VolSync where the catalog's ODF VolSync plugin requires it.",
     versionPicks: {
       "4.16": { redhat: ["ocs-operator", "odf-operator", "mcg-operator", "odf-csi-addons-operator", "ocs-client-operator", "odf-prometheus-operator", "recipe", "rook-ceph-operator", "odf-multicluster-orchestrator", "odr-cluster-operator", "odr-hub-operator"] },
       "4.17": { redhat: ["ocs-operator", "odf-operator", "mcg-operator", "odf-csi-addons-operator", "ocs-client-operator", "odf-prometheus-operator", "recipe", "rook-ceph-operator", "cephcsi-operator", "odf-multicluster-orchestrator", "odr-cluster-operator", "odr-hub-operator"] },

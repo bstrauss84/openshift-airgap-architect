@@ -1361,9 +1361,9 @@ addresses and credentials shown are synthetic examples.
 
 The wizard walks through Blueprint → Methodology → scenario-specific steps → Operators (optional) → Assets & Guide.
 
-**Landing — Choose workflow.** Install (net-new disconnected install), Mirroring (oc-mirror content without an install), and Upgrade (coming soon).
+**Landing — Choose workflow.** Install (net-new disconnected install), Mirroring (oc-mirror content without an install), and Upgrade (plan a disconnected cluster update, new in v2.3.0).
 
-![Landing page with the Install, Upgrade (coming soon) and Mirroring cards](docs/images/v2.2.0/landing.png)
+![Landing page with the Install, Upgrade and Mirroring cards (v2.2.0 screenshot, when Upgrade was still "coming soon")](docs/images/v2.2.0/landing.png)
 
 **Blueprint — Foundational choices.** Target platform, CPU architecture, OpenShift release (channel and patch, 4.20–4.22 only; a newer upstream release such as 5.0 is named and refused), and an optional Red Hat pull secret. After you paste one, "Retain pull secret for use on subsequent pages" keeps it in memory for operator scans and Run oc-mirror without re-pasting.
 
