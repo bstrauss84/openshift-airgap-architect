@@ -217,6 +217,56 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The frontend image installs `krb5-libs` `1.21.1-10.el9_9.2` from the UBI 9 repositories. The `ubi9/nginx-124` base
   image ships `1.21.1-10.el9_8.1` (14 HIGH CVEs).
 
+## [2.2.2] - 2026-11-19
+
+> Detailed notes: [docs/releases/v2.2.2.md](docs/releases/v2.2.2.md)
+>
+> An emergency PATCH release on top of 2.2.1: backend image builds failed because Red Hat's global `latest` client
+> channel (now OpenShift 5.0.1) publishes no oc-mirror. OpenShift support is unchanged (4.20, 4.21, 4.22), and so are
+> dependencies and base images. Rebuild the images with `podman compose up --build -d` / `docker compose up --build -d`.
+
+### Fixed
+- **Backend image build failed with `FATAL: no SHA256 for oc-mirror.tar.gz` (Tekton and local Podman).** Red Hat's global
+  channel `clients/ocp/latest` moved to OpenShift 5.0.1, whose `sha256sum.txt` publishes no oc-mirror artifact on any
+  architecture. oc-mirror is now resolved from `latest-<newest supported minor>` (today `latest-4.22`) in the image and
+  for downloaded bundles. A new resolver (`backend/scripts/resolve-ocp-tool.sh`):
+  - binds `release.txt` to the same `sha256sum.txt` as the tarball;
+  - checks that the version belongs to the channel's minor, and that the checksum exists and is 64 hex digits;
+  - verifies `--strict`;
+  - extracts only the expected regular file, at mode 0755;
+  - checks the ELF architecture and runs the binary.
+
+  The image also runs `oc` and `oc-mirror` as UID 1001 during the build. Nothing falls back to unverified bytes, and TLS
+  verification is unchanged. See `docs/BUILD_TROUBLESHOOTING.md`.
+- The Field Guide's oc-mirror download command (`…/clients/ocp/latest/oc-mirror.tar.gz`) became a 404 for the same
+  reason. It now uses the guide's own minor (`latest-<minor>`).
+
+### Deployment diagnostics and documentation
+- In a Kubernetes pod (`KUBERNETES_SERVICE_HOST` set), a loopback-only backend bind now logs a warning that the
+  probes and the Service will get "connection refused", and names the fix. What is bound is unchanged.
+- `DATA_DIR … is not writable` now explains the common OpenShift case: the volume is group-writable for a GID the
+  pod does not carry, so there is no fsGroup. It points to the OpenShift overlay or a pod-level `fsGroup`. The check
+  still fails closed.
+- The README's production quick start applied the base manifests on OpenShift too. It now separates
+  `oc apply -k manifests/openshift/` from the plain-Kubernetes base. `manifests/README.md` gains
+  "Troubleshooting in-cluster startup".
+- No release has been validated on a real Kubernetes or OpenShift cluster; see the release notes.
+
+### Release tooling
+- CI builds the backend image on every push to `main` and `develop` (`scripts/smoke-backend-container.sh`) and checks
+  `oc` / `oc-mirror` as UID 1001; it used to build only the frontend image.
+- Every release must pass both the non-containerized local build and the local Podman build of both images;
+  `verify-release-closeout.mjs` refuses a release without `docs/releases/build-matrix/v<version>.json` for the tagged
+  commit. The record must also show the frontend image starting as UID 1001 and as an arbitrary UID
+  (`startsNonRoot`), and `identity-matrix.sh` passing (`identityMatrix`).
+- CI also builds and starts the frontend image with Podman/Buildah, not only Docker. It runs the backend
+  startup-identity matrix, which now includes PVC group cases (a `0:G 2775` volume with and without the kubelet's
+  fsGroup, emulated with `--group-add`), under Podman.
+
+### Security
+- The frontend image installs `krb5-libs` `1.21.1-10.el9_9.2` from the UBI 9 repositories. The `ubi9/nginx-124` base
+  image ships `1.21.1-10.el9_8.1` (14 HIGH CVEs).
+
 ## [2.2.1] - 2026-11-06
 
 > Detailed notes: [docs/releases/v2.2.1.md](docs/releases/v2.2.1.md)

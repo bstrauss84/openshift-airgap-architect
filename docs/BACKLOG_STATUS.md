@@ -134,6 +134,46 @@ RFC rev 2 and final authorization (2026-11-06); contract and user guide in `docs
   - (i) coordinated scans and a stage card's own scan of the same minor are not deduplicated against each other
     (both use the same cache afterwards).
 
+## v2.2.2 emergency maintenance patch (opened 2026-11-19), unnumbered — awaiting owner ID allocation
+
+Branch `fix/oc-mirror-channel-5.0`, cut from `main` (`617d037`). Scope is limited to oc-mirror channel and artifact
+acquisition, its regression tests, the permanent release build gates, and version and release documentation. It does
+not include the transfer companions (`feat/v2.2.2-transfer-companions`) or any v2.3.0 Upgrade work.
+
+**P0 — backend image build fails: `FATAL: no SHA256 for oc-mirror.tar.gz` (`done_pending_verification`).**
+- **Confirmed cause (2026-11-19):** Red Hat's global `clients/ocp/latest` moved to OpenShift 5.0.1, whose
+  `sha256sum.txt` lists no oc-mirror artifact on x86_64, aarch64, ppc64le or s390x.
+- **Also affected:** the runtime bundle download and the Field Guide's `…/latest/oc-mirror.tar.gz` command, which
+  became a 404.
+- **Fix:** oc-mirror comes from `latest-<newest supported minor>` (image and runtime), and the Field Guide uses
+  `latest-<guide minor>`. A resolver script verifies `release.txt`, the checksum, the archive member, the ELF
+  architecture and execution, and the image runs the tools as UID 1001.
+- **Evidence:** reproduced on `617d037`, and a clean `--no-cache` backend build succeeded with the fix. See
+  `docs/BUILD_TROUBLESHOOTING.md`.
+
+**Published 2026-11-19.** The signed tag `v2.2.2` (`f32c8d37`) points to `8ae7fff`; the GitHub Release has 16 assets.
+- **Certification of record:** `20261119T204029Z-0fbe02b74363`, RED 11/2/2. The owner accepted all 7 scope items for
+  v2.2.2 only.
+- **Candidates not released:**
+  - `cb63ba8`: SCOPE-VULN rejected until krb5-libs was fixed.
+  - `f76afc0`: failed the Podman gate (frontend `/run`).
+  - `052e6b1`: superseded by the deployment assessment.
+- **Added during the release:** frontend `krb5-libs` update; frontend `/run` fix; in-cluster startup diagnostics;
+  identity-matrix PVC group cases; Podman frontend start and identity matrix in CI; README OpenShift quick start
+  corrected.
+- **Open, not verified:**
+  - no deployment to a real Kubernetes or OpenShift cluster;
+  - base manifests on runtimes without container marker files (for example containerd with cgroup v2);
+  - a real Red Hat mirror run;
+  - customer RHEL / FIPS / proxy-CA hosts.
+- Intermittent Vitest worker-teardown error seen once in gate A (`t7c-cold-start-catalog-lifecycle`; all tests
+  passed); unresolved.
+
+**Release gates (owner requirement, permanent):**
+- CI builds the backend image on every push to `main` and `develop`.
+- The non-containerized local build and the local Podman build of both images are mandatory for every release.
+  `verify-release-closeout.mjs` refuses a release without `docs/releases/build-matrix/v<version>.json`.
+
 ## v2.2.1 corrective patch (opened 2026-11-06), unnumbered — awaiting owner ID allocation
 
 Recorded under CLAUDE.md rule 11 (no invented IDs; highest allocated `DOC-` is still **DOC-230**, highest `PROD-`
