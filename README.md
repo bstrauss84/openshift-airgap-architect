@@ -40,7 +40,7 @@ where to download it.
 > v2.2.1 and earlier fail closed. v2.2.2 takes oc-mirror from `latest-4.22`. Details:
 > [docs/BUILD_TROUBLESHOOTING.md](docs/BUILD_TROUBLESHOOTING.md).
 
-### Coming in v2.3.0 — Upgrade (not yet released)
+### New in v2.3.0 — Upgrade (released 2026-12-03)
 
 v2.3.0 is a minor feature release that adds a third workflow. **Upgrade** plans a supported, disconnected update of an
 OpenShift 4.20, 4.21 or 4.22 cluster: a route from Red Hat's update graph (recommended updates only, one minor at a
@@ -100,6 +100,7 @@ afterwards with Tools → Import Run. Credentials are deliberately excluded and 
 re-entered. Mirroring profiles are kept on the server, not in an exported run.
 
 - [Changelog](CHANGELOG.md) — everything, newest first
+- [v2.3.0 release notes](docs/releases/v2.3.0.md) — minor: the Upgrade workflow (disconnected cluster updates), one button system in every workflow
 - [v2.2.2 release notes](docs/releases/v2.2.2.md) — patch: backend image builds work again (Red Hat's global `latest` channel no longer publishes oc-mirror)
 - [v2.2.1 release notes](docs/releases/v2.2.1.md) — patch: fixes Mirroring in the backend container (v2.2.0 known issue)
 - [v2.2.0 release notes](docs/releases/v2.2.0.md) — minor: the Mirroring workflow
@@ -1599,6 +1600,7 @@ Notes: `credentialsMode` and `publish` apply to cloud (AWS/Azure). For vSphere, 
 | Where to look | What it covers |
 |---|---|
 | [CHANGELOG.md](CHANGELOG.md) | Every release, newest first — features, fixes and breaking changes |
+| [v2.3.0 release notes](docs/releases/v2.3.0.md) | Minor: the Upgrade workflow — route from the update graph, one stage per release with per-minor Operators, one verified offline transfer, web console / command-line instructions with or without OpenShift Update Service; one button system; scoped resets; N4 run-contract fix |
 | [v2.2.2 release notes](docs/releases/v2.2.2.md) | Patch: backend image builds work again — oc-mirror comes from `latest-4.22` (Red Hat's global `latest` is OpenShift 5.0.1 and publishes no oc-mirror); stricter tool verification; CI builds the backend image; local and Podman builds are mandatory release gates |
 | [v2.2.1 release notes](docs/releases/v2.2.1.md) | Patch: Mirroring runs work in the backend container again (v2.2.0 known issue: `EACCES` on the bundled oc-mirror); certification checks the final image as its application user; release-closeout verification |
 | [v2.2.0 release notes](docs/releases/v2.2.0.md) | Minor: the Mirroring workflow — oc-mirror profiles, three workflows, verified connected → disconnected transfer, Operations |
@@ -1626,6 +1628,7 @@ There is no registry to pull from.
 
 ### At a glance
 
+- **v2.3.0** — Minor release: adds the Upgrade workflow — plan a supported disconnected OpenShift 4.20–4.22 update from Red Hat's update graph, mirror every release on the route in stages with each stage's Operators from its own catalog, carry one checksummed offline transfer, and follow web console or command-line steps with or without your own OpenShift Update Service. Also one button system in every workflow, scoped resets and the N4 run-contract fix. Architect never connects to a cluster.
 - **v2.2.2** — Patch release: fixes backend image builds (`FATAL: no SHA256 for oc-mirror.tar.gz`) after Red Hat's global `latest` client channel moved to OpenShift 5.0.1, which publishes no oc-mirror. oc-mirror now comes from `latest-4.22` with stricter verification; CI builds the backend image; local and Podman builds are mandatory release gates. Rebuild your images.
 - **v2.2.1** — Patch release: fixes the v2.2.0 known issue — every Mirroring run failed in the backend container with `EACCES` on the bundled oc-mirror (installed 0751, unreadable by the non-root backend user); now root-owned 0755. Adds a certification check of the final image as its application user and live release-closeout verification. Rebuild your images to get the fix.
 - **v2.2.0** — Minor release: adds the Mirroring workflow — independent oc-mirror v2 profiles for the OpenShift release, operators and additional images; mirror to disk, a verified connected → disconnected transfer, disk to mirror, and mirror to mirror; Operations history. Lab-tested with the real oc-mirror against synthetic registries; customer acceptance pending at release.

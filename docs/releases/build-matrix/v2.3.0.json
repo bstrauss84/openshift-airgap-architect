@@ -1,0 +1,33 @@
+{
+  "schema": "oaa.release.build-matrix/v1",
+  "version": "2.3.0",
+  "commit": "2ee7afdca63899816f4a0d5dd6a1367d36d47b2c",
+  "recordedOn": "2026-12-03",
+  "host": "Fedora Linux 44 (Workstation Edition), x86_64",
+  "methods": {
+    "local-npm": {
+      "result": "PASS",
+      "environment": "node v22.23.3, npm 10.9.9",
+      "started": "2026-12-03T19:03:15Z",
+      "evidence": "clean checkout of the tagged commit; frontend 5048 tests, backend 3959 tests (0 fail), tooling 1376; CI-equivalent checks including the frontend bundle budget (eager 1308/1320 KB, lazy 111/150 KB, workflow 246/280 KB); production build; isolated backend /api/health and /api/ready; real oc-mirror path: mirror to disk of a small public image, Prepare transfer, receive, disk to mirror and mirror to mirror into a disposable local registry, Install generation (12/12)"
+    },
+    "podman-backend": {
+      "result": "PASS",
+      "environment": "podman 5.8.9, podman-compose 1.6.0",
+      "uncached": true,
+      "imageId": "sha256:9fdd30c300c8f537e36b46609f711620d3bc0c5a7b66fc2df786b85868a0c948",
+      "toolsAsUid1001": "PASS",
+      "identityMatrix": "PASS",
+      "evidence": "repository-root --no-cache build from git archive of the tagged commit; oc and oc-mirror 4.22.24 from latest-4.22, SHA-256 verified, read/hash/execute as 1001:0; identity matrix ALL PASS incl. PVC group cases; podman compose up --build (real path 10/10), standalone podman run (real path 12/12 incl. disk to mirror and mirror to mirror), scripts/deploy/oaa-deploy.sh all (verified, real path 10/10); Mirroring preflight; fail-closed tool-resolution paths"
+    },
+    "podman-frontend": {
+      "result": "PASS",
+      "environment": "podman 5.8.9 (Buildah)",
+      "uncached": true,
+      "imageId": "sha256:2859a966375d26bb32f740eebe186cb96223685c1d3517373cbd44a0072ba993",
+      "startsNonRoot": "PASS",
+      "evidence": "repository-root --no-cache build; started and served HTTP 200 as UID 1001 and as 12345:0; UI reached the API through the compose frontend in a browser"
+    }
+  },
+  "notInScope": "No Kubernetes or OpenShift cluster deployment; no native non-x86_64 build. The certification images (release-build-manifest of run 20261203T201644Z-d3ea03b794a0) are a separate uncached build of the same commit."
+}

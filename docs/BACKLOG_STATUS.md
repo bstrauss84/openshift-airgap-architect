@@ -4,12 +4,12 @@ This file is the canonical, tracked source of truth for project backlog and impl
 
 Do not use local-only files (for example `LOCAL_BACKLOG.md`) as canonical status references in committed docs.
 
-## v2.3.0 Upgrade workflow (in progress, opened 2026-11-06), unnumbered — awaiting owner ID allocation
+## v2.3.0 Upgrade workflow (opened 2026-11-06; published 2026-12-03), unnumbered — awaiting owner ID allocation
 
 Recorded under CLAUDE.md rule 11 (no invented IDs; highest allocated `DOC-` is **DOC-230**, `PROD-` is **PROD-046**,
 `PHX-` is **PHX-045**). Branch `feat/v2.3.0-upgrade`, cut from `origin/develop` `617d037`; pushed to both remotes at `ea3c9ef` (2026-11-19), later commits local; `origin/main` (v2.2.2 + closeout) merged in `72f336a` (2026-12-02 reconciliation). Owner-approved
 RFC rev 2 and final authorization (2026-11-06); contract and user guide in `docs/UPGRADE_WORKFLOW.md`. VERSION is 2.3.0
-(`12dad8c`). Not tagged, not published. Status is `done_pending_verification` unless stated; owner UX acceptance pending.
+(`12dad8c`). Not tagged, not published (at opening; **published 2026-12-03**, see below). Status is `done_pending_verification` unless stated; owner UX acceptance completed 2026-12-03 (all six final UI checks PASS).
 
 - **Owner consolidation pass (2026-11-19), unnumbered — `done_pending_verification`; owner acceptance pending.** Five
   chronological steps, route-wide operator selection, readiness where it matters (with a per-update local report from
@@ -141,6 +141,26 @@ RFC rev 2 and final authorization (2026-11-06); contract and user guide in `docs
     of the same catalog image and minor to any caller (`backend/src/index.js` `/api/operators/scan`, `0dec341`);
     owner may close.*
 
+- **v2.3.0 published (2026-12-03).** Signed annotated tag `v2.3.0` (tag object `8b36f08f7cbb2341753cbd20e0d66ed49326e9e5`)
+  on commit `2ee7afdca63899816f4a0d5dd6a1367d36d47b2c`, identical on origin and continuity; GitHub Release published
+  2026-12-03T20:57:24Z with 16 assets, every digest matching `SHA256SUMS`.
+  - **Certification of record:** run `20261203T201644Z-d3ea03b794a0`, RED 11 PASS / 2 FAIL (image-vulnerabilities,
+    artifacts) / 2 INCOMPLETE (compatibility, connectivity), `ci-integrity` PASS. The owner accepted all seven scope items
+    for v2.3.0 only (compatibility, connectivity and known issues with disclosure; provenance conditional on the final
+    signature, tag, asset and checksum verification, which passed). Not a GREEN result.
+  - **CI on the release commit:** origin CI and Versioned Copy Guard success on `develop` (47187854588 / 47187854817)
+    and `main` (47191824913 / 47191824392). continuity CI fails only the documented secret-history baseline step.
+  - **Build matrix:** `docs/releases/build-matrix/v2.3.0.json`.
+  - **Candidates not released:** `fda5f85`, `8219139`, `1548dc8`, `97b8e8d` (reasons in the release erratum).
+    `97b8e8d` reached `develop` on both remotes before its CI failed the bundle budget; `2ee7afd` superseded it by
+    fast-forward.
+  - **Publication-status wording in the public Release description:** the description reproduces the tag-time release
+    notes, whose status line still says "not released, not signed, not published". The repository copy is corrected in
+    this closeout. The publication toolkit forbids rewriting a published Release (F7) and the description is not
+    covered by the signed attestation, so the GitHub description was left unchanged pending an explicit owner
+    decision. Future release notes use publication-neutral status wording before tagging, as v2.2.2 did.
+- **Owner-deferred enhancement (2026-12-03), unnumbered — `deferred` (after v2.3.0):** Mirroring gets bottom-of-page
+  Previous / Next navigation consistent with Install and Upgrade. Not implemented in v2.3.0.
 - **v2.3.0 final owner corrections and release preparation (2026-12-02), unnumbered — `done_pending_verification`;
   owner retest pending.** Owner walkthrough 2026-12-02: graph navigation, the tabbed instruction layout, the method
   names/descriptions and the helper colours approved; the Mirror registry placeholder and the help popover's Close
