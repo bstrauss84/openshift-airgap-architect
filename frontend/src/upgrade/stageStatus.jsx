@@ -24,6 +24,19 @@ export const CONTENT_STATE_TEXT = {
   "profile-missing": ["BLOCKED", "✕ no stage profile (prepare the stages, or receive this stage's transfer)"]
 };
 
+/**
+ * B2 (owner retest 2026-12-03): everything the server reports about a stage that can change what Mirror & export says
+ * about it — readiness (config blockers, effective operator count and blocking entries), content state, mirror and
+ * transfer outputs. Components that cache a server-computed stage list (the offline-transfer scope, the stage
+ * profiles) re-fetch when this changes. Choosing operators changes the stage profiles, not plan.updatedAt, so a key
+ * built from plan.updatedAt alone kept "Select at least one operator" on screen after operators were chosen.
+ */
+export const stageReadinessSig = (plan) => (plan?.stageViews || []).map((v) => [
+  v.id, v.linkedProfileId || "", v.content?.state || "", v.output?.mirrored?.finishedAt || "", v.output?.transfer?.dir || "",
+  v.operatorsSelected ?? "", v.operatorSelection?.blocking ?? "", (v.operatorSelection?.excluded || []).join(","),
+  (v.configBlockers || []).map((b) => `${b.path || ""}:${b.code || ""}:${b.message || ""}`).join(";")
+].join("~")).join("|");
+
 export const contentStateText = (state) => (CONTENT_STATE_TEXT[state] || ["NOT_CHECKED", state || "unknown"]);
 
 export function StageProgress({ view, compact = false }) {

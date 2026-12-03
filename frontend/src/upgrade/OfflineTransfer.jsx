@@ -20,6 +20,7 @@ import { useJobWatch } from "../mirroring/useJobWatch.js";
 import { browseStorage } from "../mirroring/mirroringApi.js";
 import { fmtBytes } from "../mirroring/TransferFilesBox.jsx";
 import { fetchOfflineTransfer, prepareOfflineTransfer, receiveOfflineTransfer } from "./upgradeApi.js";
+import { stageReadinessSig } from "./stageStatus.jsx";
 import SideBadge from "./SideBadge.jsx";
 import { OFFLINE_FOLDER_HINT } from "./upgradeCopy.js";
 
@@ -36,7 +37,8 @@ export function PrepareOfflineTransfer({ plan, onGoToStage = null }) {
   const load = useCallback(() => { fetchOfflineTransfer(plan.id).then(setScope).catch((e) => setError(String(e.message || e))); }, [plan.id]);
   // Runs finishing do not change the plan record, so refresh on what they DO change: each stage's content and output
   // (E2E 2026-11-20: after "Mirror all", the card still said 0 of 3 ready and Prepare stayed disabled).
-  const stageSig = (plan.stageViews || []).map((v) => `${v.id}:${v.content?.state}:${v.output?.mirrored?.finishedAt || ""}:${v.output?.transfer?.dir || ""}`).join("|");
+  // The scope is computed by the server from each stage's readiness; re-fetch whenever any of it changes (B2).
+  const stageSig = stageReadinessSig(plan);
   useEffect(() => { load(); }, [load, plan.updatedAt, stageSig]);
   const watch = useJobWatch(jobId, { onSettled: () => load() });
   const running = Boolean(jobId) && !watch.settled;

@@ -323,6 +323,20 @@ describe("plan deletion (layered consent)", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Delete the plan and its stage profile records" }));
     await waitFor(() => expect(calls.some(([p, m]) => m === "DELETE" && p === "/api/upgrade/plans/u-testplan0001?removeStageProfiles=true")).toBe(true));
   });
+  // B1 (owner retest 2026-12-03): Rename was a compact secondary and Delete plan… a full-size filled red button
+  // (.danger.mini had no size rule). Now one size; Delete is the documented secondary destructive; consent unchanged.
+  it("Rename and Delete plan… share one button size; Delete is a secondary destructive", async () => {
+    mock(basePlan(), { deletion: { planRecord: { id: "u-testplan0001" }, stageProfiles: [] } });
+    render(<UpgradeShell onExit={() => {}} />);
+    const del = await screen.findByRole("button", { name: "Delete plan…" });
+    const ren = screen.getByRole("button", { name: "Rename" });
+    for (const b of [del, ren]) expect(b.classList.contains("mini")).toBe(true);
+    expect(del.classList.contains("ghost") && del.classList.contains("destructive")).toBe(true);
+    expect(del.classList.contains("danger")).toBe(false);
+    expect(ren.classList.contains("ghost")).toBe(true);
+    fireEvent.click(del);
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+  });
   it("refused while a stage runs", async () => {
     mock(basePlan(), { deletion: { stageProfiles: [{ id: "p-s1", name: "s1", running: true, retainedPaths: {} }] } });
     render(<UpgradeShell onExit={() => {}} />);

@@ -137,6 +137,34 @@ describe("variant rules use the tokens (no per-variant hard-coded or transparent
     }
   });
 
+  // B1: "mini" is a size modifier with one definition for every filled variant (it existed for .ghost only).
+  it("the mini size is identical for primary, secondary and destructive", () => {
+    const rule = rules.find((r) => r.selectors.includes(".ghost.mini"));
+    expect(rule?.selectors).toEqual(expect.arrayContaining([".primary.mini", ".ghost.mini", ".danger.mini"]));
+    for (const k of ["padding", "font-size", "min-height"]) expect(rule.decls[k], k).toBeDefined();
+    for (const sel of [".primary.mini", ".danger.mini"]) {
+      const own = rules.filter((r) => r.selectors.includes(sel) && r !== rule);
+      for (const r of own) for (const k of ["padding", "font-size", "min-height", "line-height"]) expect(r.decls[k], `${sel} overrides ${k}`).toBeUndefined();
+    }
+  });
+
+  it("the secondary destructive has a visible hover state that out-ranks the generic secondary hover", () => {
+    const base = declsFor(".ghost.destructive"), hov = declsFor(".ghost.destructive:hover:not(:disabled)");
+    expect(hov.background && hov.background !== base.background).toBe(true);
+    expect(contrast(hov.color.toLowerCase(), hov.background.toLowerCase())).toBeGreaterThanOrEqual(4.5);
+    const dbase = declsFor('body[data-theme="dark"] .ghost.destructive'), dhov = declsFor('body[data-theme="dark"] .ghost.destructive:hover:not(:disabled)');
+    expect(dhov.background && dhov.background !== dbase.background).toBe(true);
+    expect(dhov.color).toBeDefined();
+  });
+
+  it("the secondary destructive keeps text contrast >= 4.5:1 in light and dark", () => {
+    const light = declsFor(".ghost.destructive");
+    expect(contrast(light.color.toLowerCase(), light.background.toLowerCase())).toBeGreaterThanOrEqual(4.5);
+    const dark = declsFor('body[data-theme="dark"] .ghost.destructive');
+    // rgba(127, 29, 29, 0.35) over the dark card #131e35 ≈ #3a1f2f
+    expect(contrast(dark.color.toLowerCase(), "#3a1f2f")).toBeGreaterThanOrEqual(4.5);
+  });
+
   it("every variant has a visible focus ring", () => {
     const rule = rules.find((r) => r.selectors.includes(".ghost:focus-visible"));
     expect(rule?.selectors).toEqual(expect.arrayContaining([".primary:focus-visible", ".danger:focus-visible", ".tertiary:focus-visible"]));

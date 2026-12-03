@@ -97,13 +97,18 @@ export const uiRoleFor = (plan) => (plan?.kind === "received" ? "disconnected" :
 const MOVED = { readiness: "update", handoff: "mirror", carry: "mirror" };
 const readTab = () => { try { const t = sessionStorage.getItem(TAB_KEY); const k = MOVED[t] || t; return STEPS.some(([s]) => s === k) ? k : "route"; } catch { return "route"; } };
 
-/** Where each step stands, from the plan (no network): ✓ done · ● needs attention · ○ not started. */
+/** Where each step stands, from the plan (no network): ✓ done · ● needs attention · ○ not started.
+ *  Choose content ✓ = every stage's content is valid for generation (server readiness), not just "stages prepared". */
 export const stepState = (plan, key) => {
   if (!plan) return "todo";
   const views = plan.stageViews || [];
   switch (key) {
     case "route": return plan.path ? (plan.pathStatus === "graph-changed" || plan.pathStatus === "graph-missing" ? "attention" : "done") : "todo";
-    case "content": return plan.stagesStale ? "attention" : plan.stages.length ? "done" : "todo";
+    // B2 (owner retest 2026-12-03): ✓ means every prepared stage's content GENERATES (the server's own readiness:
+    // no config blockers), not merely that stages exist. A stage the server cannot generate (for example no operator
+    // in an Operators plan, or a missing channel) makes the step "needs attention", so this glyph and Mirror & export
+    // can no longer disagree.
+    case "content": return plan.stagesStale ? "attention" : !plan.stages.length ? "todo" : views.some((v) => v.configBlockers?.length) ? "attention" : "done";
     case "mirror": return !views.length ? "todo" : views.every((v) => v.content?.state === "registry-verified") ? "done" : views.some((v) => v.content?.state === "profile-missing" || v.content?.state === "in-registry-unverified") ? "attention" : views.some((v) => v.content?.state && v.content.state !== "planned") ? "progress" : "todo";
     case "update": return !plan.path ? "todo" : views.length && views.every((v) => v.clusterUpdated === "attested") ? "done" : views.some((v) => v.clusterUpdated === "attested") ? "progress" : "todo";
     default: return "none";
@@ -472,7 +477,8 @@ export default function UpgradeShell({ onExit, onOpenMirroring = null }) {
                               )}
                               <div className="upgrade-plan-header-actions">
                                 {plan.kind !== "received" && renaming === null ? <Button variant="secondary" className="mini" onClick={() => setRenaming(plan.name)}>Rename</Button> : null}
-                                <Button variant="destructive" className="mini" onClick={() => openDelete(plan)}>Delete plan…</Button>
+                                {/* B1: secondary destructive (red outline), same size as Rename; the confirmation dialog is unchanged. */}
+                                <Button variant="secondary" className="mini destructive" onClick={() => openDelete(plan)}>Delete plan…</Button>
                               </div>
                             </section>
                             <div ref={tabAnchorRef} className="mirroring-tabs-anchor" aria-hidden="true" />

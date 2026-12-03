@@ -248,7 +248,7 @@ Asks each stage's catalog whether the operators and channels you picked exist th
 Happens on the next phase, Mirror & export. Nothing here downloads operator images.`;
 
 /** Choose content (U03): how to read a stage cell. */
-export const CELL_LEGEND_HINT = `Each stage cell has three lines.
+export const CELL_LEGEND_HINT = `Each stage cell has three lines. A cell is filled only where that stage's own selection holds the operator — exactly what its ImageSetConfiguration mirrors.
 
 **First line:**
 The selected channel — what this stage mirrors.

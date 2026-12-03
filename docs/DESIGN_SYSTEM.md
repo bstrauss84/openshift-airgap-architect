@@ -110,6 +110,14 @@ shadow on `:active`. `prefers-reduced-motion: reduce` removes both movements (th
 Tertiary does not move.
 
 - Buttons are **inline / auto-width** by default. They expand to full-width inside `flex-direction: column` containers (e.g., `.card-body`). Wrap in a `<div style={{ display: "flex", gap: 8 }}>` or the `.actions` class to keep them inline.
+- **Size modifier `mini`** (`className="mini"`): one definition for primary, secondary and destructive
+  (`padding: 4px 10px; font-size: 12px; min-height: 28px`); buttons in the same group use the same size, and widths
+  follow the label. Never define `mini` for one variant only: `.danger.mini` once had no rule, so the Upgrade plan
+  header showed a compact Rename beside a full-size red Delete. `tertiary` keeps its own link-style `mini`.
+- **Destructive emphasis:** use filled `destructive` only when deleting/stopping IS the main action of that view or
+  dialog (the confirm button of a delete dialog, Stop on a running job). A destructive action offered beside ordinary
+  actions (a header's "Delete plan…") is `secondary` + `destructive` (red outline), at the same size as its
+  neighbours; its confirmation dialog then carries the filled destructive button.
 - Exception: `.app-header .ghost` sits on the header image and keeps its translucent dark treatment.
 
 ---

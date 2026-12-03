@@ -41,7 +41,7 @@ import { fetchMirroring, stopJob } from "../mirroring/mirroringApi.js";
 import { normalizeRegistryReference } from "../../../shared/registryReference.js";
 import { SEQ_REGISTRY_HINT, SEQ_SOURCE_HINT } from "./upgradeCopy.js";
 import { previewSequence, startSequence, destinationCheck, saveMirrorSettings } from "./upgradeApi.js";
-import { StageProgress, contentStateText } from "./stageStatus.jsx";
+import { StageProgress, contentStateText, stageReadinessSig } from "./stageStatus.jsx";
 import ReadinessTab from "./ReadinessTab.jsx";
 import SideBadge from "./SideBadge.jsx";
 import { StorageSummary } from "../mirroring/MirroringRunPanel.jsx";
@@ -310,7 +310,7 @@ export default function MirrorTab({ plan, highSide, onPlanChanged, credentialKey
       setError(`Could not load the stage profiles: ${String(err.message || err)}`);
     }
   }, []);
-  useEffect(() => { loadProfiles(); }, [loadProfiles, plan.stages.length, plan.updatedAt]);
+  useEffect(() => { loadProfiles(); }, [loadProfiles, plan.stages.length, plan.updatedAt, stageReadinessSig(plan)]);
   useEffect(() => { setRegistryDraft(plan.mirror?.registryUrl || ""); }, [plan.mirror?.registryUrl]);
   useEffect(() => { if (initialStageId) setDetails(initialStageId); }, [initialStageId]);
 

@@ -887,9 +887,16 @@ body[data-theme="dark"] .run-oc-mirror-badge {
   gap: 12px;
 }
 
-.ghost.mini {
-  padding: 4px 8px;
+/* "mini" is a SIZE modifier, identical for every filled variant (owner B1, 2026-12-03): it was defined for .ghost
+   only, so a .danger.mini or .primary.mini kept the full button size beside a compact secondary (the Upgrade plan
+   header's Rename / Delete plan…, the rename Save / Cancel pair). Widths still follow the label. */
+.primary.mini,
+.ghost.mini,
+.danger.mini {
+  padding: 4px 10px;
   font-size: 12px;
+  line-height: 1.4;
+  min-height: 28px;
 }
 
 body[data-theme="dark"] .card {
@@ -5563,9 +5570,10 @@ body[data-theme="dark"] .header-actions-dropdown-item:hover {
   border-color: #f87171;
 }
 
-.ghost.destructive:hover {
-  background: #fef2f2;
-  border-color: #f87171;
+.ghost.destructive:hover:not(:disabled) {
+  background: #fee2e2;
+  border-color: #dc2626;
+  color: #991b1b;
 }
 
 body[data-theme="dark"] .ghost.destructive {
@@ -5574,9 +5582,10 @@ body[data-theme="dark"] .ghost.destructive {
   border-color: #b91c1c;
 }
 
-body[data-theme="dark"] .ghost.destructive:hover {
-  background: rgba(127, 29, 29, 0.3);
-  border-color: #b91c1c;
+body[data-theme="dark"] .ghost.destructive:hover:not(:disabled) {
+  background: rgba(153, 27, 27, 0.6);
+  border-color: #ef4444;
+  color: #fecaca;
 }
 
 /* Card header with optional collapse icon (top-right only) */
