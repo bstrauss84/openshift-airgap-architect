@@ -13,8 +13,15 @@
  * @author Bill Strauss
  * Developed with AI assistance from Claude (Anthropic) and Cursor AI.
  */
-import { describe, it, expect } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { render, screen, cleanup } from '@testing-library/react';
+
+// The full App starts fetches on mount (/api/schema/stepMap, /api/build-info, …). Unmocked, they settled after the
+// test environment was torn down under load and React's late setState threw "window is not defined" — three unhandled
+// rejections that failed the frontend run in release certification 20261203T172730Z (all 5035 tests had passed).
+// Same pattern as the other App-rendering tests: those fetches never settle, and each test unmounts.
+vi.mock('../src/api.js', () => ({ apiFetch: vi.fn(() => new Promise(() => {})), API_BASE: '' }));
+afterEach(() => cleanup());
 import { AppProvider } from '../src/store.jsx';
 import App from '../src/App.jsx';
 
