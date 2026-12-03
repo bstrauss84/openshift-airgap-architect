@@ -176,3 +176,21 @@ An unenforced budget is how this arrived here.
 **This remains a BLOCKER BEFORE TRANCHE 2**, as the prompt states. It is a decision
 blocker, not a research blocker: the measurement is complete and the options are costed.
 Nothing further is needed from research to decide it.
+
+## 8. v2.3.0 addendum (2026-12-03): workflow-code budget D
+
+- **Trigger:** origin CI run 47173747087 on candidate `97b8e8d` failed "Frontend bundle budget (FQ-10)". Budget B
+  (largest lazy chunk, 150 KB, derived for scenario catalogs) caught `UpgradeShell` at 246 KB, the lazily loaded Upgrade
+  workflow added in v2.3.0. The eager budget A was 1308 of 1320 KB, unchanged.
+- **Owner decision (Option B, with conditions):** keep B at 150 KB for catalog, shared and unclassified chunks; add
+  **D, the largest lazily loaded workflow chunk, 280 KB**, measured from the Upgrade shell (251,582 bytes = 246 KB) with
+  about 14% headroom. A is unchanged.
+- **Classification by source module, not file name.** A chunk is a workflow chunk only if the Vite manifest
+  (`dist/.vite/manifest.json`, enabled by `build.manifest: true`) marks it as a dynamic entry built from a source listed
+  in `bundle-budget.json` `workflowEntries` (today `src/upgrade/UpgradeShell.jsx`).
+  - A renamed or unregistered chunk is held to B.
+  - Missing manifest coverage, a stale registration or a missing limit fail the check.
+  - Tests: `frontend/tests/bundle-budget-classification.test.js`.
+- **Required locally before pushing:** `docs/CONTRIBUTING.md`, plus the `frontend-bundle-budget` pre-push hook in
+  `.pre-commit-config.yaml`.
+- **Not done (optional, only if measurements justify it):** splitting Upgrade into separately loaded phases.

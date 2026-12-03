@@ -20,7 +20,10 @@ const allowedHosts = viteAllowedHosts();
 export default defineConfig({
   plugins: [react()],
   build: {
-    chunkSizeWarningLimit: 800
+    chunkSizeWarningLimit: 800,
+    // dist/.vite/manifest.json: which SOURCE module each emitted chunk was built from. The bundle budget
+    // (scripts/check-bundle-size.js) classifies lazy chunks by source module, never by output file name.
+    manifest: true
   },
   server: {
     host: true,

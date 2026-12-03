@@ -51,6 +51,9 @@ Pointers only; the contracts live in the linked documents.
   → the verified binary baked into the image → a checksum-verified download → fail. Shipping paths never set
   `OC_MIRROR_BIN`; stand-in archives are labelled SIMULATED in Upgrade. `MOCK_MODE` (development) never bypasses the
   supported-version check.
+- **Bundle budget:** `cd frontend && npm run build && npm run check-size` is required before pushing (CI enforces it).
+  A new lazily loaded workflow must be registered in `frontend/scripts/bundle-budget.json` `workflowEntries`, with its
+  measurement; every other lazy chunk stays under the 150 KB limit.
 - **Buttons** come from the `--btn-*` tokens and `components/Button.jsx` (`docs/DESIGN_SYSTEM.md` "Buttons"); never
   give a variant a per-screen background.
 - **Release work** follows `docs/CONTRIBUTING.md` "Preparing a release", including its release procedure notes.

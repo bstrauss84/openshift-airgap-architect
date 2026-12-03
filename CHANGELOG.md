@@ -21,6 +21,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (the rename Save button was full size beside a compact Cancel).
 - **Landing page:** card descriptions are never cut off (the Upgrade description was clipped at every width, and all
   three on phones); the cards grow with their text.
+- **Build checks:** the frontend bundle budget distinguishes lazily loaded workflow code (the Upgrade shell, 280 KB
+  limit measured from its 246 KB size) from catalog and other lazy chunks (still 150 KB), classifying chunks by the
+  build manifest's source module rather than file names; the eager limit is unchanged. `npm run check-size` is now a
+  required local check before pushing (a pre-push hook is provided).
 - **Documentation:** README Upgrade section and screenshots for the v2.3.0 workflow (landing, route, Operators per
   minor, Mirror & export, Receive & update, light and dark); `docs/UPGRADE_OPERATOR_SEQUENCING.md` names the blocking
   cluster operator `operator-lifecycle-manager` (it said `olm`).

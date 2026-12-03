@@ -1,4 +1,4 @@
-# Pre-commit hooks. Install: pre-commit install
+# Pre-commit hooks. Install: pre-commit install --hook-type pre-commit --hook-type pre-push
 #
 # Every hook here is READ-ONLY: hooks report problems and tell you what to run.
 # None modifies or stages a file. Staging is the author's decision.
@@ -38,3 +38,14 @@ repos:
         language: system
         pass_filenames: false
         files: ^(VERSION|(backend/|frontend/|shared/)?package(-lock)?\.json)$
+
+      # Required local pre-push gate (v2.3.0): the same frontend bundle budget CI enforces. It builds the
+      # frontend into the git-ignored frontend/dist and runs the checker; it modifies no tracked file.
+      # Added after origin CI 47173747087 failed this step on a candidate whose local gates had not run it.
+      - id: frontend-bundle-budget
+        name: frontend bundle budget (FQ-10)
+        entry: bash -c 'cd frontend && npm run -s build >/dev/null && npm run -s check-size'
+        language: system
+        pass_filenames: false
+        always_run: true
+        stages: [pre-push]

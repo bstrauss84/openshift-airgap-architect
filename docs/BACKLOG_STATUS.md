@@ -175,6 +175,13 @@ RFC rev 2 and final authorization (2026-11-06); contract and user guide in `docs
     `scripts/release/bundleEvidence.mjs` reads evidence keys the axes no longer emit, so its dry-run gate says "no
     scanner / no images" for a complete run (not part of the prescribed release process). CVE-2026-33186 assessed not
     reachable in Architect's use (`docs/security/SBOM_AND_PROVENANCE.md`).
+- **Bundle budget D (2026-12-03), unnumbered — `done_pending_verification`.** origin CI 47173747087 on `97b8e8d`
+  failed the frontend bundle budget: the Upgrade workflow chunk (246 KB) exceeded the 150 KB lazy limit derived for
+  catalogs. Owner decision (Option B with conditions): a separate workflow-code limit D = 280 KB (measured, ~14%
+  headroom), classification by the Vite manifest's source module (`workflowEntries`), B and the eager limit unchanged,
+  fail-closed tests (`frontend/tests/bundle-budget-classification.test.js`), `npm run check-size` required before
+  pushing (CONTRIBUTING; pre-push hook). Optional future performance item, only if measurements justify it: split
+  Upgrade into separately loaded phases.
 - **Release-run findings (2026-12-02), unnumbered — awaiting owner ID allocation.** Highest allocated IDs: DOC-230,
   PROD-046, PHX-045, DEF-003, LOG-001, FQ-TC-6, FQ-SS-2, FQ-SCAN-2.
   - QA stand-in labelling outside Upgrade (QA-only): under `OC_MIRROR_BIN` pointing at a stand-in, standalone Mirroring

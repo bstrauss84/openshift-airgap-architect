@@ -25,12 +25,20 @@ Run these from the repo root. They are the same checks CI runs.
 ```bash
 # Frontend: install, build, and test
 cd frontend && npm ci && npm run test
-# Optional: performance budget after build (BUNDLE_SIZE_LIMIT_KB, default 2048)
-# cd frontend && npm run build && npm run check-size
+# REQUIRED: the bundle budget CI enforces (FQ-10). Build, then check.
+cd frontend && npm run build && npm run check-size
 
 # Backend: install and test (use npm install if npm ci cannot be used yet)
 cd backend && npm ci && npm test
 ```
+
+**Bundle budget (required before pushing).** `npm run check-size` gates three sizes, all in
+`frontend/scripts/bundle-budget.json` with their derivation: **A** the eager JS+CSS (1320 KB), **B** the largest lazy
+chunk that is not a registered workflow — catalogs, shared and unclassified chunks (150 KB), and **D** the largest
+lazily loaded workflow chunk (280 KB, measured from the Upgrade shell). A chunk counts as a workflow chunk only when
+the Vite build manifest (`dist/.vite/manifest.json`) marks it as a dynamic entry built from a source module listed in
+`workflowEntries`; file names are never used. Do not raise a limit to go green: a limit changes only with a measured,
+recorded reason. Install the pre-push hook with `pre-commit install --hook-type pre-push` to run it automatically.
 
 **Secret scan (optional):** `./scripts/check-secrets.sh` from the repo root. If **gitleaks** is installed, it runs the full scan; otherwise the script falls back to a ripgrep scan for high-confidence patterns. To install gitleaks:
 
