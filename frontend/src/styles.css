@@ -7950,6 +7950,15 @@ body[data-theme="dark"] .mirroring-tabs { background: #0b1120; }
 .landing-card-wrap > .landing-card {
   flex: 1;
 }
+/* Landing card text in normal flow (v2.3.0 release QA, 2026-12-03): the title block and the description were
+   absolutely positioned at fixed fractions of the card (top 33% / top 66% + translateY(-50%) + bottom 52px), so the
+   description box had a fixed height (~108 px at the 480 px minimum) and could never grow the card. The Upgrade text was
+   cut off at every width and all three descriptions on phones. Now: status first, title, description, footer space
+   reserved; free space centres the text as before, and a longer text makes the card taller instead of being clipped. */
+.landing-card .landing-card-inner { display: flex; flex-direction: column; padding-bottom: 68px; }
+.landing-card .landing-card-status { order: -1; margin: 12px 24px 0; }
+.landing-card .landing-card-top { position: static; transform: none; width: auto; margin-top: auto; padding: 20px 24px 0; }
+.landing-card .landing-card-desc { position: static; transform: none; overflow: visible; margin: auto 24px; padding-top: 20px; }
 .landing-card-status {
   position: relative;
   z-index: 2;
