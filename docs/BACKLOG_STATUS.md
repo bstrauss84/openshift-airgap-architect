@@ -154,6 +154,27 @@ RFC rev 2 and final authorization (2026-11-06); contract and user guide in `docs
   operators never added to a stage (`81e5a6c`). Not recorded here before: the minimalist redesign (2026-11-20), the
   Quick Start corrections (2026-11-30) and the 2026-12-01 owner deltas — see CHANGELOG [2.3.0]; detailed register in
   the owner's investigation records (`~/oaa-investigations/v230/minimalist/ISSUE_REGISTER.md`).
+- **Owner retest (2026-12-03), unnumbered — `done_pending_verification`.** The owner PASSED the Mirror registry field,
+  the help popover colours and Close, the application-wide buttons and U07 (white strip at the owner's browser zoom) on
+  the QA frontend. Two new owner findings fixed:
+  - **B2 (release-blocking): chosen Operators reported as missing in Mirror & export.** The Offline transfer panel and
+    the stage-profile cache fetched once when stages were prepared and ignored later changes to stage readiness (operator
+    choices change stage profiles, not the plan record), so "Select at least one operator" stayed on screen; "Choose
+    content ✓" meant only "stages prepared". Fixed at the source (`stageReadinessSig`, `stepState`); reproduced in Chrome
+    on `8219139`; fail-first 3/4; frontend panel = server scope; YAML = effective selection for every stage.
+  - **B1: Rename / Delete plan… sizes.** `mini` was defined for `.ghost` only; now one size for every variant; Delete
+    plan… is a secondary destructive. Fail-first 2 tests.
+  - **Landing card descriptions clipped** (found in screenshot work): absolutely positioned description with a fixed
+    height; now in normal flow. Chrome: clipping 16 → 0 card×width cases.
+  - **Documentation completed before the release push:** README Upgrade section and `docs/images/v2.3.0/` screenshots,
+    `docs/UPGRADE_WORKFLOW.md`, `docs/UPGRADE_OPERATOR_SEQUENCING.md` (`operator-lifecycle-manager`),
+    `docs/MIRRORING_WORKFLOW.md`, `docs/DESIGN_SYSTEM.md`, `docs/CONTRIBUTING.md` release procedure notes, `AGENTS.md`
+    architecture notes, `docs/security/SBOM_AND_PROVENANCE.md` v2.3.0 measurements, `docs/INDEX.md`.
+  - Release-run findings added: the continuity repository's CI fails its reachable-history secret scan (stale
+    `baseline-001`, `UNEXPECTED=0`; origin green on the same commits; not checked by `verify-release-closeout.mjs`);
+    `scripts/release/bundleEvidence.mjs` reads evidence keys the axes no longer emit, so its dry-run gate says "no
+    scanner / no images" for a complete run (not part of the prescribed release process). CVE-2026-33186 assessed not
+    reachable in Architect's use (`docs/security/SBOM_AND_PROVENANCE.md`).
 - **Release-run findings (2026-12-02), unnumbered — awaiting owner ID allocation.** Highest allocated IDs: DOC-230,
   PROD-046, PHX-045, DEF-003, LOG-001, FQ-TC-6, FQ-SS-2, FQ-SCAN-2.
   - QA stand-in labelling outside Upgrade (QA-only): under `OC_MIRROR_BIN` pointing at a stand-in, standalone Mirroring

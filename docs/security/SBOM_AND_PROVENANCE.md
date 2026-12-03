@@ -205,6 +205,27 @@ Two consequences follow, and they should not be softened:
   assertion that the findings are harmless. A findings count is not a risk
   assessment.
 
+### v2.3.0 release-candidate measurements (2026-12-02/03)
+
+Measured on the v2.3.0 release-candidate certification of 2026-12-02 (run `20261202T215328Z-6773273e6635`, commit
+`8219139`); the final candidate's own run is published with the release evidence and is authoritative for its numbers.
+
+- **Vendor binaries:** `oc` and `oc-mirror` **4.22.24** from `clients/ocp/latest-4.22` (the oc-mirror tarball's
+  sha256 `1df95583af5b…` equals the channel's current artifact). As of 2026-12-03 this is the newest build for any
+  supported minor: `stable-4.22` is older (4.22.22), no 4.23 build exists, and the global `latest` (5.0.3) publishes no
+  oc-mirror. There is no newer artifact to adopt.
+- **Scan:** backend 1 CRITICAL / 62 HIGH (19 HIGH in `oc`, 34 in `oc-mirror`, 9 in base-image packages); frontend
+  0 CRITICAL / 14 HIGH (base image). No HIGH or CRITICAL outside the vendor binaries has a fixed version, so no rebuild
+  in this repository clears them; the release stop condition is not triggered.
+- **CVE-2026-33186** (`google.golang.org/grpc` v1.73.0 inside `oc-mirror`; fixed upstream in 1.79.3) affects gRPC
+  *servers* that use path-based authorization interceptors with a default-allow policy. Static analysis of the shipped
+  binary (sha256 `ffb82e98…`): `google.golang.org/grpc/authz` is not linked and `grpc.NewServer` is absent. A real mirror
+  to disk opened a single loopback HTTP listener (oc-mirror's local registry on `127.0.0.1:55000`) and no gRPC server.
+  Assessment: not reachable in Architect's use (oc-mirror runs only as a short-lived client); not claimed harmless, and
+  the finding stays in the scan and the axis verdict. Red Hat's per-component status was not retrievable by tooling.
+- The image-vulnerabilities axis remains FAIL; publishing with it is the owner's recorded scope decision, never a
+  certification result.
+
 ### Vendor inherited risk — scope, and what it does not do
 
 The project owner has approved **documented, per-artifact acceptance of inherited

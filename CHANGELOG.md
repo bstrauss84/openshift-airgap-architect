@@ -9,6 +9,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 > Detailed notes: [docs/releases/v2.3.0.md](docs/releases/v2.3.0.md)
 
+### Fixed / Changed (owner retest, 2026-12-03)
+- **Mirror & export no longer reports chosen Operators as missing:** the Offline transfer panel could keep saying
+  "0 of 3 stages ready to carry … Not ready to mirror: Select at least one operator" after Operators were chosen, while
+  Choose content showed them in every stage. The panel (and the stage-profile cache) fetched once when the stages were
+  prepared and did not refresh when stage readiness changed; they now follow every stage's readiness as the server
+  reports it. **Choose content ✓** now means every stage's content generates (no configuration blocker), not just
+  "stages prepared". Generated YAML, the server's selection and the screen agree for every stage.
+- **Upgrade plan header:** Rename and Delete plan… have the same size; Delete plan… is an outlined red (secondary
+  destructive) button, with the same confirmation as before. Compact (`mini`) buttons have one size for every variant
+  (the rename Save button was full size beside a compact Cancel).
+- **Landing page:** card descriptions are never cut off (the Upgrade description was clipped at every width, and all
+  three on phones); the cards grow with their text.
+- **Documentation:** README Upgrade section and screenshots for the v2.3.0 workflow (landing, route, Operators per
+  minor, Mirror & export, Receive & update, light and dark); `docs/UPGRADE_OPERATOR_SEQUENCING.md` names the blocking
+  cluster operator `operator-lifecycle-manager` (it said `olm`).
+
 ### Fixed / Changed (final owner corrections and release audit, 2026-12-02)
 - **Buttons, one system in every workflow:** primary = filled blue; secondary = a tinted blue surface with a blue
   border that never takes the colour of the card, panel or bar beneath it (it was white on white cards, the panel's

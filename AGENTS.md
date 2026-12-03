@@ -31,6 +31,30 @@ This file is a quick "README for AI" to keep work consistent.
 - Docs cache: `docs/` (saved reference docs and review notes)
 - **Frontend copies of repo data:** `frontend/src/data/` only — `data/catalogs/<version>/<scenario>.json` (param catalogs, a versioned **directory**) and `data/docs-index/<version>.json` (scenario doc links, a flat **file** per minor, not a directory). Canonical sources are `data/params/<version>/<scenario>.json` and `data/docs-index/<version>.json` at repo root. Both frontend trees are **generated mirrors**: regenerate with `npm run sync-catalogs` and `npm run sync-docs-index`; never hand-edit one and never copy a mirror back over canonical.
 
+## Architecture notes (v2.2–v2.3)
+
+Pointers only; the contracts live in the linked documents.
+
+- **Three workflows, separate state.** Install (wizard state), Mirroring (server-side profiles,
+  `backend/src/mirroringState.js`, `docs/MIRRORING_WORKFLOW.md`) and Upgrade (server-side plans,
+  `backend/src/upgradeRoutes.js` + `upgrade*.js`, `frontend/src/upgrade/`, `docs/UPGRADE_WORKFLOW.md`). Resets are scoped
+  to one workflow; never add a global reset.
+- **Upgrade reuses Mirroring.** Each stage is an Upgrade-owned Mirroring profile with one pinned release; runs, preflight,
+  transfers and receipt go through Mirroring's handlers. Do not add a second run or transfer engine.
+- **One effective operator selection per stage** (`backend/src/upgradeStageSelection.js`): the route selection evaluated
+  against that stage's own scanned catalog. Every surface (YAML preview, run input, transfer, matrix verdicts) reads it.
+  Unscanned or empty catalogs never exclude anything.
+- **Server state drives the UI.** Components that cache a server-computed stage list re-fetch on
+  `stageReadinessSig(plan)` (`frontend/src/upgrade/stageStatus.jsx`), not on `plan.updatedAt` alone: operator choices
+  change stage profiles, not the plan record.
+- **oc-mirror selection** (`backend/src/ocMirrorRuntime.js`): `OC_MIRROR_BIN` (admin/QA override, e.g. the QA stand-in)
+  → the verified binary baked into the image → a checksum-verified download → fail. Shipping paths never set
+  `OC_MIRROR_BIN`; stand-in archives are labelled SIMULATED in Upgrade. `MOCK_MODE` (development) never bypasses the
+  supported-version check.
+- **Buttons** come from the `--btn-*` tokens and `components/Button.jsx` (`docs/DESIGN_SYSTEM.md` "Buttons"); never
+  give a variant a per-screen background.
+- **Release work** follows `docs/CONTRIBUTING.md` "Preparing a release", including its release procedure notes.
+
 ## Documentation Hierarchy
 
 See **CLAUDE.md** for rules and **docs/BACKLOG_STATUS.md** for status.
@@ -46,5 +70,5 @@ UI contract: **docs/DESIGN_SYSTEM.md**. Version-gated field checklist: **docs/VE
 
 ---
 
-**Last Updated:** 2026-07-09
-**Revision:** Aligned with CLAUDE.md, removed stale workflow claims
+**Last Updated:** 2026-12-03
+**Revision:** v2.3.0 architecture notes (Mirroring, Upgrade, oc-mirror selection, buttons)

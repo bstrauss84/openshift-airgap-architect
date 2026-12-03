@@ -31,7 +31,9 @@ never changes another plan, a Mirroring profile or the Install workflow. The
 plan header has **Rename** and **Delete plan…**.
 
 Four phases (v2.3.0 minimalist redesign, 2026-11-20; supersedes the five consolidation steps). A glyph shows where
-each stands (✓ done · ● needs attention · ◐ in progress · ○ not started); a one-line intro says what the phase is for,
+each stands (✓ done · ● needs attention · ◐ in progress · ○ not started). **Choose content ✓ means every prepared
+stage's content generates** — the server reports no configuration blocker for any stage — not merely that stages exist
+(owner retest B2, 2026-12-03); a stage the server cannot generate makes it ● needs attention; a one-line intro says what the phase is for,
 **where it happens**, and offers a **Terms** help (plain-English definitions). **Back / Next** sit at the bottom as in
 Install. **One gate for every way forward** (owner QA delta 2026-12-01): each phase states what it needs — Choose
 content and Receive & update need a route; Mirror & export also needs prepared, current stages and a content choice —
@@ -667,11 +669,21 @@ of a problem).
   → 4.15.59 → 4.16.55; 4.19.10 → 4.19.55 → 4.20.46 → 4.21.42 → 4.22.22 (first
   supported 4.20.46); 4.23 → 422.
 
+- Release testing (v2.3.0, 2026-12-02/03): the real bundled `oc-mirror` v2 ran mirror to disk of a small public
+  image, Prepare transfer (`SHA256SUMS`), receive, disk to mirror and mirror to mirror into a disposable local TLS
+  registry, for local npm, Podman Compose, a standalone Podman container and `scripts/deploy/oaa-deploy.sh` — the same
+  run engine Upgrade stages use. No shipping path uses a test stand-in: a stand-in `oc-mirror` can only be selected
+  with the `OC_MIRROR_BIN` override, and synthetic archives are labelled "SIMULATED MIRROR" in Upgrade.
+- Server-computed stage lists shown in Mirror & export (the offline-transfer scope, the stage profiles) re-fetch when
+  any stage's readiness changes (`stageReadinessSig`, `frontend/src/upgrade/stageStatus.jsx`); choosing operators
+  changes the stage profiles, not the plan record (B2, `frontend/tests/upgrade-b2-offline-scope-refresh.test.jsx`).
+
 ### C2. Not verified here
 
 - Non-dry stage mirroring of Red Hat release content (needs a Red Hat pull
-  secret; none authorized for QA). The transfer/receive/disk-to-mirror engine is
-  the existing Mirroring engine.
+  secret; none authorized for QA), and a catalog refresh with a real pull secret.
+  The transfer/receive/disk-to-mirror engine is the existing Mirroring engine,
+  exercised for real on a small public image (C1).
 - A real cluster update, a real OSUS, real conditional-risk evaluation on a
   cluster, RHEL 9 / FIPS / proxy / non-amd64 customer environments.
 - Documentation URLs: docs.redhat.com refuses automated requests (HTTP 403);

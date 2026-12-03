@@ -20,7 +20,7 @@ assemblies behind the published pages.
 
 | # | Finding | Source (openshift-docs) |
 |---|---|---|
-| 1 | Before a minor update, installed Operators must be compatible with the next minor. An Operator whose CSV declares `olm.maxOpenShiftVersion` below it makes the `olm` cluster operator report `Upgradeable=False`, which blocks the minor update; z-stream updates still proceed. | `updating-without-osus-prereqs.adoc`, `olmv1-ocp-compat.adoc`, `olmv1-blocked-cluster-updates.adoc`, `cluster-operators-ref-olm-list.adoc` |
+| 1 | Before a minor update, installed Operators must be compatible with the next minor. An Operator whose CSV declares `olm.maxOpenShiftVersion` below it makes the `operator-lifecycle-manager` cluster operator report `Upgradeable=False` (OLM writes its status under that name: `--writeStatusName operator-lifecycle-manager`, release-4.20..4.22), which blocks the minor update; z-stream updates still proceed. | `updating-without-osus-prereqs.adoc`, `olmv1-ocp-compat.adoc`, `olmv1-blocked-cluster-updates.adoc`, `cluster-operators-ref-olm-list.adoc` |
 | 2 | An Operator **without** a declared maximum does not block the update. That alone does not mean it is supported on the new minor; support is checked per Operator (Red Hat's Operator Update Information Checker). | `update-best-practices.adoc`, `olmv1-ocp-compat.adoc` |
 | 3 | Operators with channels named after a platform version (for example ODF `stable-4.y`; in the current 4.20–4.22 catalogs SR-IOV and PTP use `stable`, corrected 2026-11-30) need a channel change to move to the version for the next minor. Channels only move forward. With Automatic approval, an available update installs immediately. | `core-cluster-upgrade-operator-coordination.adoc`, `olm-preparing-upgrade.adoc`, `olm-changing-update-channel.adoc` |
 | 4 | OLM updates along `replaces` one version at a time. `skips` / `skipRange` allow single-hop updates across several versions. `startingCSV` with Manual approval pins a version. | `olm-upgrades.adoc`; OLM upstream "Creating an update graph" |
@@ -36,7 +36,7 @@ assemblies behind the published pages.
 - **Platform hops run one at a time**, each with its own stage (release plus that minor's
   catalogs). The stage set always matches the route (P0).
 - **Compatibility gate per minor hop.** Readiness reads, from the evidence bundle:
-  - the `olm` cluster operator's `Upgradeable` condition;
+  - the `operator-lifecycle-manager` cluster operator's `Upgradeable` condition (corrected in v2.3.0: earlier text said `olm`);
   - each installed CSV's `olm.maxOpenShiftVersion`.
 
   A maximum below the next minor is **Blocked**. A maximum that blocks only a later hop is a

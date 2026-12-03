@@ -1,6 +1,6 @@
 # OpenShift Airgap Architect
 
-A local-first wizard that generates OpenShift disconnected (air-gapped) installation assets and, from v2.2.0, plans and runs oc-mirror content mirroring. It runs entirely on your machine using Docker or Podman—no data is sent to external services except when you explicitly trigger operator discovery, release-channel updates or an oc-mirror run.
+A local-first wizard that generates OpenShift disconnected (air-gapped) installation assets, from v2.2.0 plans and runs oc-mirror content mirroring, and from v2.3.0 plans disconnected cluster updates (Upgrade). It runs entirely on your machine using Docker or Podman—no data is sent to external services except when you explicitly trigger operator discovery, release-channel updates or an oc-mirror run.
 
 <!--
   TEMPORARY RELEASE NOTICE — maintainer note.
@@ -39,6 +39,16 @@ where to download it.
 > `clients/ocp/latest` channel now points to OpenShift 5.0.1, which publishes no oc-mirror, so default backend builds of
 > v2.2.1 and earlier fail closed. v2.2.2 takes oc-mirror from `latest-4.22`. Details:
 > [docs/BUILD_TROUBLESHOOTING.md](docs/BUILD_TROUBLESHOOTING.md).
+
+### Coming in v2.3.0 — Upgrade (not yet released)
+
+v2.3.0 is a minor feature release that adds a third workflow. **Upgrade** plans a supported, disconnected update of an
+OpenShift 4.20, 4.21 or 4.22 cluster: a route from Red Hat's update graph (recommended updates only, one minor at a
+time), one mirroring stage per release on the route with each stage's Operators taken from that minor's own catalog,
+one checksummed offline transfer folder, and step-by-step instructions for the web console or the command line, with or
+without your own OpenShift Update Service. Architect never connects to a cluster or starts an update. Details:
+[Upgrade workflow](#upgrade-workflow), [docs/UPGRADE_WORKFLOW.md](docs/UPGRADE_WORKFLOW.md) and the
+[v2.3.0 release notes](docs/releases/v2.3.0.md).
 
 ### New in v2.2.0 — Mirroring
 
@@ -168,6 +178,7 @@ A separate **Mirroring** workflow plans and runs oc-mirror v2 content (platform 
 - **Credentials-safe** — Pull secrets and BMC/vCenter-style credentials are not persisted by default; optional export with explicit inclusion. Helpers generate pull secrets and SSH keypairs locally and are not stored (see [Identity & Access](#screenshots) and [Mirror secret helper](#screenshots)).
 - **Operator discovery** — Optional scan of certified/community/Red Hat operators: Architect downloads each catalog over TLS it verifies itself and lists it with `oc-mirror list operators` (requires registry.redhat.io auth)
 - **Trust and proxy** — additionalTrustBundle and proxy settings with version-appropriate policy (e.g. Proxyonly / Always)
+- **Upgrade workflow** — Plan a disconnected OpenShift 4.20–4.22 update: route from the update graph, one stage per release with per-minor Operator selection, one verified offline transfer, and web console / command-line instructions with or without OpenShift Update Service; see [Upgrade workflow](#upgrade-workflow)
 - **Mirroring workflow** — Independent oc-mirror profiles (platform, operators, additional images) with a per-profile release lock, catalog discovery and live catalog checks, DRAFT and validated ImageSetConfiguration preview, mirror to disk, checksummed transfer, verified receipt and disk to mirror, or mirror to mirror; see [Mirroring workflow](#mirroring-workflow)
 - **Run oc-mirror** — Built-in tab to run oc-mirror v2 directly from the app (mirror-to-disk, disk-to-mirror, mirror-to-mirror workflows; per-run credentials; comprehensive preflight validation with blockers; live job streaming to Operations)
 - **Operations** — Background job viewer with live streaming output, job history, and downloadable timestamped logs for Cincinnati refresh, operator scans, and oc-mirror runs
@@ -704,28 +715,36 @@ Before updating, open **Tools → Export Run** and save your configuration JSON;
 
 Update checks compare the installed application version with the newest published GitHub Release and do **not** require `APP_GIT_SHA` (see [Build info and update checks](#build-info-and-update-checks)).
 
-<a id="mirroring-workflow"></a>
 ## Upgrade workflow
 
 > **Full guide:** [Upgrade user guide](docs/UPGRADE_WORKFLOW.md#part-a--user-guide) in
-> [`docs/UPGRADE_WORKFLOW.md`](docs/UPGRADE_WORKFLOW.md). Upgrade is new in v2.3.0 (in development on
-> `feat/v2.3.0-upgrade`; not released).
+> [`docs/UPGRADE_WORKFLOW.md`](docs/UPGRADE_WORKFLOW.md). Upgrade is new in v2.3.0. Operator sequencing across minors:
+> [`docs/UPGRADE_OPERATOR_SEQUENCING.md`](docs/UPGRADE_OPERATOR_SEQUENCING.md).
 
 **Upgrade** (landing page → **Plan an upgrade**) plans a supported disconnected update of an OpenShift 4.20, 4.21 or
-4.22 cluster. Architect never connects to the cluster or starts an update; the Cluster Version Operator does.
+4.22 cluster and prepares everything the disconnected side needs. Architect never connects to the cluster, starts an
+update, patches ClusterVersion or approves an InstallPlan; the Cluster Version Operator updates the cluster when the
+administrator follows the instructions.
 
-- **Route** from the OpenShift update graph (fetched only from `api.openshift.com`, or imported from a snapshot or your
-  own OpenShift Update Service): recommended updates only, one minor at a time, each step checked in the channel the
-  cluster is on for it. Conditional updates appear only in a deliberate review, with their risks; no command applies
-  them. The graph's origin, time and checksum are shown; an old or imported graph is "as of", never current.
-- **Stages:** every release on the route becomes one Upgrade-owned Mirroring profile with exactly one pinned release per
-  oc-mirror configuration (oc-mirror v2's own multi-channel calculation adds unplanned releases or fails for EUS pairs).
-  Stages run through Mirroring's preflight and runs (mirror to disk, mirror to mirror, disk to mirror, transfers), alone
-  or as a reviewed sequence that stops at the first failure.
-- **Instructions** by update method: the web console or the command line with your own OpenShift Update Service (one
-  shared setup), or without it (advanced: each release image by digest, signatures applied first), with documentation of the minor each step updates into. Never `--force`.
-- **Readiness** from evidence only (optional read-only `oc get … -o json` imports); **artifacts** labelled validated,
-  template or produced by a run; a **plan package** with verified offline import.
+Each plan moves through four phases (a plan received on the disconnected side has three):
+
+| Phase | Where | What happens |
+|---|---|---|
+| **Plan route** | Connected side | Current and target release; the route from Red Hat's update graph (fetched only from `api.openshift.com`, or imported from a snapshot or your own OpenShift Update Service). Recommended updates only, one minor at a time, each hop checked in the channel the cluster is on for it. Updates with known risks appear only behind a deliberate switch, with the risk, who it affects and how to check. |
+| **Choose content** | Connected side | *OpenShift releases only*, or *Releases and Operators*. Operators are chosen once (search or Scenario Quick Picks); every stage takes each one from **its own minor's catalog** and channel. An operator a stage's scanned catalog does not publish is left out of that stage automatically and named; nothing is guessed from an unscanned catalog. Extra images are added once for the route. |
+| **Mirror & export** | Connected side | One stage per release on the route, each a Mirroring profile with exactly one pinned release. **Mirror this stage** / **Mirror all stages** (mirror to disk, or straight into a registry), with Mirroring's own preflight; then **Prepare offline transfer** builds one folder: `README-FIRST.txt`, `manifest.json`, `SHA256SUMS`, `plan/` (with the update instructions) and one folder per stage. |
+| **Receive & update** | Disconnected side | **Receive offline transfer** checks every file and opens the plan read-only; each stage is loaded into your registry (disk to mirror); then one section at a time — Set up once · Before updating (every readiness check) · Update *k* of *n* (Before you start → Update → After the update, with the Operator steps that belong before and after each minor) · Finish. |
+
+**Update methods:** *Web console (with your OpenShift Update Service)*, *Command line (with your OpenShift Update
+Service)*, or *Without OpenShift Update Service (advanced: each release by digest)*. Never `--force`; a command is
+generated only for recommended updates. **Readiness** comes from evidence (a read-only collector script you run where
+`oc` is logged in) or your statement; anything not checked stays "Not checked", never "ready". The transfer and the
+plan package are checksummed for integrity, not signed.
+
+**What runs for real:** every mirror, transfer, receipt and registry load uses the bundled `oc-mirror` v2 through
+Mirroring's run engine. Release testing exercised it on a small public image only; mirroring a full OpenShift release
+payload needs your Red Hat pull secret and enough storage (tens of GB per release). Screenshots:
+[Upgrade](#screenshots-upgrade).
 
 ## Mirroring workflow
 
@@ -1354,7 +1373,9 @@ The **Tools → About** panel shows build info (version, revision when supplied,
 <a id="screenshots"></a>
 ## Screenshots
 
-Captured from the running application (v2.2.0 development build, light theme, 1440 px wide). All names,
+Captured from the running application at 1440 px wide. The landing page and the Upgrade screenshots are from the
+v2.3.0 release candidate; the Install and Mirroring screenshots are from v2.2.0 and are unchanged in layout and content,
+except that secondary buttons now use the v2.3.0 blue button style (`docs/DESIGN_SYSTEM.md` "Buttons"). All names,
 addresses and credentials shown are synthetic examples.
 
 ### Install
@@ -1363,7 +1384,7 @@ The wizard walks through Blueprint → Methodology → scenario-specific steps �
 
 **Landing — Choose workflow.** Install (net-new disconnected install), Mirroring (oc-mirror content without an install), and Upgrade (plan a disconnected cluster update, new in v2.3.0).
 
-![Landing page with the Install, Upgrade and Mirroring cards (v2.2.0 screenshot, when Upgrade was still "coming soon")](docs/images/v2.2.0/landing.png)
+![Landing page with the Install, Upgrade and Mirroring cards](docs/images/v2.3.0/landing.png)
 
 **Blueprint — Foundational choices.** Target platform, CPU architecture, OpenShift release (channel and patch, 4.20–4.22 only; a newer upstream release such as 5.0 is named and refused), and an optional Red Hat pull secret. After you paste one, "Retain pull secret for use on subsequent pages" keeps it in memory for operator scans and Run oc-mirror without re-pasting.
 
@@ -1428,6 +1449,44 @@ The wizard walks through Blueprint → Methodology → scenario-specific steps �
 **Tools.** Home, light/dark theme, Export Run / Import Run (credentials excluded), Start Over and About.
 
 ![Tools drawer](docs/images/v2.2.0/tools-menu.png)
+
+<a id="screenshots-upgrade"></a>
+### Upgrade
+
+How to use it: [Upgrade workflow](#upgrade-workflow) and the user guide in
+[docs/UPGRADE_WORKFLOW.md](docs/UPGRADE_WORKFLOW.md#part-a--user-guide). Example plan "Datacenter East — 4.20 to 4.22":
+route from Red Hat's public update graph, catalog listings from the Red Hat catalogs, registry
+`registry.example.com:8443/ocp`. No mirror has run in these screenshots, so every stage still says "not mirrored yet".
+
+**Plan route.** The cluster's current channel and release, the target, and the channel policy. Releases with known
+risks stay behind a switch. The compact route strip under the steps stays visible in every phase.
+
+![Upgrade, Plan route: current release 4.20.44 on stable-4.20, target 4.22.21, the known-risk switch and the graph source](docs/images/v2.3.0/upgrade-route.png)
+
+![The computed route: 4.20.44 to 4.21.41 to 4.22.21, two minor updates, all recommended by Red Hat](docs/images/v2.3.0/upgrade-route-card.png)
+
+**Choose content — Operators per minor.** Each Operator is chosen once; each stage takes it from its own minor's
+catalog with that catalog's channel (`stable-4.21` in stage 1, `stable-4.22` in stage 2). OCS TLS Profiles is published
+only in the 4.22 catalog, so stage 1 leaves it out automatically and says so.
+
+![Operators for this update: ODF and Virtualization Quick Picks, each stage's channel from its own catalog, and one operator left out of the 4.21 stage](docs/images/v2.3.0/upgrade-operators-per-minor.png)
+
+![The same Operators view in the dark theme](docs/images/v2.3.0/upgrade-operators-per-minor-dark.png)
+
+**Mirror & export.** One stage per release, each with what it mirrors, where its archives go and its progress from
+recorded evidence. The offline transfer lists which stages are ready to carry and why the others are not.
+
+![Stages: stage 1 4.21.41 with the platform and 12 operators, stage 2 4.22.21 with the platform and 13 operators, not mirrored yet, with Mirror all](docs/images/v2.3.0/upgrade-mirror-export.png)
+
+![Offline transfer: 0 of 2 stages ready to carry, each not mirrored to disk yet](docs/images/v2.3.0/upgrade-offline-transfer.png)
+
+**Receive & update.** The update method (web console or command line with your OpenShift Update Service, or without
+it) and one section at a time: Set up once, Before updating, each update, Finish. Shown here on the connected side,
+where this phase is a preview of what the disconnected side follows.
+
+![Receive & update: the three update methods and Update 1 of 2 with Before you start, the readiness command and the update steps](docs/images/v2.3.0/upgrade-receive-update.png)
+
+![Receive & update in the dark theme](docs/images/v2.3.0/upgrade-receive-update-dark.png)
 
 <a id="screenshots-mirroring"></a>
 ### Mirroring

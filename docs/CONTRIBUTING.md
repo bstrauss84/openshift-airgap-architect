@@ -127,6 +127,30 @@ generation must succeed. For each container-built backend, the application-user 
 available; otherwise it is recorded as not tested. OpenShift / Kubernetes in-cluster builds are not part of
 this matrix.
 
+### Release procedure notes (learned in v2.3.0)
+
+- **Keep test and runtime data outside the checkout.** The server refuses transfer folders inside the application's
+  own folder (`TRANSFER_DIR_INVALID`), so a gate that sets `DATA_DIR` under the worktree fails 40 backend tests and the
+  real transfer path. Use a separate directory (for example `/var/tmp/<release>-data`).
+- **The production frontend build runs in `frontend/`** (`cd frontend && npm run build`); the repository root has no
+  `build` script. `scripts/check-secrets.sh` is run with `bash`.
+- **Seed the scanner database before certifying.** An empty scanner cache makes `image-vulnerabilities` INCOMPLETE;
+  seeding is an operator step, and the axis records the exact command in its evidence
+  (`podman run --rm -v /tmp/oaa-scanner-cache:/root/.cache/trivy:z <pinned trivy> image --download-db-only`).
+- **`ci-integrity` needs CI on the exact commit.** CI and the Versioned Copy Guard run only on pushes to `main` and
+  `develop`; the axis reads the public repository's runs (`gh run list --commit`). Certify again after CI.
+- **Build-matrix image IDs are the Podman gate's uncached builds**, not the certification images: the certification
+  build (`buildImages.mjs --no-cache`) is a separate uncached build with different IDs, bound to the run by
+  `release-build-manifest.json`.
+- **A disposable registry for the real path:** a pinned `registry` image with TLS from a throwaway CA, trusted by the
+  backend through `SSL_CERT_FILE` pointing at the system bundle plus that CA; disk to mirror and mirror to mirror into
+  it with `destinationAuth: "anonymous"`. Never a customer registry.
+- **QA must run one commit.** Build the frontend and start the backend from the same `git archive <sha>` export (set
+  `APP_GIT_SHA`), and verify `/api/build-info` and the served assets; a dev server on the worktree beside an older
+  backend process mixes commits.
+- The continuity repository's own CI fails its reachable-history secret scan (stale baseline, no unexpected finding);
+  `verify-release-closeout.mjs` checks CI on the public repository only. Tracked in `docs/BACKLOG_STATUS.md`.
+
 ## Data and frontend copies
 
 **Canonical** parameter catalogs and docs index live at repo root in `data/params/` and `data/docs-index/`. The frontend keeps **copies** under **`frontend/src/data/`** only (`data/catalogs/` and `data/docs-index/`) so the app works in Docker and standalone builds. Do not add copies in other locations. See **`docs/DATA_AND_FRONTEND_COPIES.md`** for the full convention and sync rules.

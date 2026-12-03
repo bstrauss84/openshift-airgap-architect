@@ -943,3 +943,8 @@ real-binary disconnected integration, enterprise deployment → post-M7 completi
   [UPGRADE_WORKFLOW.md](UPGRADE_WORKFLOW.md).
 - **Install Start Over** is now "New Install…", scoped to Install, previewed by the server; it never cancels a Mirroring
   or Upgrade job.
+- **Buttons:** Mirroring uses the application-wide button system (`docs/DESIGN_SYSTEM.md` "Buttons"): secondary actions
+  are tinted blue surfaces with a blue border; **Stop** on a running job is red again (it rendered as a neutral button
+  because `variant="danger"` was not recognised); compact (`mini`) buttons have one size for every variant.
+- **Operator scans in `MOCK_MODE`** (development only) now meet the supported-version check first; mock jobs say they
+  are not real scans.

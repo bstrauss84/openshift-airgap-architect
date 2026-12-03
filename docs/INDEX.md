@@ -18,6 +18,8 @@ These files define current expected behavior and process.
 
 - Product behavior and operations: `README.md`
 - Contributor workflow: `docs/CONTRIBUTING.md`
+- Workflow user guides and contracts: `docs/MIRRORING_WORKFLOW.md` (Mirroring, v2.2.0+), `docs/UPGRADE_WORKFLOW.md` (Upgrade, v2.3.0+), `docs/UPGRADE_OPERATOR_SEQUENCING.md` (Operators across minor updates)
+- Developer and agent guidance (architecture pointers): `AGENTS.md`
 - Security and secrets policy: `docs/SECURITY_NOTES.md`
 - SBOM, vulnerability evidence and provenance status: `docs/security/SBOM_AND_PROVENANCE.md`
 - API exposure, authentication and trust-anchor decisions awaiting human sign-off: `docs/security/DECISION_RECORD_API_EXPOSURE_AND_TRUST_ANCHORS.md`
