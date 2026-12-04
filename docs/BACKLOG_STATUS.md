@@ -154,11 +154,29 @@ RFC rev 2 and final authorization (2026-11-06); contract and user guide in `docs
   - **Candidates not released:** `fda5f85`, `8219139`, `1548dc8`, `97b8e8d` (reasons in the release erratum).
     `97b8e8d` reached `develop` on both remotes before its CI failed the bundle budget; `2ee7afd` superseded it by
     fast-forward.
-  - **Publication-status wording in the public Release description:** the description reproduces the tag-time release
-    notes, whose status line still says "not released, not signed, not published". The repository copy is corrected in
-    this closeout. The publication toolkit forbids rewriting a published Release (F7) and the description is not
-    covered by the signed attestation, so the GitHub description was left unchanged pending an explicit owner
-    decision. Future release notes use publication-neutral status wording before tagging, as v2.2.2 did.
+  - **Publication-status wording in the public Release description — corrected 2026-12-04 by owner-authorized F7
+    exception.** The description reproduced the tag-time release notes, whose status line said "not released, not
+    signed, not published". With the owner's explicit approval, a narrowly scoped exception to the toolkit's F7 rule
+    ("a Release is never rewritten") was made: a dated post-publication status notice was prepended and the original
+    description kept word for word beneath it (only the `body` field was changed). Original body sha256
+    `f97d05836ab8c4668dbfe526ba4b81bc89e8ed3076ea459cc42ed0554dd7dcff` (raw API, 19901 bytes); corrected body
+    `3f2d23955656a82753d5c01394129107e054907842368ef08f95170d7dd25f0f`. **The live body is therefore no longer
+    byte-identical to the frozen notes + erratum.** Verified afterwards: tag `8b36f08f` → `2ee7afd` unchanged with good
+    SSH signatures, 16 assets unchanged (names, sizes, digests), every `SHA256SUMS` entry OK, signed packet assets
+    byte-identical. The description is not covered by any signature. Future release notes use publication-neutral
+    status wording before tagging, as v2.2.2 did.
+  - **Closeout:** `verify-release-closeout.mjs` passed at `06177f4`; record `docs/releases/closeout/v2.3.0.json`. origin
+    `main` CI on `06177f4` first failed (run 47202784803 attempt 1: all 5048 tests passed, one unhandled error), and
+    the owner-authorized rerun of the failed job passed (attempt 2). See the follow-up below.
+- **Follow-up (2026-12-04), unnumbered — `open`, needs investigation: intermittent RouteCatalogScan asynchronous
+  teardown race.** origin `main` CI run 47202784803 attempt 1 on `06177f4` reported an unhandled
+  `ReferenceError: window is not defined` from `setQueueView` (`frontend/src/upgrade/RouteCatalogScan.jsx` `syncQueue`,
+  called from the `drain` loop), originating in `frontend/tests/upgrade-operator-matrix.test.jsx`. `develop` on the
+  identical commit and the rerun passed. Hypothesis, not proven: the serial scan queue (`drain`) keeps running after the
+  panel unmounts and sets state when its pending scan settles. It is **not** established that this is test-only:
+  whether scan work, polling or state updates continue after a user navigates away from the panel in the real app must
+  be investigated. Needed: lifecycle analysis, a deterministic regression test that fails on the current code, then a
+  fix (separately approved; not part of the v2.3.0 docs-only closeout).
 - **Owner-deferred enhancement (2026-12-03), unnumbered — `deferred` (after v2.3.0):** Mirroring gets bottom-of-page
   Previous / Next navigation consistent with Install and Upgrade. Not implemented in v2.3.0.
 - **v2.3.0 final owner corrections and release preparation (2026-12-02), unnumbered — `done_pending_verification`;
