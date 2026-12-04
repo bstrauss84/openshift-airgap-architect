@@ -247,7 +247,7 @@ describe("coordinated catalog scans", () => {
     await waitFor(() => expect(fake.scanPosts.length).toBe(1));
     fireEvent.click(screen.getByRole("button", { name: "Stop scanning" }));
     await waitFor(() => expect(fake.stops.length).toBe(3));
-    await waitFor(() => expect(screen.getByText("Not started (stopped).")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText("Not started — stopped before it began")).toBeInTheDocument());
     expect(fake.scanPosts.map((b) => b.catalogMinor)).toEqual(["4.20"]);
   });
   it("automatic scanning happens only after the user allows it for this plan", async () => {

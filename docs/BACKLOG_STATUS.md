@@ -4,6 +4,124 @@ This file is the canonical, tracked source of truth for project backlog and impl
 
 Do not use local-only files (for example `LOCAL_BACKLOG.md`) as canonical status references in committed docs.
 
+## v2.4.0 development (opened 2026-12-04) — ID allocations
+
+Owner-authorized allocation (2026-12-04), after a uniqueness check across every branch, remote-tracking branch and tag
+(134 refs, 0 occurrences) and the working tree before this entry (0 occurrences): **DOC-231**, **DOC-232** and **DOC-233**, recorded in the
+DOC table below. Highest allocated `DOC-` is now **DOC-233**; `PROD-` is still **PROD-046**, `PHX-` still **PHX-045**.
+Earlier statements in this file that "the highest allocated `DOC-` is DOC-230" were correct when written.
+
+- **Superseded historical proposals.** A local, untracked v2.2.0 reconciliation report (2026-11-05) *proposed*
+  DOC-231 to DOC-236 for the v2.2.0 release-run findings 21–26 below. Those numbers were **never allocated** and are
+  superseded by the assignments above. Findings 21–26 are unchanged: still recorded, still unnumbered, statuses as
+  written; none is closed or merged by this allocation.
+- Branch `feat/v2.4.0-ui-consistency`, cut from `origin/develop` `885ae4e` (2026-12-04). Plan: tranche U1 (verified
+  reliability fixes) only is authorized; U2–U6 and the version-foundation track are planned, not started.
+
+### Cross-workflow scan findings (owner QA 2026-12-04), unnumbered — awaiting owner ID allocation
+
+Found while extending the DOC-231 Stop correction to Mirroring and auditing Install (owner-approved extension of the U1
+pre-commit review). Recorded separately from DOC-231/232/233; no ID is allocated here. **Owner acceptance (2026-12-04):
+items 1–5 and 10 PASS** (Mirroring Stop, navigation and reattachment, Install scanning state and buttons, Install heading;
+cross-workflow cancellation accepted on the deterministic tests of item 10, no manual race required); they are in the U1
+local commit and stay `done_pending_verification` until integration and CI.
+
+1. **Mirroring: Stop left stale per-catalog statuses — `done_pending_verification`.** `useProfileCatalogs.stopScan`
+   (unchanged since v2.2.0) sent the stop requests, then cleared the scan and announced "was stopped" without reading the
+   jobs again: the Red Hat / Certified / Community cards kept their last polled "running • n%", "Scan again" appeared at
+   once, and a scan that had already completed was announced as stopped. Backend correct. Fix: the profile shows
+   "Stopping…" (no new scan) until every job reports a final status, then each catalog's real status and a notice that
+   says what happened (stopped / already finished / not confirmed); the confirmation is shared by every mounted view, so
+   navigating away and back shows it. The v2.2.0 rule "a stopped scan applies nothing to the profile" is kept (see item
+   7). `frontend/tests/mirroring-scan-stop.test.jsx` (6; all failed on the first U1 build); one v2.2.0 assertion
+   updated from the inaccurate "was stopped" to "had already finished" for a scan that had completed.
+2. **Install: a cancelled scan job was polled until the 10-minute cap and showed a simulated, growing percentage —
+   `done_pending_verification`.** Scan jobs are shared between workflows (a second request attaches to the running job),
+   so a job Install watches can be stopped from Mirroring, Upgrade or Operations. `shared/jobPolling.js allJobsSettled`
+   counted only completed/failed as final, and `OperatorsStep` ended the progress simulation only for those. Fix: every
+   final status settles; a cancelled row reads "cancelled". `frontend/tests/operator-scan-cancelled-job.test.jsx`.
+3. **Install: scan buttons stayed enabled while scan jobs ran — `done_pending_verification`.** After the scan request
+   returned, "Scan / Update Operators" and "Prefetch catalogs" were enabled again and the label no longer said a scan was
+   running (a second click only re-attached to the same server jobs). Now "Scanning…" and disabled while any catalog job
+   runs, as in Mirroring and Upgrade. Same test file.
+4. **Shared scan-job vocabulary — `done_pending_verification`.** `shared/jobPolling.js` gains `jobStatusText` (one status
+   line in every workflow: progress only while running, never a stale percentage on a final status, "stopping…" while a
+   stop is unconfirmed), `classifyStoppedJobs` and `stopAndConfirmJobs` (stop, then confirm from the jobs' own statuses;
+   a stop request's 404 proves nothing). Upgrade (DOC-231) and Mirroring use the same loop; Upgrade's catalog lines now
+   read "running • 40%" like the other two. `frontend/tests/shared-job-polling-stop.test.js`.
+5. **Install workspace heading — `done_pending_verification`.** Install had no workflow heading; Mirroring and Upgrade
+   do. A compact "Install" heading and one-line purpose at the top of the content column, beside the sidebar. *Owner QA
+   (2026-12-04):* a full-width band under the application header (as Mirroring and Upgrade) was tried and rejected by the
+   owner after review; the content-column placement is the owner's choice (outside `<main>`: step sticky header,
+   scrolling and scroll memory unchanged; not on the landing page; light/dark and 1080p compaction as the step header).
+   `frontend/tests/install-workspace-header.test.jsx`.
+6. **Install explicit Stop — `deferred` (owner decision A, 2026-12-04)** until the semantics of cancelling a backend job
+   shared by several workflows versus detaching one workflow from watching it are settled (item 12). Original question:
+   should Install get an explicit Stop? Install has no Stop control. A proposal (shared
+   `stopAndConfirmJobs`, "Stopping…" then real statuses, no new semantics on the server) is in the U1 checkpoint report.
+   Note for any Stop anywhere: because scan jobs are shared, stopping one cancels it for every workflow watching it; all
+   three workflows now display that outcome correctly.
+7. **Mirroring results from catalogs that finished before Stop — decided: preserve current behaviour (owner decision B,
+   2026-12-04).** No automatic change to profile selections and no partial results applied after Stop. The v2.2.0 contract (owner race tests)
+   says a stopped scan applies nothing to the profile; applying catalogs in Mirroring reconciles and saves the profile's
+   selections. Kept as is: such results stay in the server's catalog cache and the notice says so. Changing it to load
+   them automatically needs owner approval.
+8. **Catalog discovery and pull-secret UI consistency — direction approved, implementation deferred to U5 (owner
+   decision C, 2026-12-04)**, with Upgrade as the reference and workflow-specific behaviour and credential boundaries
+   kept. Original proposal: Install uses its own
+   pull-secret textarea, labels and a separate Scan Status card; Mirroring and Upgrade use the shared memory-only
+   `SourceCredentialField`. Details and screenshots are in the U1 checkpoint report; nothing visual beyond items 1–5 was
+   changed.
+9. **Investigation: Install scans "finish faster" — no defect (evidence, 2026-12-04).** One engine for all three
+   workflows (`POST /api/operators/scan` → `runScanJob`). QA job records: a first scan of a minor took 55–90 s in every
+   workflow, a repeat 6–11 s in every workflow. Repeats are fast because the verified catalog cache keeps the two most
+   recent layouts per catalog repository (`backend/src/verifiedCatalog.js` `KEEP_PER_REPOSITORY = 2`); the minors share
+   one repository per catalog, so scanning three minors evicts the oldest (why Install's first 4.20 scan, 40 minutes after
+   Mirroring's, still took 91 s). A request for a catalog already running attaches to it (Install's second 4.20 request
+   created two jobs, not three). Install's progress bar is simulated; completion is shown only when the job reports it.
+10. **Cross-workflow job sharing pinned by deterministic tests — `done_pending_verification`.**
+    `backend/test/cross-workflow-scan-sharing.test.js` (Install attaches to a Mirroring-started scan and vice versa; the
+    job keeps its initiator's metadata; a request still needs its own credential; Stop is job-wide; a second stop is 404
+    while the status says cancelled) and `frontend/tests/cross-workflow-scan-cancel.test.jsx` (Install and Mirroring
+    watching one job: Mirroring's Stop shows as cancelled in both, polling ends, no duplicate jobs; fails on `885ae4e`).
+    No new correctness defect found.
+11. **Finding: Operations visibility and ownership (explained, not changed).** Install Operations lists `GET /api/jobs`:
+    every job of every workflow, with Stop on any of them. Mirroring Operations lists only jobs whose metadata contains
+    `"workflow":"mirroring"` (`listWorkflowJobSummaries`); Install scans carry no tag, so they never appear there; Upgrade
+    stage scans send the stage's profile id and are tagged Mirroring. **Install Operations "Clear completed" runs
+    `DELETE FROM jobs WHERE status IN ('completed','failed','cancelled')` — it deletes every workflow's finished history,
+    Mirroring and Upgrade included.** **Priority: high (owner, 2026-12-04).** Next step: investigate its impact on job
+    logs and output, Mirroring operation history (runs, transfers, verifications), Upgrade run history and any release
+    or certification evidence that relies on job records, then propose a scoped fix. Not changed in U1.
+12. **Finding: a deduplicated scan job records only its initiator.** A workflow that attaches to a running job is not
+    recorded anywhere, and Stop cannot distinguish "this workflow no longer watches" from "cancel the shared work".
+13. **Research proposal: unified Operations and shared scan service (research only; no schema migration, backend
+    refactor or implementation authorized).** Owner direction (2026-12-04): an eventual application-wide Operations
+    experience with workflow filters; Mirroring profiles must never own Install or Upgrade operations; credentials stay
+    scoped. Recommended increments, one job store and engine throughout:
+    1. *Consumer attribution*: record every workflow / plan / profile that starts or attaches to a job (initiator flag),
+       through the existing migration runner (`backend/src/migrationRunner.js`; jobs and `metadata_json` today);
+    2. *Detach vs cancel*: "stop watching" removes one consumer and never touches the job; "cancel" stops the shared work
+       and names the other consumers affected (unblocks item 6);
+    3. *One server Operations listing* filtered by workflow, plan, profile, operation type and status, building on
+       `workflowOfJobMetadata` / `owner.workflow` (`backend/src/workflowSlices.js`) and `mirroringOperations.js`; the
+       Install and Mirroring views become filtered presets; "Clear completed" scoped to the filter (item 11);
+    4. *Unified Operations UI* (Home or Tools) with those filters; shared jobs shown under each consumer, marked shared;
+    5. *Scoped credentials* unchanged: per request, plan or profile memory-only credential, or the mounted secret only
+       where chosen; attaching to a shared job never borrows another workflow's credential (pinned by
+       `backend/test/cross-workflow-scan-sharing.test.js`);
+    6. jobs already carry their catalog minor, so 4.18 / 4.19 / 5.0 need nothing workflow-specific here.
+    Risks: older jobs have no consumer records ("initiator only"); history-deletion semantics change; tests pin today's
+    lists. Proposed backlog entries (awaiting owner ID allocation): job consumer attribution; detach vs cancel for shared
+    jobs; workflow-scoped "Clear completed"; server-side filtered Operations API; unified Operations UI; per-minor scan
+    cache retention (item 14).
+14. **Prerequisite for version support: verified catalog-cache retention (owner, 2026-12-04).** The cache keeps the two
+    most recent layouts per catalog repository (`backend/src/verifiedCatalog.js` `KEEP_PER_REPOSITORY = 2`) and every
+    minor shares one repository per catalog, so a route or workflow touching three or more minors re-downloads catalogs
+    it scanned minutes earlier (QA evidence in item 9). Investigate its effect on multi-minor Upgrade routes and on 4.18,
+    4.19 and 5.0 onboarding (more minors per repository), disk-space limits and a per-minor retention policy, before
+    proposing a change. Not changed in U1.
+
 ## v2.3.0 Upgrade workflow (opened 2026-11-06; published 2026-12-03), unnumbered — awaiting owner ID allocation
 
 Recorded under CLAUDE.md rule 11 (no invented IDs; highest allocated `DOC-` is **DOC-230**, `PROD-` is **PROD-046**,
@@ -177,6 +295,7 @@ RFC rev 2 and final authorization (2026-11-06); contract and user guide in `docs
   whether scan work, polling or state updates continue after a user navigates away from the panel in the real app must
   be investigated. Needed: lifecycle analysis, a deterministic regression test that fails on the current code, then a
   fix (separately approved; not part of the v2.3.0 docs-only closeout).
+  *2026-12-04: now **DOC-231** (owner allocation; see the DOC table). Tracked there; this entry is not a second item.*
 - **Owner-deferred enhancement (2026-12-03), unnumbered — `deferred` (after v2.3.0):** Mirroring gets bottom-of-page
   Previous / Next navigation consistent with Install and Upgrade. Not implemented in v2.3.0.
 - **v2.3.0 final owner corrections and release preparation (2026-12-02), unnumbered — `done_pending_verification`;
@@ -237,6 +356,8 @@ RFC rev 2 and final authorization (2026-11-06); contract and user guide in `docs
   - Owner-deferred items from the v2.3.0 register: head-path/minVersion check, OpenShift AI coupling, ODF excerpts,
     the Install `/api/fs/ls` browse limit; and small queue items (header offset rounding, legacy `omittedOperators`,
     scan queue on unmount, same-server receive, pinch tested in jsdom only, U07 white-strip owner retest).
+    *2026-12-04:* "scan queue on unmount" is now **DOC-231** and "header offset rounding" (Mirroring's sticky step
+    header) is now **DOC-233**; the other queue items are unchanged and still unnumbered.
   - Release obligations for v2.3.0: candidate-bound certification and vendor disposition,
     `docs/releases/build-matrix/v2.3.0.json` (written at closeout), owner acceptance of the 2026-12-02 corrections,
     the R9 archive for v2.3.0 plus the deferred v2.2.2 R9; v2.2.2 recorded no release-time reconciliation
@@ -565,6 +686,10 @@ Recorded here under CLAUDE.md rule 11 (no invented IDs; highest allocated `DOC-`
 
 Recorded under CLAUDE.md rule 11 (no invented IDs; highest allocated `DOC-` is still **DOC-230**, highest `PROD-`
 is **PROD-046**). Status `active` unless stated. None of these is closed by the v2.2.0 release.
+
+*2026-12-04:* a local reconciliation report proposed DOC-231 to DOC-236 for items 21–26. Those proposals were never
+allocated; the owner has since assigned DOC-231 to DOC-233 to other items (see "v2.4.0 development" at the top). Items
+21–26 remain open and unnumbered, awaiting their own allocation.
 
 21. **Certification `tests` axis inherits the candidate image names (release tooling).** The certify harness exports
     `RUNTIME_PACKAGE_BACKEND_IMAGE` / `RUNTIME_PACKAGE_FRONTEND_IMAGE` for its image axes, and the backend suite runs
@@ -1249,6 +1374,9 @@ Status conflicts are always resolved here, not in umbrella or per-tool comparati
 | DOC-228 | AWS GovCloud region dropdown grows excessively after selection | verified_done | p2 | Owner report + screenshot against the running v2.1.1 development application (2026-10-21): Platform Specifics → Region & AMI, selecting `us-gov-west-1` makes the AWS GovCloud region `<select>` roughly twice its normal height | `frontend/src/steps/PlatformSpecificsStep.jsx:640–741` (region `<select>` inside `.field-control-stack`; neighbouring RHCOS AMI cell `.platform-specifics-ami-inline` with input, conditional `Auto-filled` badge / `Loading…` span, and `Refresh from installer` button); `frontend/src/styles.css:4768–4776` (`.platform-specifics .field-grid` — `align-items: stretch`), `:4824–4907` (shared label / control / support **subgrid** rows), `:5059–5064` (`.platform-specifics-ami-inline` — `flex-wrap: wrap`), `:5073–5077` (`.platform-specifics-ami-input-wide` — `min-width: 200px`) | **Reproduced 2026-10-21** in an isolated real-browser run (headless Chrome via Playwright against isolated QA containers built from the v2.1.1 branch; the owner's Compose app untouched). Measured `select.getBoundingClientRect().height` and the grid's computed `grid-template-rows`: 1920 and 1600 px — 39 px before and after (no defect); **1440 and 1366 px — 39 px before selection → 83 px after** (shared control row `39px` → `83px`), triggered when selecting a region auto-fills the AMI and renders the `Auto-filled` badge as a third flex child, so the AMI cell wraps `Refresh from installer` onto a second line; **1024 and 768 px — 83 px even before selection** (input + button alone wrap in a ~325 px column); 375 px — 39 px (single-column grid, each field owns its rows). Light and dark identical. The other five AWS selects stay 39 px. **Root cause, verified by measurement:** the region `<select>` is a grid item of the subgrid control row (its `.field-with-info-row` wrapper is `display: contents`), `align-self` resolves from the grid's `align-items: stretch`, and the control row is shared with the AMI cell; when the AMI cell wraps, the row grows and the select is stretched to fill it. A diagnostic `align-self: start` injected into the test page only restored the select to 39 px while the row stayed 83 px — confirming stretch, not intrinsic growth. That probe is **not** an approved fix. **Latent risk:** any control sharing a Platform Specifics subgrid row with a neighbour that grows will stretch the same way; no other current instance was measured on the AWS page. **Distinct from DOC-115** (comma-separated availability-zone keyboard entry, resolved in the current implementation), and not owned by DOC-032 (deferred cross-scenario aesthetics), DOC-050 (credentials width) or DOC-131 (1080p vertical spacing). **Acceptance criteria:** (1) the region dropdown stays single-line and consistently sized before and after selection; (2) the neighbouring AMI controls (badge, loading text, Refresh button, error note) can appear, update or wrap without stretching the dropdown; (3) label alignment across the paired columns and responsive behaviour are preserved; (4) light and dark themes unaffected; (5) keyboard navigation, focus styling and the selected value keep working; (6) real-browser regression coverage at 1920, 1366, 768 and 375 px measuring control heights before and after selection; (7) no change to AWS region persistence or generated YAML. **Tentative target:** a future v2.1.x maintenance patch (portfolio group G09, UX & validation). **No CSS/JSX fix authorized yet** — record for a bounded implementation tranche. **v2.1.2 implementation (implemented 2026-10-22 on `fix/v2.1.2-maintenance`; released in v2.1.2, source `5e97a3d`, 2026-10-23):** commit `4e083c8`. `align-self: start` for `<select>` in paired Platform Specifics subgrid rows (inputs deliberately excluded: they rely on the stretch to match a 39px select). Real-browser: 39px before/after selection at 1920/1440/1366/1024/768/375, light and dark; 870 controls × 9 scenarios × 5 widths — only the AWS region select changes. Playwright spec `e2e/specs/per-step/doc-228-aws-region-select-height.spec.js` fails at exactly 1440/1366/1024/768 without the fix. **Owner manual QA (2026-10-22):** representative walkthrough check #5 (us-gov-west-1 at full width and ~1366px, light and dark; AMI auto-fill) passed on the isolated QA build of `e1b07ef` with no changes requested — owner acceptance of the reviewed UI/UX behaviour, not verification of untested environments. **Promoted to verified_done 2026-10-23** (owner-authorized v2.1.1/v2.1.2 backlog reconciliation): released in v2.1.2 (source `5e97a3d`, signed tag `v2.1.2`, GitHub Release published 2026-10-23T15:04:06Z); exact-SHA CI run `39966834298` green; real-browser evidence is the 22/22 isolated Playwright run recorded above (2026-10-22), not re-run on 2026-10-23; owner manual QA as recorded above. Acceptance criteria (1)–(7) met (CSS-only change; no persistence or YAML change). The latent subgrid-stretch risk for other paired controls remains unmeasured beyond the recorded blast-radius sweep. |
 | DOC-229 | Proxy URL userinfo disclosed in the high-side runtime package run payload | verified_done | p1 | v2.1.2 maintenance tranche finding (2026-10-22), found while implementing DOC-177; allocated 2026-10-22 | `backend/src/index.js` (runtime-package payload assembly), commit `7579b5f`; `backend/test/runtime-package-proxy-credential.test.js` (fails without the fix) | **SECURITY (CWE-212, Low).** Affected v2.1.0 and v2.1.1 (earlier releases not checked). When exported state carried `exportOptions.includeHighSideRuntimePackage: true` and the proxy URL embedded `user:password`, the credential was written in plaintext to `runtime-package/payloads/imported-run.bundle.json` inside bundle.zip despite the default-off credential switch. **Not reachable from the UI in v2.1.x:** the runtime-package switch is commented out (`frontend/src/steps/ReviewStep.jsx`, "hidden until fully functional and tested"), so only imported or API-supplied state that already carried the flag was affected; would be Medium once the switch is exposed, so the fix must ship first. Distinct from DOC-176 (generation surfaces, verified_done). Fixed in `7579b5f`: userinfo stripped unless credentials are explicitly included; the payload also obeys "Proxy values" (DOC-177). Disclosure: bundles exported with the runtime package and a credential-bearing proxy URL should be securely deleted and the proxy credential rotated. Not owner-exercised (automated tests only). **Promoted to verified_done 2026-10-23** (owner-authorized v2.1.1/v2.1.2 backlog reconciliation): released in v2.1.2 (source `5e97a3d`, signed tag `v2.1.2`, GitHub Release published 2026-10-23T15:04:06Z); exact-SHA CI run `39966834298` green; `backend/test/runtime-package-proxy-credential.test.js` (fails without the fix) re-run at `5e97a3d` on 2026-10-23, passing. Verification is automated only because no UI path exists in v2.1.x (runtime-package switch hidden). **Carry-forward:** whichever tranche exposes that switch (DOC-083) must re-verify this path manually. |
 | DOC-230 | YAML preview per-file Download ignored the export-inclusion switches | verified_done | p1 | v2.1.2 maintenance tranche finding (2026-10-22, Findings Queue item 2); allocated 2026-10-22 | `frontend/src/components/YamlDrawer.jsx`, `frontend/src/App.jsx`, `backend/src/index.js` (`/api/generate` `exportPolicy: true`), commit `c934699`; `backend/test/export-policy-per-file-download.test.js`, `frontend/tests/yaml-drawer-download-export-policy.test.jsx` | **SECURITY (CWE-212, Medium).** Affected v2.1.0 and v2.1.1 (earlier releases not checked). The per-file **Download** button in the YAML preview drawer saved the preview bytes, which are generated with credentials forced in for the reveal toggle: the pull secret, BMC/vCenter/Nutanix passwords, proxy userinfo and the SSH key were written to the downloaded file even with every credential switch off and the values redacted on screen. User-accessible in the default UI. Distinct from DOC-034 (drawer display, verified_done) and DOC-221 (redactor duplication). Fixed in `c934699`: downloads are generated under the export policy, byte-identical to the bundle copy, and fail closed. Disclosure: individually downloaded files from v2.1.0/v2.1.1 may contain real credentials; securely delete them and rotate any exposed credential. **Owner manual QA (2026-10-22):** representative walkthrough check #4 (both downloads identical, no `sshKey`, no proxy password, drawer note shown) passed on the isolated QA build of `e1b07ef` with no changes requested — owner acceptance of the reviewed UI/UX behaviour, not verification of untested environments. **Promoted to verified_done 2026-10-23** (owner-authorized v2.1.1/v2.1.2 backlog reconciliation): released in v2.1.2 (source `5e97a3d`, signed tag `v2.1.2`, GitHub Release published 2026-10-23T15:04:06Z); exact-SHA CI run `39966834298` green; `backend/test/export-policy-per-file-download.test.js` and `frontend/tests/yaml-drawer-download-export-policy.test.jsx` re-run at `5e97a3d` on 2026-10-23, all passing; owner manual QA as recorded above. |
+| DOC-231 | Upgrade route catalog scans: session continuity across navigation, observability on return, and an end on plan deletion | done_pending_verification (owner-accepted 2026-12-04) | p1 | v2.3.0 closeout follow-up (origin `main` CI run 47202784803 attempt 1 on `06177f4`: unhandled `window is not defined` from `RouteCatalogScan` `setQueueView`) and the owner-deferred queue item "scan queue on unmount"; owner decision D-9 option A (2026-12-04); allocated 2026-12-04 | `frontend/src/upgrade/routeScanSession.js` (new), `frontend/src/upgrade/RouteCatalogScan.jsx`, `frontend/src/upgrade/ContentTab.jsx`, `frontend/src/upgrade/UpgradeShell.jsx` (`confirmDelete`); `frontend/tests/upgrade-route-scan-lifecycle.test.jsx` (9), `frontend/tests/upgrade-ui.test.jsx` (plan deletion ends the session) | **Root cause (reproduced, not hypothesis):** the serial scan queue lived inside the panel. When the panel unmounted (plan switch, Home, opening a stage in Mirroring, plan deletion) the queue kept polling and starting queued minors for a panel that no longer existed and updated its state; a returning panel showed "Not scanned" while the scan ran and never saw it finish; after plan deletion it still started queued scans and sent the deleted plan's pull secret. Five deterministic tests failed on `885ae4e` for exactly these reasons. **Fix (owner option A):** one in-memory session per plan, outside any component; panels subscribe and unsubscribe (`useSyncExternalStore`), so nothing updates an unmounted component. Navigation never cancels and the already-requested queue continues; a returning panel reconnects and shows real progress; Stop remains the only explicit cancellation; deleting the plan ends the session (queued minors never start, polling ends, running server jobs are left to finish, no stop request). The session never holds the pull secret: each minor reads the plan's memory-only credential when it starts. Bounded lifetime: discarded when idle with no subscriber, on plan deletion, and on reload; the 45-minute per-minor timeout is unchanged. No duplicate jobs (a minor already running or queued is not queued again; StrictMode reconnect tested). Server job contract unchanged. **Verification so far:** frontend 233 files / 5064 tests, backend 3953 pass / 0 fail, production build, bundle budget and Versioned Copy Guard pass on the uncommitted tranche. **Owner QA 2026-12-04:** 5 of 6 checks PASS; CHANGE NEEDED on Stop: after Stop scanning, the Red Hat / Certified / Community rows kept "running • 5%" and Scan again appeared beside them. **Root cause (reproduced; inherited unchanged from v2.3.0):** the stop branch sent `POST /api/jobs/:id/stop`, ignored the answer (including a 404 for a job that had already completed) and labelled the minor "Stopped." without reading the jobs again, so the last polled per-catalog statuses stayed on screen; Stop was acted on only after the next poll; queued and started minors shared one "cancelled" label. The backend was correct: the fetch and listing phases both register a stop handle and mark the job `cancelled` at once. **Correction:** Stop shows "Stopping…" (no scan buttons) until every job reports a final state, read back from `GET /api/jobs/:id` (bounded by 15 s); each catalog then shows its real status; a catalog that finished first stays completed and its results are loaded; a stop that ended nothing reports the scan's own outcome; an unconfirmed stop is reported as such, never as Stopped; queued minors that never started read "Not started — stopped before it began". `frontend/tests/upgrade-route-scan-stop.test.jsx` (7; 6 failed on the first U1 build). **Owner acceptance: PASS (2026-12-04)**, after the owner UI walkthrough and retests; evidence (code and tests) in the U1 local commit on `feat/v2.4.0-ui-consistency`. Status moves to `verified_done` after that commit is integrated and CI passes on it. **Pending:** integration and CI. |
+| DOC-232 | Upgrade footer: keyboard focus lost when Next reaches the last step or a blocked step | done_pending_verification (owner-accepted 2026-12-04) | p2 | v2.4.0 planning UI audit (2026-12-04); allocated 2026-12-04 | `frontend/src/upgrade/UpgradeShell.jsx` (`StepNav`); `frontend/tests/upgrade-step-nav-focus.test.jsx` (5) | **Defect (reproduced):** activating Next into the last step removed the focused button (the last step has no Next, an approved v2.3.0 behaviour that is kept), so focus fell to the page; activating Next into a step whose own Next is blocked left focus on a disabled button, which browsers drop. Two tests failed on `885ae4e`. **Fix:** after Next is activated from the button, focus moves to the footer's Back control when Next is gone or disabled; focus that the user moved elsewhere is never taken; the status line still announces the blocker. No visual change. **Owner acceptance: PASS (2026-12-04)**, after the owner UI walkthrough and retests; evidence (code and tests) in the U1 local commit on `feat/v2.4.0-ui-consistency`. Status moves to `verified_done` after that commit is integrated and CI passes on it. Owner decision (2026-12-04): keep the approved design — no Next on the last step, focus moves to Back; a permanently visible disabled Next was rejected. **Pending:** integration and CI. |
+| DOC-233 | Mirroring sticky step header offset rounded up, leaving a sub-pixel gap under the header | done_pending_verification (owner-accepted 2026-12-04) | p3 | Owner-deferred v2.3.0 queue item "header offset rounding"; same defect Upgrade fixed on 2026-12-01 (`upgrade-sticky-stack.test.jsx`); allocated 2026-12-04 | `frontend/src/shared/stickyOffset.js` (new, shared), `frontend/src/mirroring/MirroringShell.jsx`, `frontend/src/upgrade/UpgradeShell.jsx` (re-exports the shared helper); `frontend/tests/mirroring-sticky-offset.test.jsx` | **Defect (reproduced):** `MirroringShell` published `--mirroring-header-h` with `Math.ceil` (53px for a 52.39px header), so the content tabs stuck below the header and scrolled content could show through as a line when the header has a fractional height (wrapping, browser zoom). The test failed on `885ae4e`. **Fix:** both shells use one shared helper that rounds down; the z-order hides the sub-pixel overlap. Bundle note: the existing shared lazy chunk (112 KB, previously named `upgradeReturn-*`) is now named after this module; its size is unchanged. **Owner acceptance: PASS (2026-12-04)**, after the owner UI walkthrough and retests; evidence (code and tests) in the U1 local commit on `feat/v2.4.0-ui-consistency`. Status moves to `verified_done` after that commit is integrated and CI passes on it. **Pending:** integration and CI. |
 ## Production readiness items (PROD-*)
 
 Production readiness assessment completed 2026-04-24. These items are sequenced in phases for controlled production deployment.

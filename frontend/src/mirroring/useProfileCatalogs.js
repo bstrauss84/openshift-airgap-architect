@@ -19,10 +19,15 @@
  *     applied only if that minor is still the profile's catalog minor when
  *     they arrive. A superseded scan's results are discarded with a visible
  *     notice — they cannot overwrite current selections.
- *  3. Stop asks the server to stop each job. A 404 means the job already
- *     finished; either way the scan is marked superseded first, so a late
- *     completion is ignored. Stop is therefore safe even when cancellation
- *     arrives after completion.
+ *  3. Stop asks the server to stop each job. The scan is marked superseded
+ *     first, so a late completion is never applied. v2.4.0 (owner QA
+ *     2026-12-04): Stop's OUTCOME is then read back from the jobs themselves
+ *     (shared/jobPolling.js stopAndConfirmJobs), never assumed: the profile
+ *     shows "Stopping…" (no new scan) until every job reports a final status,
+ *     then each catalog's real status, and a notice saying what happened —
+ *     stopped, already finished, or not confirmed. A 404 from the stop request
+ *     proves nothing by itself. Results are still never applied from a
+ *     stopped scan; a catalog that finished first stays in the server cache.
  *  4. Loading cached catalogs for the current minor is a cheap read and is the
  *     only automatic action. Changing the minor, locking or unlocking never
  *     starts a scan by itself.
@@ -42,15 +47,62 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { apiFetch } from "../api.js";
-import { isJobGone } from "../shared/jobPolling.js";
+import { isJobGone, stopAndConfirmJobs } from "../shared/jobPolling.js";
 import { OPERATOR_CATALOG_IDS, OPERATOR_CATALOG_LABELS } from "../shared/operatorSearch.js";
 
 /** Poll interval; an object so tests can shorten it without fake timers. */
-export const scanTiming = { pollMs: 4000 };
+export const scanTiming = { pollMs: 4000, stopConfirmMs: 15000 };
 const TERMINAL = new Set(["completed", "failed", "cancelled"]);
 
 /** profileId -> { minor, jobs: {catalogId: jobId}, startedAt, superseded } — memory only. */
 const scanSessions = new Map();
+
+/** profileId -> the one in-flight stop confirmation for that profile (shared by every mounted view). */
+const stopConfirmations = new Map();
+
+/** Every job of a scan, read once. A job the server no longer knows is final ("gone"); other errors are retried. */
+const readScanJobs = async (jobs) => {
+  const next = {};
+  for (const [catalogId, jobId] of Object.entries(jobs || {})) {
+    try {
+      next[catalogId] = await apiFetch(`/api/jobs/${jobId}`);
+    } catch (err) {
+      next[catalogId] = isJobGone(err)
+        ? { id: jobId, status: "failed", message: "Scan job no longer exists.", gone: true }
+        : { id: jobId, status: "unknown" };
+    }
+  }
+  return next;
+};
+
+/** Stop the session's jobs and confirm the outcome; one confirmation per profile, however many views wait on it. */
+const confirmStop = (profileId, session) => {
+  let pending = stopConfirmations.get(profileId);
+  if (!pending) {
+    pending = stopAndConfirmJobs({
+      jobIds: Object.values(session.jobs || {}),
+      stop: (jobId) => apiFetch(`/api/jobs/${jobId}/stop`, { method: "POST", body: "{}" }),
+      read: () => readScanJobs(session.jobs),
+      confirmMs: scanTiming.stopConfirmMs,
+      pollMs: Math.min(scanTiming.pollMs, 1000)
+    }).then((result) => {
+      if (scanSessions.get(profileId) === session) scanSessions.delete(profileId);
+      storeSession(profileId, null);
+      return result;
+    }).finally(() => stopConfirmations.delete(profileId));
+    stopConfirmations.set(profileId, pending);
+  }
+  return pending;
+};
+
+const catalogNames = (ids) => ids.map((id) => OPERATOR_CATALOG_LABELS[id] || id).join(", ");
+/** The notice after a Stop, from the jobs' confirmed statuses. */
+export const describeStopOutcome = (minor, r) => {
+  if (!r.confirmed) return `Stop not confirmed for the OpenShift ${minor} scan: the server still reports ${catalogNames(r.running)} as running. It may still finish; nothing from it will be applied to this profile.`;
+  if (r.outcome === "completed") return `The OpenShift ${minor} scan had already finished when Stop arrived. Nothing from it will be applied to this profile now; its results are kept in the server's catalog cache.`;
+  if (r.outcome === "failed") return `The OpenShift ${minor} scan had already ended when Stop arrived. ${describeScanFailure(r.failed, r.statuses, Object.keys(r.statuses).length)} Nothing from it will be applied.`;
+  return `The scan for OpenShift ${minor} was stopped. Nothing from it will be applied${r.finished.length ? ` to this profile now; ${catalogNames(r.finished)} finished before the stop and ${r.finished.length === 1 ? "its results are" : "their results are"} kept in the server's catalog cache` : ""}.`;
+};
 
 /** "profileId:minor" while the scan request itself is in flight (double-click guard). */
 const startingScans = new Set();
@@ -80,12 +132,13 @@ const restoreSession = (profileId) => {
 };
 
 /** Test seam: what a full page reload does — module memory is gone, sessionStorage stays. */
-export const _simulatePageReloadForTests = () => { scanSessions.clear(); startingScans.clear(); };
+export const _simulatePageReloadForTests = () => { scanSessions.clear(); startingScans.clear(); stopConfirmations.clear(); };
 
 /** Test seam: forget every in-memory scan session. */
 export const _resetScanSessionsForTests = () => {
   scanSessions.clear();
   startingScans.clear();
+  stopConfirmations.clear();
   try {
     for (const k of Object.keys(sessionStorage)) if (k.startsWith(STORAGE_PREFIX)) sessionStorage.removeItem(k);
   } catch { /* none */ }
@@ -195,16 +248,7 @@ export function useProfileCatalogs({ profileId, catalogMinor, onCatalogsLoaded }
     const ids = Object.entries(scan.jobs || {});
     const poll = async () => {
       if (cancelled) return;
-      const next = {};
-      for (const [catalogId, jobId] of ids) {
-        try {
-          next[catalogId] = await apiFetch(`/api/jobs/${jobId}`);
-        } catch (err) {
-          next[catalogId] = isJobGone(err)
-            ? { id: jobId, status: "failed", message: "Scan job no longer exists.", gone: true }
-            : { id: jobId, status: "unknown" };
-        }
-      }
+      const next = await readScanJobs(scan.jobs);
       if (cancelled) return;
       setStatuses(next);
       const session = scanSessions.get(profileId);
@@ -246,6 +290,19 @@ export function useProfileCatalogs({ profileId, catalogMinor, onCatalogsLoaded }
     };
   }, [scan, profileId, applyIfCurrent]);
 
+  // A stop in progress (also after navigating away and back): show its confirmed outcome when it arrives.
+  useEffect(() => {
+    if (!scan?.stopping) return undefined;
+    let live = true;
+    confirmStop(profileId, scan).then((result) => {
+      if (!live || !mountedRef.current || !result) return;
+      setStatuses(result.statuses);
+      setScan(null);
+      setNotice(describeStopOutcome(scan.minor, result));
+    });
+    return () => { live = false; };
+  }, [scan, profileId]);
+
   /**
    * @param {string} [pullSecret] the pull secret for this scan (never stored)
    * @param {{ useMounted?: boolean }} [opts] use the server's mounted pull secret instead
@@ -253,6 +310,7 @@ export function useProfileCatalogs({ profileId, catalogMinor, onCatalogsLoaded }
   const startScan = useCallback(async (pullSecret, { useMounted = false } = {}) => {
     if (!catalogMinor) return;
     const current = scanSessions.get(profileId);
+    if (current?.stopping) return; // a stop is being confirmed: no new scan until it is
     if (current && !current.superseded && current.minor === catalogMinor) return; // already scanning this minor
     const startKey = `${profileId}:${catalogMinor}`;
     if (startingScans.has(startKey)) return; // a request for this scan is already on its way
@@ -281,36 +339,21 @@ export function useProfileCatalogs({ profileId, catalogMinor, onCatalogsLoaded }
   }, [catalogMinor, profileId]);
 
   /**
-   * Stop the in-flight scan. Marks it superseded FIRST, so whatever the server
-   * answers, its results can no longer be applied.
+   * Stop the in-flight scan. Marks it superseded FIRST, so whatever the server answers, its results can no longer be
+   * applied; then confirms the outcome from the jobs (the stopping effect above shows it). Resolves with the confirmed
+   * result, or null when there was nothing to stop.
    */
   const stopScan = useCallback(async () => {
     const session = scanSessions.get(profileId);
-    if (!session) return { stopped: 0, alreadyFinished: 0, failed: 0 };
-    session.superseded = true;
-    scanSessions.delete(profileId);
-    storeSession(profileId, null);
-    let stopped = 0;
-    let alreadyFinished = 0;
-    let failed = 0;
-    for (const jobId of Object.values(session.jobs || {})) {
-      try {
-        await apiFetch(`/api/jobs/${jobId}/stop`, { method: "POST", body: "{}" });
-        stopped += 1;
-      } catch (err) {
-        if (err?.status === 404) alreadyFinished += 1;
-        else failed += 1;
-      }
+    if (!session) return null;
+    let target = session;
+    if (!session.stopping) {
+      target = { ...session, superseded: true, stopping: true };
+      scanSessions.set(profileId, target);
+      storeSession(profileId, null);
+      if (mountedRef.current) setScan(target);
     }
-    if (mountedRef.current) {
-      setScan(null);
-      setNotice(
-        failed
-          ? `The scan for OpenShift ${session.minor} could not be stopped cleanly (${failed} job(s) did not answer). It may finish in the background; its results will not be applied.`
-          : `The scan for OpenShift ${session.minor} was stopped. Nothing from it will be applied.`
-      );
-    }
-    return { stopped, alreadyFinished, failed };
+    return confirmStop(profileId, target);
   }, [profileId]);
 
   return {
@@ -320,6 +363,7 @@ export function useProfileCatalogs({ profileId, catalogMinor, onCatalogsLoaded }
     loadingCached,
     scan,
     scanning: Boolean(scan && !scan.superseded),
+    stopping: Boolean(scan?.stopping),
     reattached: Boolean(scan && scan.reattached && !scan.superseded),
     statuses,
     scanError,

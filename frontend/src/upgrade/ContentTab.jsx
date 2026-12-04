@@ -28,7 +28,8 @@ import { useProfilePreview } from "../mirroring/useProfilePreview.js";
 import PresetImporter, { SOURCE_TO_KIND } from "./OperatorsTab.jsx";
 import OperatorMatrix, { availabilityText, routeRow } from "./OperatorMatrix.jsx";
 import RouteCatalogScan from "./RouteCatalogScan.jsx";
-import { buildScanPlan, scannedAt } from "./routeCatalogs.js";
+import { useRouteScanSession } from "./routeScanSession.js";
+import { buildScanPlan, scannedAt, isScanBusy } from "./routeCatalogs.js";
 import { prepareStages, saveOperatorIntent, copyStageOperators, fetchStageConfig, fetchCatalogStatus, fetchChannelEvidence, syncRouteOperators, updatePlan } from "./upgradeApi.js";
 import SideBadge from "./SideBadge.jsx";
 import ReceivedContent from "./ReceivedContent.jsx";
@@ -73,7 +74,8 @@ export default function ContentTab({ plan, onPlanChanged, onShowOperation = null
       setChannelEvidence(Object.fromEntries((r.evidence || []).map((e) => [`${e.catalogImage}|${e.name}`, e])));
     } catch { /* evidence stays unknown */ }
   }, [plan.id]);
-  const [scans, setScans] = useState({});
+  // Route catalog scans live in the plan's scan session (U1-a): they survive leaving and returning to the plan.
+  const { scans } = useRouteScanSession(plan.id);
   const received = plan.kind === "received";
   const stageMinors = [...new Set((plan.stageViews || []).map((v) => v.minor).filter(Boolean))];
   const loadStatus = useCallback(async (minor) => {
@@ -306,7 +308,7 @@ export default function ContentTab({ plan, onPlanChanged, onShowOperation = null
   };
   const scanPlan = buildScanPlan(views, profiles, statusByMinor, statusLoaded);
   const scansDone = scanPlan.filter((e) => e.cached).length;
-  const scanBusy = Object.values(scans).some((x) => x.state === "running" || x.state === "queued");
+  const scanBusy = Object.values(scans).some(isScanBusy);
   const anySelected = views.some((v) => profiles[v.linkedProfileId]?.operators?.selected?.length);
   // U02: with nothing chosen the picker opens; it then stays open (the first pick used to close it) until closed.
 
@@ -401,7 +403,7 @@ export default function ContentTab({ plan, onPlanChanged, onShowOperation = null
           {!received ? (
             <details id={`upgrade-catalog-panel-${plan.id}`} className="upgrade-content-panel" open={catalogOpen || needsCatalogPanel}>
               <summary onClick={(e) => { e.preventDefault(); setCatalogOpen(!(catalogOpen || needsCatalogPanel)); }}>Catalog data and pull secret{scansDone === scanPlan.length && checkCred.usable ? " — ready" : ""}</summary>
-              <RouteCatalogScan embedded plan={plan} scanPlan={scanPlan} credentialKey={credentialKey} scans={scans} setScans={setScans} onScanned={loadStatus} />
+              <RouteCatalogScan embedded plan={plan} scanPlan={scanPlan} credentialKey={credentialKey} onScanned={loadStatus} />
             </details>
           ) : null}
 

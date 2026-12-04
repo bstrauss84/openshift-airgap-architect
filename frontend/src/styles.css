@@ -965,6 +965,19 @@ body[data-theme="dark"] .step-header {
   min-width: 0;
 }
 
+/* Install's workflow heading (v2.4.0): the Mirroring / Upgrade heading's band, typography and colours, at the top of the
+   content column beside the sidebar (owner choice). Not sticky: it is outside the scrolling step area. */
+.workspace-header {
+  flex: 0 0 auto;
+  background: #f5f6f8;
+  padding: 12px 24px;
+  border-bottom: 1px solid #e5e7eb;
+}
+body[data-theme="dark"] .workspace-header {
+  background: #0b1120;
+  border-bottom-color: #1e293b;
+}
+
 /* Consistent step title and subheader across all tabs */
 .step-header-main h2 {
   font-size: 1.35rem;
@@ -6991,7 +7004,8 @@ body[data-theme="dark"] .yaml-config-pane::-webkit-scrollbar-thumb:hover {
 
 /* 1080p vertical space optimization — reclaim chrome height for editing controls */
 @media (max-height: 1100px) {
-  .step-header {
+  .step-header,
+  .workspace-header {
     padding: 6px 24px;
   }
   .step-header-main h2 {

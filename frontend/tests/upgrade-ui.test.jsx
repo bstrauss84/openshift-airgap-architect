@@ -19,6 +19,8 @@ import { apiFetch } from "../src/api.js";
 import UpgradeShell from "../src/upgrade/UpgradeShell.jsx";
 import UpgradeGraphView from "../src/upgrade/UpgradeGraphView.jsx";
 import { StageProgress } from "../src/upgrade/stageStatus.jsx";
+import { runRouteScans, _routeScanSessionCountForTests, _resetRouteScanSessionsForTests } from "../src/upgrade/routeScanSession.js";
+import { setSourceCredential, getSourceCredential, planCredentialKey, _resetSourceCredentialsForTests } from "../src/mirroring/sourceCredentialSession.js";
 import { findSupportPlacementViolations, findFragmentWrappedSupport, findBandOrderViolations } from "./helpers/fieldSupportStructure.js";
 
 vi.mock("../src/api.js", () => ({ apiFetch: vi.fn(), API_BASE: "" }));
@@ -336,6 +338,35 @@ describe("plan deletion (layered consent)", () => {
     expect(ren.classList.contains("ghost")).toBe(true);
     fireEvent.click(del);
     expect(await screen.findByRole("dialog")).toBeInTheDocument();
+  });
+  // U1-a (D-9): deleting a plan ends its catalog scan session — no queued scan starts, nothing about the plan is
+  // kept — and forgets its memory-only credential; the running server job is left to finish (no stop request).
+  it("deleting the plan ends its catalog scan session and forgets its credential", async () => {
+    _resetRouteScanSessionsForTests();
+    _resetSourceCredentialsForTests();
+    mock(basePlan(), { deletion: { planRecord: { id: "u-testplan0001" }, stageProfiles: [] } });
+    const base = vi.mocked(apiFetch).getMockImplementation();
+    let deleted = false;
+    vi.mocked(apiFetch).mockImplementation((p, opts = {}) => {
+      if (p === "/api/operators/scan") { calls.push([p, "POST", opts.body]); return new Promise(() => {}); }
+      if (opts.method === "DELETE") deleted = true;
+      // After the DELETE the server no longer lists the plan.
+      if (p === "/api/upgrade" && deleted) return Promise.resolve({ _schema: "oaa.upgrade.slice/v1", activePlanId: null, plans: [], supportedMinors: ["4.20", "4.21", "4.22"], highSide: false });
+      return base(p, opts);
+    });
+    const key = planCredentialKey("u-testplan0001");
+    setSourceCredential(key, { secret: JSON.stringify({ auths: { x: { auth: "eA==" } } }) }, "scan");
+    runRouteScans("u-testplan0001", key, [{ minor: "4.21" }, { minor: "4.22" }]);
+    expect(_routeScanSessionCountForTests()).toBe(1);
+    render(<UpgradeShell onExit={() => {}} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Delete plan…" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(await within(dialog).findByRole("button", { name: "Delete the plan" }));
+    await waitFor(() => expect(calls.some(([p, m]) => m === "DELETE" && p.startsWith("/api/upgrade/plans/u-testplan0001"))).toBe(true));
+    await waitFor(() => expect(_routeScanSessionCountForTests()).toBe(0));
+    expect(getSourceCredential(key)).toBe(null);
+    expect(calls.filter(([p]) => p === "/api/operators/scan").length).toBe(1);
+    expect(calls.some(([p]) => /\/api\/jobs\/.+\/stop$/.test(p))).toBe(false);
   });
   it("refused while a stage runs", async () => {
     mock(basePlan(), { deletion: { stageProfiles: [{ id: "p-s1", name: "s1", running: true, retainedPaths: {} }] } });

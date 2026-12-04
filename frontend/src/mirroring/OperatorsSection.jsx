@@ -52,6 +52,7 @@ import {
 } from "../shared/operatorMinorReconciliation.js";
 import { OPERATOR_CATALOG_IDS, OPERATOR_CATALOG_LABELS } from "../shared/operatorSearch.js";
 import { useProfileCatalogs, scanFailureReason } from "./useProfileCatalogs.js";
+import { jobStatusText } from "../shared/jobPolling.js";
 import { updateProfile, reconcileCatalog } from "./mirroringApi.js";
 import { CATALOG_MINOR_HINT, OPERATOR_SCAN_PULL_SECRET_HINT, CATALOGS_FOLLOW_PLATFORM } from "./mirroringCopy.js";
 
@@ -242,7 +243,7 @@ const OperatorsSection = ({ profile, onProfileChanged, onProfilesChanged = null,
 
   const requestMinor = (minor) => {
     if (!minor || minor === catalogMinor) return;
-    if (cat.scanning) {
+    if (cat.scanning || cat.stopping) {
       setPendingMinor(minor);
       return;
     }
@@ -259,7 +260,7 @@ const OperatorsSection = ({ profile, onProfileChanged, onProfilesChanged = null,
   const reconcile = async (action) => {
     setReconciling(true);
     try {
-      if (cat.scanning) await cat.stopScan();
+      if (cat.scanning || cat.stopping) await cat.stopScan();
       const result = await reconcileCatalog(profile.id, action);
       setSaveError("");
       if (result.newProfile && onProfilesChanged) await onProfilesChanged();
@@ -316,8 +317,8 @@ const OperatorsSection = ({ profile, onProfileChanged, onProfilesChanged = null,
     : `Operator catalogs for OpenShift ${catalogMinor} (index images tagged v${catalogMinor}).`;
   const scanStatusText = (catalogId) => {
     const s = cat.statuses[catalogId];
-    if (!s) return cat.scanning ? "Waiting to start" : "Not scanned in this session";
-    return `${s.status}${typeof s.progress === "number" ? ` • ${s.progress}%` : ""}`;
+    if (!s) return cat.stopping ? "stopping…" : cat.scanning ? "Waiting to start" : "Not scanned in this session";
+    return jobStatusText(s, { stopping: cat.stopping });
   };
   const hasCatalogs = cat.catalogs && OPERATOR_CATALOG_IDS.some((id) => cat.catalogs[id].length);
   // One shared reason is already in the scan banner; differing reasons are shown per catalog.
@@ -446,16 +447,16 @@ const OperatorsSection = ({ profile, onProfileChanged, onProfilesChanged = null,
             <Button
               variant="primary"
               onClick={() => cat.startScan(scanCred.secret || undefined, { useMounted: cat.authAvailable && scanCred.mounted })}
-              disabled={cat.scanning || !((cat.authAvailable && scanCred.mounted) || scanCred.secret)}
+              disabled={cat.scanning || cat.stopping || !((cat.authAvailable && scanCred.mounted) || scanCred.secret)}
             >
-              {cat.scanning ? `Scanning OpenShift ${cat.scan?.minor} catalogs…` : hasCatalogs ? "Scan again" : "Scan catalogs (several minutes)"}
+              {cat.stopping ? "Stopping…" : cat.scanning ? `Scanning OpenShift ${cat.scan?.minor} catalogs…` : hasCatalogs ? "Scan again" : "Scan catalogs (several minutes)"}
             </Button>
             {cat.scanning ? <Button variant="secondary" onClick={() => cat.stopScan()}>Stop scan</Button> : null}
-            {onShowOperations && (cat.scanning || Object.keys(cat.statuses).length) ? (
+            {onShowOperations && (cat.scanning || cat.stopping || Object.keys(cat.statuses).length) ? (
               <Button variant="secondary" onClick={() => onShowOperations()}>View in Operations</Button>
             ) : null}
           </div>
-          {cat.scanning || Object.keys(cat.statuses).length ? (
+          {cat.scanning || cat.stopping || Object.keys(cat.statuses).length ? (
             <div className="scan-status-list" role="status" aria-live="polite">
               {cat.reattached ? <p className="subtle" style={{ margin: 0 }}>Reconnected to the scan that was running before the page reloaded.</p> : null}
               {OPERATOR_CATALOG_IDS.map((id) => (

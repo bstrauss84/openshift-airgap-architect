@@ -42,6 +42,8 @@ import { fetchUpgrade, createPlan, setActivePlan, deletionPreview, deletePlan, i
 import { readUpgradeReturn, clearUpgradeReturn, rememberUpgradeReturn } from "./upgradeReturn.js";
 import PathActions from "../components/PathActions.jsx";
 import { browseStorage } from "../mirroring/mirroringApi.js";
+import { endRouteScanSession } from "./routeScanSession.js";
+import { stickyOffset } from "../shared/stickyOffset.js";
 
 const TAB_KEY = "oaa.upgrade.step.v2";
 // v2.3.0 minimalist redesign: four phases. "Carry across" did no work of its own; its two jobs (package
@@ -131,15 +133,35 @@ export function StepNav({ plan, tab, onGo, onExit, notice = "" }) {
   const prev = i > 0 ? steps[i - 1] : null;
   const next = i < steps.length - 1 ? steps[i + 1] : null;
   const blocker = next ? lockedSteps(plan)[next[0]] || null : null;
+  // U1-b (v2.4.0): keyboard focus stays in the footer. Next activated into the last step (which has no Next) or into a
+  // step whose own Next is blocked used to leave focus on a removed or disabled button, so it fell to the page. Focus
+  // then moves to Back; the status line still announces why Next is not available. Visuals are unchanged.
+  const footerRef = useRef(null);
+  const backRef = useRef(null);
+  const advancedFromNext = useRef(false);
+  useLayoutEffect(() => {
+    if (!advancedFromNext.current) return;
+    advancedFromNext.current = false;
+    const active = document.activeElement;
+    const footer = footerRef.current;
+    if (active && active !== document.body && active.isConnected && !footer?.contains(active)) return; // focus went elsewhere on purpose
+    if (active && footer?.contains(active) && !active.disabled) return; // still on a usable footer control
+    backRef.current?.focus({ preventScroll: true });
+  });
+  const goNext = (e) => {
+    // Only when the button itself had focus (keyboard, or a click that focused it): never steal focus otherwise.
+    advancedFromNext.current = document.activeElement === e.currentTarget;
+    onGo(next[0]);
+  };
   return (
-    <footer className="footer upgrade-step-footer" aria-label="Step navigation">
-      {prev ? <button type="button" className="ghost" onClick={() => onGo(prev[0])}>Back</button> : <button type="button" className="ghost" onClick={onExit}>Return to Home</button>}
+    <footer ref={footerRef} className="footer upgrade-step-footer" aria-label="Step navigation">
+      {prev ? <button ref={backRef} type="button" className="ghost" onClick={() => onGo(prev[0])}>Back</button> : <button ref={backRef} type="button" className="ghost" onClick={onExit}>Return to Home</button>}
       <div className="footer-spacer" />
       {/* One place for every gate message (owner QA final delta): a locked step clicked in the stepper and a refused Next
           both explain themselves here, in the always-visible footer. Under the sticky steps the message used to be
           covered by the sticky route strip (and by the steps row once the page was scrolled). */}
       <span className="upgrade-step-blocker" id="upgrade-next-blocker" role="status" aria-live="polite">{notice || blocker || ""}</span>
-      {next ? <button type="button" className="primary" disabled={Boolean(blocker)} aria-describedby={blocker ? "upgrade-next-blocker" : undefined} onClick={() => onGo(next[0])}>Next: {next[1]}</button> : null}
+      {next ? <button type="button" className="primary" disabled={Boolean(blocker)} aria-describedby={blocker ? "upgrade-next-blocker" : undefined} onClick={goNext}>Next: {next[1]}</button> : null}
     </footer>
   );
 }
@@ -161,14 +183,8 @@ function RouteStrip({ plan }) {
   );
 }
 
-/**
- * The offset the NEXT sticky layer uses: this layer's measured height, rounded DOWN (owner QA 2026-12-01). Rounding
- * up (the old Math.ceil) left a sub-pixel gap under a fractional layer (the step row is 42.39px: the route strip
- * stuck at 43px), and the scrolled content showed through it as a white line across the sticky header after
- * "Catalog data and pull secret" scrolled the page. Rounding down makes each layer overlap the one above by less than
- * a pixel; the layers' z-order (step header 6 > steps 5 > route strip 4 > stage bar 3) hides the overlap.
- */
-export const stickyOffset = (el) => `${Math.floor(el.getBoundingClientRect().height)}px`;
+// The offset the next sticky layer uses: shared with Mirroring (rounded down; see shared/stickyOffset.js).
+export { stickyOffset };
 
 /**
  * Operators a stage leaves out automatically: entries it held that its catalog does not publish, plus route
@@ -361,6 +377,9 @@ export default function UpgradeShell({ onExit, onOpenMirroring = null }) {
     setDeleting(true);
     try {
       await deletePlan(pendingDelete.id, { removeStageProfiles: removeStages });
+      // The plan is gone: end its catalog scan session (no queued scan starts; running server jobs finish) and drop
+      // its memory-only credentials.
+      endRouteScanSession(pendingDelete.id);
       forgetSourceCredential(planCredentialKey(pendingDelete.id));
       forgetDestinationCredential(planCredentialKey(pendingDelete.id));
       setPendingDelete(null);

@@ -11,7 +11,7 @@
  */
 import React, { useEffect, useLayoutEffect, useRef, useState, useMemo } from "react";
 import { apiFetch } from "../api.js";
-import { isJobGone, allJobsSettled } from "../shared/jobPolling.js";
+import { isJobGone, allJobsSettled, isTerminalJobStatus } from "../shared/jobPolling.js";
 import { useApp } from "../store.jsx";
 import { getVersionLocked } from "../shared/versionHelpers.js";
 import { getOpenShiftMinorFromState } from "../shared/openShiftMinor.js";
@@ -92,6 +92,9 @@ const OperatorsStep = ({ previewControls, previewEnabled }) => {
   );
   const hasCredentialSource = authAvailable || pullSecretInput || hasRetainedPullSecret || hasBlueprintRetainedSecret;
   const anyScanFailed = ["redhat", "certified", "community"].some((id) => jobStatuses[id]?.status === "failed");
+  // v2.4.0: while any catalog job is still running, the scan buttons say so and cannot start another scan (as in
+  // Mirroring and Upgrade). A second request would only have re-attached to the same server jobs.
+  const scanRunning = Object.values(jobStatuses).some((job) => job && !isTerminalJobStatus(job.status) && job.status !== "unknown");
   const scansInProgressOrComplete = hasScanJobs && !anyScanFailed;
   const showStaleWarning = staleResults && !scansInProgressOrComplete;
   const discoveryAlreadyRunningOrDone = hasScanJobs || hasScanJobsFromState;
@@ -229,7 +232,9 @@ const OperatorsStep = ({ previewControls, previewEnabled }) => {
         }
       } else if (status === "completed") {
         complete(id);
-      } else if (status === "failed") {
+      } else if (status === "failed" || status === "cancelled") {
+        // A cancelled job (stopped from another workflow or from Operations: scan jobs are shared) ends the
+        // simulated progress too, so its row never shows a growing percentage (v2.4.0).
         fail(id);
       }
       prevStatusesRef.current[id] = status;
@@ -868,10 +873,10 @@ Enable "Fast mode" below to use cached catalog data from previous scans instead 
                     </OptionRow>
                     {scanError ? <Banner variant="warning">{scanError}</Banner> : null}
                     <div className="actions">
-                      <Button variant="primary" onClick={startScan} disabled={!scanEnabled}>
-                        {loadingCatalogs ? "Scanning…" : "Scan / Update Operators (5-10 min)"}
+                      <Button variant="primary" onClick={startScan} disabled={!scanEnabled || scanRunning}>
+                        {loadingCatalogs || scanRunning ? "Scanning…" : "Scan / Update Operators (5-10 min)"}
                       </Button>
-                      <Button variant="secondary" onClick={prefetchCatalogs} disabled={!authAvailable || prefetching}>
+                      <Button variant="secondary" onClick={prefetchCatalogs} disabled={!authAvailable || prefetching || scanRunning}>
                         {prefetching ? "Prefetching…" : "Prefetch catalogs"}
                       </Button>
                     </div>
@@ -909,7 +914,7 @@ Enable "Fast mode" below to use cached catalog data from previous scans instead 
                       <div className="scan-status-card-main">
                         <strong>{catalogId === "redhat" ? "Red Hat" : catalogId === "certified" ? "Certified" : "Community"}</strong>
                         <span className="subtle scan-status-progress">
-                          {status ? `${status.status} • ${progressPercent}%${elapsedLabel}` : "Waiting to scan"}
+                          {status ? (status.status === "cancelled" ? "cancelled" : `${status.status} • ${progressPercent}%${elapsedLabel}`) : "Waiting to scan"}
                         </span>
                       </div>
                       {failedLine ? <div className="subtle scan-status-card-detail">{failedLine}</div> : null}

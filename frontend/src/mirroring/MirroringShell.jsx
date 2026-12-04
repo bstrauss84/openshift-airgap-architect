@@ -39,6 +39,7 @@ import {
   setActiveProfile
 } from "./mirroringApi.js";
 import { readUpgradeReturn } from "../upgrade/upgradeReturn.js";
+import { stickyOffset } from "../shared/stickyOffset.js";
 
 // Which view is open (and which operation), kept for this browser tab only so a
 // reload returns to the same place. No profile data or credential is stored.
@@ -178,14 +179,14 @@ const MirroringShell = ({ onExit, onReturnToUpgrade = null }) => {
   const previewProfile = active && !showChooser ? active : null;
   const preview = useProfilePreview(yamlOpen ? previewProfile : null);
   // The sticky step header's real height (it wraps on narrow screens and at high zoom): the
-  // profile's content tabs stick right under it (owner C, 2026-11-03).
+  // profile's content tabs stick right under it (owner C, 2026-11-03), rounded down like Upgrade's layers (U1-c).
   const shellRef = useRef(null);
   const stepHeaderRef = useRef(null);
   useEffect(() => {
     const header = stepHeaderRef.current;
     const shell = shellRef.current;
     if (!header || !shell) return undefined;
-    const apply = () => shell.style.setProperty("--mirroring-header-h", `${Math.ceil(header.getBoundingClientRect().height)}px`);
+    const apply = () => shell.style.setProperty("--mirroring-header-h", stickyOffset(header));
     apply();
     if (typeof ResizeObserver === "undefined") return undefined;
     const ro = new ResizeObserver(apply);

@@ -18,24 +18,28 @@
  *
  * Developed with AI assistance from Claude (Anthropic).
  */
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useEffect, useState } from "react";
 import Button from "../components/Button.jsx";
 import Banner from "../components/Banner.jsx";
 import OptionRow from "../components/OptionRow.jsx";
 import Switch from "../components/Switch.jsx";
 import SourceCredentialField from "../mirroring/SourceCredentialField.jsx";
 import { useSourceCredential } from "../mirroring/sourceCredentialSession.js";
-import { fetchJob, stopJob } from "../mirroring/mirroringApi.js";
-import { startCatalogScan } from "./upgradeApi.js";
-import { catalogKindLabel, CATALOG_KINDS } from "./routeCatalogs.js";
-import { compareVersions } from "../../../shared/versionUtils.js";
+import { catalogKindLabel, CATALOG_KINDS, isScanBusy } from "./routeCatalogs.js";
+import { jobStatusText } from "../shared/jobPolling.js";
+import {
+  scanTiming, runRouteScans, cancelQueuedRouteScan, cancelAllQueuedRouteScans, stopRouteScans,
+  useRouteScanSession, useRouteScanCompleted, _resetRouteScanSessionsForTests
+} from "./routeScanSession.js";
 
-export const scanTiming = { pollMs: 2000, jobTimeoutMs: 45 * 60 * 1000 };
+// The scan queue itself lives in routeScanSession.js (v2.4.0, U1-a): one session per plan, outside this panel, so
+// leaving the plan neither cancels it nor orphans it, and coming back reconnects to it.
+export { scanTiming };
 /** planId → true: the user allowed automatic scans of new stage catalogs (memory only). */
 const autoScanAllowed = new Map();
 /** planId → Set(minor): minors automatic scanning already tried this session (never retried in a loop). */
 const autoTried = new Map();
-export const _resetAutoScanForTests = () => { autoScanAllowed.clear(); autoTried.clear(); };
+export const _resetAutoScanForTests = () => { autoScanAllowed.clear(); autoTried.clear(); _resetRouteScanSessionsForTests(); };
 
 const ago = (when) => {
   const ms = Date.now() - (typeof when === "number" ? when : Date.parse(when));
@@ -43,153 +47,29 @@ const ago = (when) => {
   const h = Math.floor(ms / 3600000);
   return h >= 48 ? `${Math.floor(h / 24)} days ago` : h >= 1 ? `${h} h ago` : `${Math.max(1, Math.floor(ms / 60000))} min ago`;
 };
-const TERMINAL = new Set(["completed", "completed_with_warnings", "failed", "cancelled", "error"]);
 
-export default function RouteCatalogScan({ plan, scanPlan, credentialKey, scans, setScans, onScanned, onCheckChannels = null, checkStatus = null, hasSelections = false, embedded = false }) {
+export default function RouteCatalogScan({ plan, scanPlan, credentialKey, onScanned, onCheckChannels = null, checkStatus = null, hasSelections = false, embedded = false }) {
   const cred = useSourceCredential(credentialKey, "scan");
   const [error, setError] = useState("");
   const [auto, setAuto] = useState(() => autoScanAllowed.get(plan.id) === true);
-  const runRef = useRef({ stop: false, jobs: [], active: false, queue: [], current: null, done: [], prev: {} });
-  const [queueView, setQueueView] = useState({ done: [], current: null, pending: [] });
-  const running = Object.values(scans).some((s) => s.state === "running" || s.state === "queued") || Boolean(queueView.current);
+  // Owner finding U09: one serial queue per plan, in minor order; queued minors can be cancelled before they start;
+  // Stop uses the existing job stop for the running minor and drops the rest of the queue.
+  const { scans, queueView } = useRouteScanSession(plan.id);
+  useRouteScanCompleted(plan.id, onScanned);
+  const running = Object.values(scans).some(isScanBusy) || Boolean(queueView.current);
+  const stopping = Object.values(scans).some((s) => s.state === "stopping");
   const checking = scanPlan.some((e) => e.checking);
   const toScan = scanPlan.filter((e) => !e.cached && !e.checking);
 
-  const setScan = useCallback((minor, patch) => setScans((all) => ({ ...all, [minor]: { ...(all[minor] || {}), ...patch } })), [setScans]);
-
-  const scanOne = useCallback(async (entry) => {
-    setScan(entry.minor, { state: "running", message: "Starting…", progress: 0, catalogs: {} });
-    let jobs;
-    try {
-      // A partly scanned minor retries only its missing catalogs; the server attaches to any scan of
-      // the same catalog already running instead of starting another.
-      const subset = entry.partial && entry.missingCatalogs?.length && entry.missingCatalogs.length < CATALOG_KINDS.length ? { catalogs: entry.missingCatalogs } : {};
-      const body = { catalogMinor: entry.minor, ...subset, ...(entry.profileId ? { profileId: entry.profileId } : {}), ...(cred.mounted ? { rhAuthSource: "mounted" } : { rhAuthSource: "inline", pullSecret: cred.secret }) };
-      jobs = (await startCatalogScan(body)).jobs || {};
-    } catch (err) {
-      setScan(entry.minor, { state: "failed", message: String(err.message || err) });
-      return;
-    }
-    runRef.current.jobs = Object.values(jobs);
-    const started = Date.now();
-    const done = {};
-    while (true) {
-      if (runRef.current.stop) {
-        await Promise.all(Object.values(jobs).filter((id) => !done[id]).map((id) => stopJob(id).catch(() => {})));
-        setScan(entry.minor, { state: "cancelled", message: "Stopped." });
-        return;
-      }
-      if (Date.now() - started > scanTiming.jobTimeoutMs) {
-        await Promise.all(Object.values(jobs).filter((id) => !done[id]).map((id) => stopJob(id).catch(() => {})));
-        setScan(entry.minor, { state: "timeout", message: `No result within ${Math.round(scanTiming.jobTimeoutMs / 60000)} minutes.` });
-        return;
-      }
-      const catalogs = {};
-      for (const [kind, id] of Object.entries(jobs)) {
-        try {
-          const j = done[id] || await fetchJob(id);
-          if (TERMINAL.has(j.status)) done[id] = j;
-          catalogs[kind] = { status: j.status, progress: j.progress ?? null, message: j.message || "" };
-        } catch (err) {
-          done[id] = { status: "failed", message: String(err.message || err) };
-          catalogs[kind] = { status: "failed", progress: null, message: String(err.message || err) };
-        }
-      }
-      const vals = Object.values(catalogs);
-      const progress = vals.length ? Math.round(vals.reduce((n, c) => n + (TERMINAL.has(c.status) ? 100 : Number(c.progress) || 0), 0) / vals.length) : 0;
-      if (vals.length && vals.every((c) => TERMINAL.has(c.status))) {
-        const failed = vals.filter((c) => !c.status.startsWith("completed"));
-        setScan(entry.minor, failed.length
-          ? { state: "failed", catalogs, progress: 100, message: `${failed.length} catalog(s) did not finish: ${Object.entries(catalogs).filter(([, c]) => !c.status.startsWith("completed")).map(([k, c]) => `${catalogKindLabel(k)} (${c.message || c.status})`).join("; ")}` }
-          : { state: "completed", catalogs, progress: 100, message: "Scanned." });
-        await onScanned(entry.minor);
-        return;
-      }
-      setScan(entry.minor, { state: "running", catalogs, progress, message: `Scanning… ${progress}%` });
-      await new Promise((r) => setTimeout(r, scanTiming.pollMs));
-    }
-  }, [cred.mounted, cred.secret, onScanned, setScan]);
-
-  // Owner finding U09: one serial queue per panel. A request made while a scan runs is QUEUED (never refused and
-  // never run in parallel); the queue runs in minor order (4.20 → 4.21 → 4.22); a queued minor can be cancelled
-  // before it starts (its previous state, including cached results, is restored); Stop uses the existing job stop
-  // (POST /api/jobs/:id/stop) for the running minor and drops the rest of the queue.
-  const scanOneRef = useRef(scanOne);
-  scanOneRef.current = scanOne;
-  const syncQueue = useCallback(() => {
-    const r = runRef.current;
-    setQueueView({ done: [...r.done], current: r.current, pending: r.queue.map((q) => q.minor) });
-  }, []);
-  const restore = useCallback((minor) => {
-    const r = runRef.current;
-    const prev = r.prev[minor];
-    delete r.prev[minor];
-    setScans((all) => { const next = { ...all }; if (prev) next[minor] = prev; else delete next[minor]; return next; });
-  }, [setScans]);
-
-  const drain = useCallback(async () => {
-    const r = runRef.current;
-    r.active = true;
-    try {
-      while (r.queue.length) {
-        const e = r.queue.shift();
-        r.current = e.minor;
-        r.stop = false;
-        delete r.prev[e.minor];
-        syncQueue();
-        await scanOneRef.current(e); // one minor at a time; a failure is recorded and the next minor still runs
-        r.done.push(e.minor);
-        r.current = null;
-        syncQueue();
-      }
-    } finally {
-      r.active = false;
-      r.current = null;
-      r.stop = false;
-      syncQueue();
-    }
-  }, [syncQueue]);
-
-  const run = useCallback((entries) => {
+  const run = (entries) => {
     if (!entries.length) return;
     setError("");
     if (!cred.usable) { setError("Enter the Red Hat pull secret for this plan first."); return; }
-    const r = runRef.current;
-    // A minor already running or queued is not added again (StrictMode double effect, double click,
-    // automatic + manual): the same catalogs are never downloaded twice.
-    const fresh = entries.filter((e) => e.minor !== r.current && !r.queue.some((q) => q.minor === e.minor));
-    if (!fresh.length) return;
-    if (!r.active) r.done = [];
-    for (const e of fresh) {
-      r.prev[e.minor] = scans[e.minor];
-      setScan(e.minor, { state: "queued", message: "Waiting", progress: 0, catalogs: {} });
-    }
-    r.queue = [...r.queue, ...fresh].sort((a, b) => compareVersions(a.minor, b.minor));
-    syncQueue();
-    if (!r.active) drain();
-  }, [cred.usable, drain, scans, setScan, syncQueue]);
-
-  const cancelQueued = (minor) => {
-    const r = runRef.current;
-    const before = r.queue.length;
-    r.queue = r.queue.filter((q) => q.minor !== minor);
-    if (r.queue.length !== before) restore(minor);
-    syncQueue();
+    runRouteScans(plan.id, credentialKey, entries);
   };
-  const cancelAllQueued = () => {
-    const r = runRef.current;
-    const dropped = r.queue.map((q) => q.minor);
-    r.queue = [];
-    for (const m of dropped) restore(m);
-    syncQueue();
-  };
-  const stopAll = () => {
-    const r = runRef.current;
-    for (const q of r.queue) { delete r.prev[q.minor]; setScan(q.minor, { state: "cancelled", message: "Not started (stopped)." }); }
-    r.queue = [];
-    r.stop = true;
-    syncQueue();
-  };
+  const cancelQueued = (minor) => cancelQueuedRouteScan(plan.id, minor);
+  const cancelAllQueued = () => cancelAllQueuedRouteScans(plan.id);
+  const stopAll = () => stopRouteScans(plan.id);
 
   // Opt-in only: scan catalogs of new stages automatically for this plan in this session.
   const autoKey = toScan.map((e) => e.minor).join(",");
@@ -210,6 +90,10 @@ export default function RouteCatalogScan({ plan, scanPlan, credentialKey, scans,
   const stateText = (e) => {
     const s = scans[e.minor];
     const kept = e.cached ? `results scanned ${ago(e.scannedAt)}` : "";
+    // DOC-231: Stop's outcome comes from the server's job statuses (routeScanSession.js), never assumed.
+    if (s?.state === "stopping") return e.cached ? `Stopping… waiting for the server to confirm — the ${kept} stay in use` : "Stopping… waiting for the server to confirm";
+    if (s?.state === "stop-unconfirmed") return e.cached ? `${s.message} Still using the ${kept}.` : s.message;
+    if (s?.state === "skipped") return e.cached ? `${s.message}. Not refreshed: still using the ${kept}.` : s.message;
     if (s?.state === "running") return e.cached ? `Refreshing… ${s.progress ?? 0}% — the ${kept} stay in use until this scan succeeds` : `Scanning… ${s.progress ?? 0}%`;
     if (s?.state === "queued") return e.cached ? `Queued for refresh — the ${kept} stay in use until the refresh succeeds` : "Waiting to start";
     if (s?.state === "failed" || s?.state === "timeout") return e.cached ? `Refresh failed: ${s.message} — not refreshed: still using the ${kept}` : `Failed: ${s.message}`;
@@ -226,6 +110,7 @@ export default function RouteCatalogScan({ plan, scanPlan, credentialKey, scans,
     if (s?.state === "completed") return "Scanned";
     if (s?.state === "failed" || s?.state === "timeout") return cached ? "Failed — previous results kept" : "Failed";
     if (s?.state === "cancelled") return "Stopped";
+    if (s?.state === "stop-unconfirmed") return "Stop not confirmed";
     return "Finished";
   };
   const inQueue = (minor) => queueView.current === minor || queueView.pending.includes(minor);
@@ -234,7 +119,7 @@ export default function RouteCatalogScan({ plan, scanPlan, credentialKey, scans,
   const showQueue = Boolean(queueView.current || queueView.pending.length || queueView.done.length);
   const stateToken = (e) => {
     const s = scans[e.minor]?.state;
-    return s === "running" || s === "queued" ? "PENDING" : s === "failed" || s === "timeout" || (!e.cached && e.emptyCatalogs?.length) ? "WARNING" : e.cached ? "VERIFIED" : "NOT_CHECKED";
+    return s === "running" || s === "queued" || s === "stopping" ? "PENDING" : s === "failed" || s === "timeout" || s === "stop-unconfirmed" || (!e.cached && e.emptyCatalogs?.length) ? "WARNING" : e.cached ? "VERIFIED" : "NOT_CHECKED";
   };
 
   // Embedded (v2.3.0 consolidation): the Content step's "Catalog data and pull secret" panel; no card
@@ -270,7 +155,7 @@ export default function RouteCatalogScan({ plan, scanPlan, credentialKey, scans,
               <summary>Catalog images</summary>
               <ul>
                 {CATALOG_KINDS.map((k) => (
-                  <li key={k}><code>{e.catalogs[k]}</code>{scans[e.minor]?.catalogs?.[k] ? <span className="subtle"> — {scans[e.minor].catalogs[k].status}{scans[e.minor].catalogs[k].progress != null && !TERMINAL.has(scans[e.minor].catalogs[k].status) ? ` ${scans[e.minor].catalogs[k].progress}%` : ""}</span> : null}</li>
+                  <li key={k}><code>{e.catalogs[k]}</code>{scans[e.minor]?.catalogs?.[k] ? <span className="subtle"> — {jobStatusText(scans[e.minor].catalogs[k], { stopping: scans[e.minor].state === "stopping" })}</span> : null}</li>
                 ))}
               </ul>
             </details>
@@ -303,7 +188,7 @@ export default function RouteCatalogScan({ plan, scanPlan, credentialKey, scans,
           </Button>
         ) : (
           <>
-            <Button variant="destructive" onClick={stopAll} title="Stops the running scan's jobs on the server and drops every queued minor.">Stop scanning</Button>
+            <Button variant="destructive" onClick={stopAll} disabled={stopping} title="Stops the running scan's jobs on the server and drops every queued minor.">{stopping ? "Stopping…" : "Stop scanning"}</Button>
             {queueView.pending.length ? <Button variant="secondary" onClick={cancelAllQueued}>{`Cancel queued scans (${queueView.pending.length})`}</Button> : null}
           </>
         )}

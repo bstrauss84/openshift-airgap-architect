@@ -16,6 +16,13 @@
  */
 import { catalogImagesForMinor } from "../shared/operatorMinorReconciliation.js";
 
+/**
+ * Scan states during which a minor's scan is still in progress (DOC-231): running, queued, or "stopping" (Stop was
+ * clicked and the server has not yet confirmed that every job reached a final state).
+ */
+export const SCAN_BUSY_STATES = new Set(["running", "queued", "stopping"]);
+export const isScanBusy = (scan) => SCAN_BUSY_STATES.has(scan?.state);
+
 export const CATALOG_KINDS = ["redhat", "certified", "community"];
 const KIND_LABEL = { redhat: "Red Hat", certified: "Certified", community: "Community" };
 export const catalogKindLabel = (k) => KIND_LABEL[k] || k;
@@ -140,7 +147,7 @@ export function cellEvidence(op, minor, status, scan, details = null, ctx = {}) 
   const at = scannedAt(status);
   // A refresh of a minor that already has usable cached results keeps using them until the new scan succeeds
   // (owner finding U09): only a minor with nothing cached shows "scanning".
-  if ((scan?.state === "running" || scan?.state === "queued") && !at) return { ...base, state: "PENDING", mark: "…", label: "scanning", detail: `The ${minor} catalogs are being scanned.` };
+  if (isScanBusy(scan) && !at) return { ...base, state: "PENDING", mark: "…", label: "scanning", detail: `The ${minor} catalogs are being scanned.` };
   if (!at && !scanDef) {
     if (scan?.state === "failed" || scan?.state === "timeout") return { ...base, state: "WARNING", mark: "!", label: "scan failed", detail: `The last scan of the ${minor} catalogs did not finish (${scan.message || scan.state}). ${ch ? `Channel ${ch} is the selection, not confirmed for this stage.` : ""}`.trim() };
     return { ...base, state: "NOT_CHECKED", mark: "○", label: "not scanned", detail: `The ${minor} catalogs have not been scanned. ${ch ? `Channel ${ch} is the selection, not confirmed for this stage.` : "No channel chosen yet."}`.trim() };

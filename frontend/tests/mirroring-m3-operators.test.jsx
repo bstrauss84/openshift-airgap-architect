@@ -237,9 +237,13 @@ describe("scan lifecycle and stale-result isolation", () => {
     fireEvent.click(await screen.findByRole("button", { name: /Scan catalogs/ }));
     await screen.findByRole("button", { name: "Stop scan" });
     for (const j of Object.values(fake.jobs)) j.status = "completed"; // finished server-side, results not yet read
+    fake.cache["4.21"] = cat("4.21"); // its results exist on the server, so "applies nothing" is a real check
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Stop scan" })); });
     expect(fake.stops).toHaveLength(3); // all answered 404 "not running"
-    expect(screen.getByText(/was stopped\. Nothing from it will be applied/)).toBeTruthy();
+    // v2.4.0: the notice now says what really happened (the scan had finished), instead of claiming a stop; the
+    // v2.2.0 rule this test guards is unchanged — nothing from it is applied.
+    expect(await screen.findByText(/had already finished when Stop arrived\. Nothing from it will be applied/)).toBeTruthy();
+    expect(screen.queryByText("Web Terminal")).toBeNull();
   });
 
   it("repeated scan requests for the same minor start one scan", async () => {

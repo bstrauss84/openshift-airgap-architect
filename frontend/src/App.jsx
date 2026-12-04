@@ -1636,6 +1636,15 @@ metadata:
           />
         </ErrorBoundary>
         <div className="content">
+          {/* v2.4.0: Install's workflow heading (name + purpose), at the top of the content column beside the sidebar
+              (owner choice, 2026-12-04, after comparing it with a full-width band). Outside <main>, so the step's own
+              sticky header, scrolling and scroll memory are unchanged. Not shown on the landing page. */}
+          <div className="workspace-header">
+            <div className="step-header-main">
+              <h2>Install</h2>
+              <p className="subtle">Plan and generate the configuration and assets for a disconnected OpenShift installation.</p>
+            </div>
+          </div>
           {blockedMessage ? (
             <div className="blocked-banner" role="alert">
               <span>{blockedMessage}</span>
