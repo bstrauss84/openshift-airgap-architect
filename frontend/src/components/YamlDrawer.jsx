@@ -301,7 +301,7 @@ export default function YamlDrawer({
           <h3 style={{ margin: 0, fontSize: '0.875rem', fontWeight: 600 }}>{filename}</h3>
           <button
             type="button"
-            className="ghost small"
+            className="ghost mini"
             onClick={() => downloadFile(filename)}
             /* Fail closed, per document: while THIS artifact failed to
                generate, its content describes a state the user has moved away
@@ -386,7 +386,7 @@ metadata:
               <h3 style={{ margin: 0, fontSize: '0.875rem', fontWeight: 600 }}>install-config.yaml</h3>
               <button
                 type="button"
-                className="ghost small"
+                className="ghost mini"
                 onClick={() => downloadFile('install-config.yaml')}
                 disabled={!installContent || !!installError || loading}
               >
@@ -443,7 +443,7 @@ metadata:
               <h3 style={{ margin: 0, fontSize: '0.875rem', fontWeight: 600 }}>agent-config.yaml</h3>
               <button
                 type="button"
-                className="ghost small"
+                className="ghost mini"
                 onClick={() => downloadFile('agent-config.yaml')}
                 disabled={!agentContent || !!agentError || loading}
               >
@@ -511,7 +511,7 @@ metadata:
           </div>
           <button
             type="button"
-            className="ghost small"
+            className="ghost mini"
             onClick={() => downloadFile('imageset-config.yaml')}
             disabled={!content || !!paneError || loading || Boolean(draftNotice)}
             title={draftNotice ? 'A draft cannot be downloaded: resolve the blockers first.' : undefined}

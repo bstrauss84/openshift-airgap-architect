@@ -213,7 +213,7 @@ const MirroringShell = ({ onExit, onReturnToUpgrade = null }) => {
           return (
             <li key={`${b.path}:${b.code || ""}`}>
               {b.message}{" "}
-              {where ? <button type="button" className="ghost small" onClick={() => goToBlocker(b)}>{where.label}</button> : null}
+              {where ? <button type="button" className="ghost mini" onClick={() => goToBlocker(b)}>{where.label}</button> : null}
             </li>
           );
         })}

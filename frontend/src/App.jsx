@@ -307,7 +307,7 @@ export const VersionSupportGate = ({ children, onOpenMirroring }) => {
           <p>
             <strong>Recovery options:</strong>
           </p>
-          <div style={{ display: 'flex', gap: '1rem', marginTop: '1rem' }}>
+          <div className="actions">
             <button
               type="button"
               className="primary"
@@ -1533,7 +1533,7 @@ metadata:
           <p>
             Please upgrade to the latest version of this tool, or start a new configuration.
           </p>
-          <div style={{ display: "flex", gap: "1rem", marginTop: "1.5rem" }}>
+          <div className="actions">
             <button
               type="button"
               className="primary"

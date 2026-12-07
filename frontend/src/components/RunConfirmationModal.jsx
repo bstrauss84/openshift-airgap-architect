@@ -96,7 +96,7 @@ function RunConfirmationModal({ isOpen, onClose, onConfirm, config }) {
               Confirm oc-mirror Run
             </h2>
             {dryRun && (
-              <p style={{ margin: "8px 0 0", color: "var(--color-info, #3b82f6)", fontSize: "14px", fontWeight: 500 }}>
+              <p style={{ margin: "8px 0 0", color: "#3b82f6", fontSize: "14px", fontWeight: 500 }}>
                 🔍 Dry run mode — no images will be transferred
               </p>
             )}
@@ -203,8 +203,8 @@ function RunConfirmationModal({ isOpen, onClose, onConfirm, config }) {
                 style={{
                   marginTop: "20px",
                   padding: "12px 16px",
-                  background: "var(--color-warning-bg, rgba(245, 158, 11, 0.1))",
-                  border: "1px solid var(--color-warning, #b87800)",
+                  background: "rgba(245, 158, 11, 0.1)",
+                  border: "1px solid #b87800",
                   borderRadius: "6px",
                   fontSize: "14px",
                   lineHeight: 1.6,
@@ -217,7 +217,7 @@ function RunConfirmationModal({ isOpen, onClose, onConfirm, config }) {
             )}
           </div>
 
-          <div className="run-confirmation-modal-footer" style={{ display: "flex", justifyContent: "flex-end", gap: "12px" }}>
+          <div className="run-confirmation-modal-footer">
             <Button variant="ghost" onClick={onClose}>
               Cancel
             </Button>

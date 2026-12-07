@@ -285,7 +285,7 @@ const ProfileWorkspace = ({ profile, onEditContent, onDelete, onProfileChanged, 
         <h3 id="mirroring-profile-heading">{profile.name}</h3>
         <p className="card-subtitle mirroring-card-subtitle">{contentLabel(c)}</p>
         <div className="card-body">
-          <p className={`mirroring-status mirroring-status-${status.key}`} role="status">
+          <p className="mirroring-status" role="status">
             <strong>Status: {status.label}.</strong> {status.detail}
           </p>
           {received ? <ReceivedOrigin profile={profile} /> : (

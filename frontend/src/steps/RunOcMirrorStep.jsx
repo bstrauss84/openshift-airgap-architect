@@ -483,9 +483,9 @@ export default function RunOcMirrorStep({ onNavigateToOperations } = {}) {
           borderRadius: 4,
           fontSize: "0.8125rem",
           lineHeight: 1.4,
-          background: isBlocker ? "var(--color-danger-bg, rgba(220, 38, 38, 0.1))" : "var(--color-warning-bg, rgba(245, 158, 11, 0.1))",
-          color: isBlocker ? "var(--color-danger, #dc2626)" : "var(--color-warning, #b87800)",
-          border: `1px solid ${isBlocker ? "var(--color-danger, #dc2626)" : "var(--color-warning, #b87800)"}`
+          background: isBlocker ? "rgba(220, 38, 38, 0.1)" : "rgba(245, 158, 11, 0.1)",
+          color: isBlocker ? "var(--color-danger, #dc2626)" : "#b87800",
+          border: `1px solid ${isBlocker ? "var(--color-danger, #dc2626)" : "#b87800"}`
         }}
       >
         {isBlocker ? "⚠️ " : "⚠ "}{error.message}
@@ -1561,7 +1561,7 @@ To rebuild a smaller update archive from a known date, for example after an earl
                   <p className="note subtle" style={{ marginTop: "0.75rem" }}>✓ Preflight passed. Ready to run oc-mirror.</p>
                 ) : null}
                 {preflightResult.ok && preflightResult.warnings?.length > 0 ? (
-                  <p className="note" style={{ marginTop: "0.75rem", color: "var(--color-warning, #b87800)" }}>
+                  <p className="note" style={{ marginTop: "0.75rem", color: "#b87800" }}>
                     ⚠ Preflight passed with warnings. Review warnings above before proceeding.
                   </p>
                 ) : null}
@@ -1575,7 +1575,7 @@ To rebuild a smaller update archive from a known date, for example after an earl
                 <p>
                   <strong>Status:</strong>{" "}
                   {lastRunJob.status === "completed_with_warnings" ? (
-                    <span style={{ color: "var(--color-warning, #b87800)" }}>completed with warnings</span>
+                    <span style={{ color: "#b87800" }}>completed with warnings</span>
                   ) : lastRunJob.status}
                 </p>
                 {meta ? (
@@ -1587,7 +1587,7 @@ To rebuild a smaller update archive from a known date, for example after an earl
                     {meta.operatorResult ? (
                       <p>
                         <strong>Operator images:</strong>{" "}
-                        <span style={{ color: meta.operatorResult.succeeded < meta.operatorResult.total ? "var(--color-warning, #b87800)" : undefined }}>
+                        <span style={{ color: meta.operatorResult.succeeded < meta.operatorResult.total ? "#b87800" : undefined }}>
                           {meta.operatorResult.succeeded} / {meta.operatorResult.total}
                         </span>
                         {meta.operatorResult.succeeded < meta.operatorResult.total ? " — re-run to retry" : ""}
@@ -1643,7 +1643,7 @@ To rebuild a smaller update archive from a known date, for example after an earl
           : meta?.mode === "diskToMirror" ? "Disk to mirror"
           : meta?.mode === "mirrorToMirror" ? "Mirror to mirror"
           : meta?.mode || "Unknown";
-        const titleColor = succeeded ? undefined : partial ? "var(--color-warning, #b87800)" : "var(--color-danger)";
+        const titleColor = succeeded ? undefined : partial ? "#b87800" : "var(--color-danger)";
         const titleText = succeeded ? "oc-mirror completed"
           : partial ? "oc-mirror completed with warnings"
           : job.status === "cancelled" ? "oc-mirror cancelled"
@@ -1667,7 +1667,7 @@ To rebuild a smaller update archive from a known date, for example after an earl
                         <><dt>Release images</dt><dd>{meta.releaseResult.succeeded} / {meta.releaseResult.total}</dd></>
                       )}
                       {meta.operatorResult && (
-                        <><dt>Operator images</dt><dd style={{ color: meta.operatorResult.succeeded < meta.operatorResult.total ? "var(--color-warning, #b87800)" : undefined }}>{meta.operatorResult.succeeded} / {meta.operatorResult.total}</dd></>
+                        <><dt>Operator images</dt><dd style={{ color: meta.operatorResult.succeeded < meta.operatorResult.total ? "#b87800" : undefined }}>{meta.operatorResult.succeeded} / {meta.operatorResult.total}</dd></>
                       )}
                       {meta.archiveDir && <><dt>Archive directory</dt><dd><code>{meta.archiveDir}</code></dd></>}
                       {meta.workspaceDir && <><dt>Workspace directory</dt><dd><code>{meta.workspaceDir}</code></dd></>}
@@ -1820,7 +1820,7 @@ To rebuild a smaller update archive from a known date, for example after an earl
                       color: isClickable ? "inherit" : "var(--text-subtle)",
                       display: "flex", alignItems: "center", gap: 8,
                       borderBottom: "1px solid var(--border-color)",
-                      backgroundColor: isHighlighted ? "var(--bg-highlight)" : "transparent"
+                      backgroundColor: isHighlighted ? "var(--card-bg-subtle)" : "transparent"
                     }}
                     onClick={() => {
                       if (entry.type === "dir") {

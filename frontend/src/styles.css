@@ -38,6 +38,9 @@ body {
   --card-bg: #ffffff;
   --card-bg-subtle: #f9fafb;
   --border-color: #d1d5db;
+  /* v2.4.0 U5a: referenced (often without a fallback) but never defined until now. */
+  --border-subtle: #e5e7eb;
+  --surface-raised: #f5f5f5;
   --text-subtle: #6b7280;
   --text-secondary: #666;
   --color-danger: #c00;
@@ -88,6 +91,8 @@ body[data-theme="dark"] {
   --card-bg: #131e35;
   --card-bg-subtle: #1e293b;
   --border-color: #374151;
+  --border-subtle: #334155;
+  --surface-raised: #1e293b;
   --text-subtle: #94a3b8;
   --text-secondary: #94a3b8;
   --color-danger: #f87171;
@@ -289,8 +294,8 @@ body[data-theme="dark"] .step-item.disabled {
   gap: 8px;
   padding: 8px 12px;
   margin-bottom: 12px;
-  background: var(--warning-bg, #fef3c7);
-  color: var(--warning-fg, #92400e);
+  background: #fef3c7;
+  color: #92400e;
   border-radius: 8px;
   font-size: 0.875rem;
 }
@@ -302,7 +307,7 @@ body[data-theme="dark"] .sidebar-lock-toast {
 
 .tools-drawer-panel {
   background: var(--card-bg, #fff);
-  color: var(--text, #1f2937);
+  color: #1f2937;
   box-shadow: -4px 0 24px rgba(0, 0, 0, 0.15);
 }
 
@@ -313,7 +318,7 @@ body[data-theme="dark"] .tools-drawer-panel {
 }
 
 .tools-drawer-panel .subtle {
-  color: var(--muted, #6b7280);
+  color: var(--text-subtle);
 }
 
 body[data-theme="dark"] .tools-drawer-panel .subtle {
@@ -321,7 +326,7 @@ body[data-theme="dark"] .tools-drawer-panel .subtle {
 }
 
 .tools-drawer-panel .note {
-  color: var(--muted, #6b7280);
+  color: var(--text-subtle);
 }
 
 body[data-theme="dark"] .tools-drawer-panel .note {
@@ -342,7 +347,7 @@ body[data-theme="dark"] .tools-drawer-panel .note {
 
 .tools-drawer-panel .card {
   background: var(--card-bg-subtle, #f9fafb);
-  border: 1px solid var(--card-border, #e5e7eb);
+  border: 1px solid var(--border-subtle);
 }
 
 body[data-theme="dark"] .tools-drawer-panel .card {
@@ -1123,6 +1128,16 @@ body[data-theme="dark"] .sticky-panel {
   color: #b91c1c;
 }
 
+/* v2.4.0 U5a: the pill badges had light colours only. */
+body[data-theme="dark"] .badge {
+  background: rgba(74, 222, 128, 0.15);
+  color: var(--state-verified);
+}
+body[data-theme="dark"] .badge.warning {
+  background: rgba(248, 113, 113, 0.15);
+  color: var(--error-color);
+}
+
 .help-me-choose {
   margin-top: 12px;
 }
@@ -1250,7 +1265,7 @@ body[data-theme="dark"] .sticky-panel {
 
 .read-only-field {
   padding: 8px 12px;
-  background: var(--surface-raised, #f5f5f5);
+  background: var(--surface-raised);
   border-radius: 6px;
   font-size: inherit;
   min-height: 2.25em;
@@ -1512,6 +1527,9 @@ body[data-theme="dark"] .list-item .subtle {
   background: #2563eb;
   color: #fff;
 }
+
+/* v2.4.0 U5a: the run confirmation dialog's action row (was an inline style). */
+.run-confirmation-modal-footer { display: flex; justify-content: flex-end; gap: 12px; }
 
 .actions {
   display: flex;
@@ -3812,7 +3830,7 @@ body[data-theme="dark"] .host-inventory-v2-gather-info-header:hover {
   font-size: 0.8125rem;
   font-weight: 400;
   opacity: 0.85;
-  color: var(--muted, #6b7280);
+  color: var(--text-subtle);
 }
 
 body[data-theme="dark"] .host-inventory-v2-gather-info-expand-label {
@@ -4590,7 +4608,7 @@ body[data-theme="dark"] .host-inventory-v2-compare-badge[data-badge="scenarioOnl
 }
 
 .scenario-header-panel .scenario-header-bar:hover {
-  background: var(--card-hover, #f8fafc);
+  background: #f8fafc;
 }
 
 body[data-theme="dark"] .scenario-header-panel .scenario-header-bar {
@@ -7521,7 +7539,7 @@ body[data-theme="dark"] .selected-card-note {
 
 .mirroring-import-file,
 .mirroring-import-record {
-  border: 1px solid var(--border-subtle, #e5e7eb);
+  border: 1px solid var(--border-subtle);
   border-left-width: 4px;
   border-radius: 8px;
   padding: 10px 12px;
@@ -7595,7 +7613,7 @@ body[data-theme="dark"] .selected-card-note {
 }
 
 .mirroring-import-conflict {
-  border: 1px solid var(--border-subtle, #e5e7eb);
+  border: 1px solid var(--border-subtle);
   border-radius: 8px;
   margin: 8px 0;
   padding: 8px 12px;
@@ -7613,7 +7631,7 @@ body[data-theme="dark"] .selected-card-note {
   padding: 10px;
   border-radius: 6px;
   background: #f8fafc;
-  border: 1px solid var(--border-subtle, #e5e7eb);
+  border: 1px solid var(--border-subtle);
   white-space: pre;
 }
 
@@ -7808,7 +7826,6 @@ body[data-theme="dark"] .mirroring-options-grid input[type="date"] { color-schem
    (flex: 1; min-height: 0 in the .main flex column) was only as tall as the viewport, so the header left after
    one screen. In Mirroring the step grows with its content; .main stays the scroll container. */
 .mirroring-shell .step { flex: 0 0 auto; }
-.mirroring-shell [id] { scroll-margin-top: 96px; }
 .mirroring-view-switch { display: flex; gap: 6px; flex-wrap: wrap; align-self: center; }
 .mirroring-view-switch button[aria-pressed="true"] { font-weight: 700; box-shadow: inset 0 -3px 0 #3b82f6; }
 @media (max-width: 600px) {
@@ -7920,7 +7937,7 @@ body[data-theme="dark"] .mirroring-selected-row.tone-unverified { border-left-co
 .mirroring-tabs { display: flex; gap: 4px; overflow-x: auto; margin: 4px 0 12px; border-bottom: 1px solid var(--border-color, #d1d5db); scrollbar-width: thin; }
 .mirroring-tab { flex: 0 0 auto; background: none; border: none; border-bottom: 3px solid transparent; padding: 8px 14px; font: inherit; color: inherit; cursor: pointer; white-space: nowrap; }
 .mirroring-tab:hover { background: rgba(59, 130, 246, 0.08); }
-.mirroring-tab:focus-visible { outline: 2px solid #3b82f6; outline-offset: -2px; }
+.mirroring-tab:focus-visible { outline: 2px solid var(--btn-focus-ring); outline-offset: -2px; }
 .mirroring-tab.active { font-weight: 700; border-bottom-color: #3b82f6; }
 .mirroring-tab-badge { font-weight: 600; color: #b45309; }
 body[data-theme="dark"] .mirroring-tabs { border-bottom-color: #374151; }
@@ -8765,7 +8782,7 @@ body[data-theme="dark"] .upgrade-simulated-mirror { background: #2a1d05; color: 
 .upgrade-cond-toggle-text label { cursor: pointer; }
 /* Upgrade stepper: a step that may not be entered yet (owner QA delta D01) — same gate as Next. */
 .upgrade-step-tab.is-locked { opacity: 0.55; cursor: not-allowed; }
-.upgrade-lock-notice { margin: 4px 0 0; font-size: 0.875rem; color: var(--text-primary, inherit); }
+.upgrade-lock-notice { margin: 4px 0 0; font-size: 0.875rem; color: inherit; }
 /* Upgrade › Content: catalog scan queue (owner finding U09) — one minor at a time, queued items cancellable. */
 .upgrade-scan-queue-wrap { margin: 0 0 10px; }
 .upgrade-scan-queue-wrap h4 { margin: 0 0 4px; font-size: 0.9rem; }
@@ -8803,7 +8820,7 @@ body[data-theme="dark"] .upgrade-simulated-mirror { background: #2a1d05; color: 
 /* Gate messages live in the footer (owner QA final delta): readable at every width, never under sticky layers. */
 /* v2.4.0 U3: the shared StepFooter (Upgrade, Mirroring) — same values as Upgrade's footer had. */
 .step-footer { flex-wrap: wrap; row-gap: 6px; }
-.step-footer .step-footer-status { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; text-align: right; color: var(--text-primary, inherit); }
+.step-footer .step-footer-status { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; text-align: right; color: inherit; }
 .step-footer .step-footer-status:empty { display: none; }
 @media (max-width: 600px) { .step-footer .step-footer-status { flex-basis: 100%; order: -1; text-align: left; } }
 /* Owner QA final delta: "Include releases with known risks" — one compact row under Target release. */
@@ -8832,7 +8849,7 @@ body[data-theme="dark"] .upgrade-ins-nav { background: #0b1120; }
 .upgrade-ins-nav-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px; }
 .upgrade-ins-nav-item { padding: 4px 10px; border: 1px solid var(--border-color); border-radius: 999px; background: transparent; color: inherit; font-size: 0.8125rem; cursor: pointer; }
 .upgrade-ins-nav-item.active { border-color: var(--accent-path, #2563eb); background: var(--card-bg); font-weight: 700; box-shadow: inset 0 -2px 0 var(--accent-path, #2563eb); }
-.upgrade-ins-nav-item[data-state="done"] { color: var(--success-fg, #166534); }
+.upgrade-ins-nav-item[data-state="done"] { color: #166534; }
 body[data-theme="dark"] .upgrade-ins-nav-item[data-state="done"] { color: #4ade80; }
 .upgrade-ins-nav-moves { display: inline-flex; gap: 6px; }
 .upgrade-method-description { margin: 4px 0 8px; font-size: 0.875rem; }
@@ -8842,7 +8859,7 @@ body[data-theme="dark"] .upgrade-ins-nav-item[data-state="done"] { color: #4ade8
   .upgrade-ins-nav-item { white-space: nowrap; }
   .upgrade-ins-nav-moves { width: 100%; justify-content: space-between; }
 }
-.upgrade-ins-nav-risk { color: var(--warning-fg, #92400e); font-weight: 700; }
+.upgrade-ins-nav-risk { color: #92400e; font-weight: 700; }
 body[data-theme="dark"] .upgrade-ins-nav-risk { color: #fcd34d; }
 /* The Target field spans two columns only so its one-line known-risk row fits; the select itself keeps exactly one
    column's width (half the span minus half the 16px grid gap), like every other select in the form (owner, 2026-12-01). */
