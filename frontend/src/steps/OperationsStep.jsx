@@ -67,6 +67,32 @@ function downloadJsonFile(filename, payload) {
     a.remove();
   }, 60000);
 }
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+/**
+ * The real scope of Install's "Clear" (v2.4.0 retention policy): only finished jobs Install started, never a job a
+ * saved profile, plan or setting still needs, never Mirroring, Upgrade or unclassified jobs. Counts come from the
+ * server's preview of the same policy the deletion uses.
+ */
+const ClearScope = ({ preview }) => {
+  if (!preview) return <p className="modal-copy subtle" role="status">Checking which jobs can be cleared…</p>;
+  if (preview.error || preview.skipped) return <p className="modal-copy subtle" role="status">{preview.skipped || `The jobs that can be cleared could not be determined: ${preview.error}`} Nothing will be cleared.</p>;
+  return (
+    <div className="modal-copy subtle" role="status">
+      <p style={{ marginTop: 0 }}>
+        {preview.eligible > 0
+          ? <>This permanently removes <strong>{plural(preview.eligible, "finished Install job", "finished Install jobs")}</strong> and their logs.</>
+          : <>There are no finished Install jobs that can be cleared.</>}
+      </p>
+      <ul style={{ margin: "0 0 0 1.1rem", padding: 0 }}>
+        {preview.protected > 0 ? <li>{plural(preview.protected, "Install job is", "Install jobs are")} kept because a saved profile, plan or setting still needs {preview.protected === 1 ? "it" : "them"}.</li> : null}
+        {preview.outOfScope > 0 ? <li>{plural(preview.outOfScope, "finished job", "finished jobs")} from Mirroring, Upgrade or an unknown origin {preview.outOfScope === 1 ? "is" : "are"} never cleared here.</li> : null}
+        <li>Running jobs are not affected.</li>
+      </ul>
+    </div>
+  );
+};
+
 const OperationsStep = () => {
   const { state, updateState } = useApp();
   const [jobs, setJobs] = useState([]);
@@ -76,6 +102,8 @@ const OperationsStep = () => {
   const [streamEnded, setStreamEnded] = useState(false);
   const [showClearConfirm, setShowClearConfirm] = useState(false);
   const [clearing, setClearing] = useState(false);
+  // v2.4.0: what "Clear" would actually delete, asked of the server when the dialog opens (never the global count).
+  const [clearPreview, setClearPreview] = useState(null);
   const logPreRef = useRef(null);
   const eventSourceRef = useRef(null);
 
@@ -204,11 +232,22 @@ const OperationsStep = () => {
 
   const completedCount = jobs.filter((j) => TERMINAL_STATUSES.includes(j.status)).length;
 
+  const openClearConfirm = async () => {
+    setClearPreview(null);
+    setShowClearConfirm(true);
+    try {
+      setClearPreview(await apiFetch("/api/jobs/clear-preview"));
+    } catch (err) {
+      setClearPreview({ error: String(err?.message || err) });
+    }
+  };
+
   const clearCompletedJobs = async () => {
     setClearing(true);
     try {
       await apiFetch("/api/jobs?completed=true", { method: "DELETE" });
       setShowClearConfirm(false);
+      setClearPreview(null);
       await loadJobs();
       if (selectedJobId && TERMINAL_STATUSES.includes(jobs.find((j) => j.id === selectedJobId)?.status)) {
         setSelectedJobId(null);
@@ -268,8 +307,8 @@ const OperationsStep = () => {
                 Export operations data
               </button>
               {completedCount > 0 ? (
-                <button type="button" className="ghost" onClick={() => setShowClearConfirm(true)}>
-                  Clear completed jobs
+                <button type="button" className="ghost" onClick={openClearConfirm}>
+                  Clear finished Install jobs…
                 </button>
               ) : null}
             </div>
@@ -360,16 +399,14 @@ const OperationsStep = () => {
       {showClearConfirm ? (
         <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="clear-jobs-title">
           <div className="modal">
-            <h3 id="clear-jobs-title">Clear completed jobs?</h3>
-            <p className="modal-copy subtle">
-              This will permanently remove {completedCount} completed, failed, or cancelled job{completedCount !== 1 ? "s" : ""} from the list. Running jobs are not affected.
-            </p>
+            <h3 id="clear-jobs-title">Clear finished Install jobs?</h3>
+            <ClearScope preview={clearPreview} />
             <div className="actions" style={{ marginTop: "1rem" }}>
-              <button type="button" className="ghost" onClick={() => setShowClearConfirm(false)} disabled={clearing}>
+              <button type="button" className="ghost" onClick={() => { setShowClearConfirm(false); setClearPreview(null); }} disabled={clearing}>
                 Cancel
               </button>
-              <button type="button" className="primary" onClick={clearCompletedJobs} disabled={clearing}>
-                {clearing ? "Clearing…" : "Clear completed jobs"}
+              <button type="button" className="primary" onClick={clearCompletedJobs} disabled={clearing || !(clearPreview?.eligible > 0)}>
+                {clearing ? "Clearing…" : clearPreview?.eligible > 0 ? `Clear ${clearPreview.eligible} job${clearPreview.eligible !== 1 ? "s" : ""}` : "Clear"}
               </button>
             </div>
           </div>

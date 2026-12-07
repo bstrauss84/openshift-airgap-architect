@@ -10,8 +10,11 @@ The application implements automated job cleanup to prevent unbounded database g
 
 Jobs are automatically cleaned up based on two criteria:
 
-1. **Age-based retention**: Jobs older than `JOB_RETENTION_DAYS` are deleted
-2. **Count-based retention**: If total job count exceeds `JOB_MAX_COUNT`, oldest terminal jobs are deleted
+1. **Age-based retention**: unreferenced terminal jobs older than `JOB_RETENTION_DAYS` are deleted
+2. **Count-based retention**: if more than `JOB_MAX_COUNT` unreferenced jobs remain, the oldest unreferenced terminal jobs are deleted
+
+Jobs that something still needs (**protected jobs**, below) are exempt from both limits, so the table may hold more
+than `JOB_MAX_COUNT` jobs. A referenced job is never deleted to meet the count limit.
 
 ### Environment Variables
 
@@ -26,6 +29,18 @@ JOB_MAX_COUNT=100
 ### Cleanup Behavior
 
 - **Running jobs are never deleted** regardless of age or count limits
+- **Protected jobs are never deleted** (v2.4.0). A job row is the only copy of an operation's status, metadata and
+  sanitized log, while Mirroring profiles, transfers, recovery chains and Upgrade plans keep only its id. A job is
+  protected when:
+  - any value in the saved application state equals its id (profile run history, prepared transfers, received
+    origins, recovery chains, an Upgrade plan's last offline transfer, Install's displayed scans);
+  - it is an operation record (not a catalog scan, prefetch, catalog check, Cincinnati refresh or docs update) whose
+    metadata names a Mirroring profile or Upgrade plan that still exists;
+  - a protected job's metadata names it (a transfer's source run, a retry's original, a sequence's stage runs).
+- **Unknown means keep.** If the saved state cannot be read, nothing is deleted (a warning is logged); a job whose
+  metadata cannot be read is kept.
+- Deleting a profile or plan never deletes its history. Its jobs become eligible for normal retention only once
+  nothing else (for example another profile's received origin) still names them.
 - Only terminal state jobs are eligible for cleanup:
   - `completed` - Job finished successfully
   - `failed` - Job encountered an error
@@ -37,15 +52,25 @@ JOB_MAX_COUNT=100
 
 ### Cleanup Logic
 
-1. **Age-based deletion**: Delete terminal jobs where `updated_at < NOW - JOB_RETENTION_DAYS`
-2. **Count-based deletion**: If total jobs > `JOB_MAX_COUNT`, delete oldest terminal jobs until within limit
-3. **Running job protection**: Jobs with `status = 'running'` are excluded from both cleanup passes
+Both passes run in one database transaction that reads the saved state and the job list together.
+
+1. **Age-based deletion**: delete unprotected terminal jobs where `updated_at < NOW - JOB_RETENTION_DAYS`
+2. **Count-based deletion**: if unprotected jobs > `JOB_MAX_COUNT`, delete the oldest unprotected terminal jobs until within limit
+3. **Running job protection**: jobs that are queued or running are excluded from both passes
+
+**Storage implication:** protected history grows with use and has no count limit. It is bounded in practice by the
+records that reference it (a profile keeps at most 50 runs in its history and 20 prepared transfers) and by the
+per-job log cap; operation jobs naming a profile or plan are kept while that profile or plan exists.
 
 ### Manual Cleanup API
 
-DELETE `/api/jobs?completed=true`
+DELETE `/api/jobs?completed=true` (Install Operations, "Clear finished Install jobs…")
 
-Deletes all terminal state jobs immediately (bypasses retention policy).
+Deletes, immediately, only terminal jobs positively identified as Install's (`workflow: "install"`) that are not
+protected. Mirroring, Upgrade, untagged (including pre-v2.4.0) and other jobs are never deleted by it. The response
+reports `{ scope: "install", deleted, protected, outOfScope }`.
+
+GET `/api/jobs/clear-preview` returns the same counts (`eligible` instead of `deleted`) without deleting anything.
 
 ## SQLite VACUUM Strategy
 
@@ -168,7 +193,8 @@ echo $JOB_MAX_COUNT       # Should be 100 (or your custom value)
 **Check job status:**
 ```sql
 SELECT status, COUNT(*) FROM jobs GROUP BY status;
--- Only 'completed', 'failed', 'cancelled' are eligible for cleanup
+-- Only 'completed', 'failed', 'cancelled' are eligible for cleanup, and only when unprotected
+-- (see "Cleanup Behavior": jobs referenced by profiles, plans or other kept jobs are always kept)
 ```
 
 **Check job ages:**
@@ -182,7 +208,7 @@ SELECT id, type, status, updated_at FROM jobs ORDER BY updated_at DESC LIMIT 20;
 **Check job count:**
 ```sql
 SELECT COUNT(*) FROM jobs;
--- Should be <= JOB_MAX_COUNT after cleanup runs
+-- Unprotected jobs should be <= JOB_MAX_COUNT after cleanup runs; protected jobs are not counted
 ```
 
 **Run manual cleanup:**

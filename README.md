@@ -1094,7 +1094,7 @@ The **Operations** tab provides a central view of all background jobs (Cincinnat
 - **Job history** — All jobs (Cincinnati refresh, operator scan, oc-mirror run) are tracked with start/end time, status (running, completed, failed), and elapsed duration.
 - **Live output** — Job output streams in real-time while a job is running. Logs are preserved after completion.
 - **Download logs** — Each job has a **Download Logs** button that downloads a timestamped text file with the job's complete output. Filename format: `{job-type}_{YYYY-MM-DD_HH-MM-SS}.txt` (e.g., `oc-mirror-run_2026-05-08_14-30-45.txt`, `operator-scan_2026-05-08_09-15-22.txt`, `cincinnati-refresh_2026-05-08_08-00-12.txt`).
-- **Clear completed jobs** — Remove finished jobs from the history to reduce clutter. Running jobs cannot be cleared.
+- **Clear finished Install jobs** — Remove finished Install jobs from the history to reduce clutter. The confirmation shows exactly how many will go. Running jobs, jobs from Mirroring or Upgrade, and jobs a saved profile, plan or setting still needs are never cleared.
 - **Pre-lock access** — The Operations tab is accessible before Blueprint lock-in, so you can view Cincinnati refresh logs immediately on first launch.
 
 ### Job types

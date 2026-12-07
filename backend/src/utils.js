@@ -16,6 +16,7 @@ import { db, dataDir } from "./db.js";
 import logger from "./logger.js";
 import { trackTempArtifact, untrackTempArtifact } from "./tempArtifacts.js";
 import { isTerminalJobStatus } from "./jobStatus.js";
+import { planInstallClear, planRetention, parseJobMetadata, DELETABLE_STATUSES } from "./jobRetention.js";
 import { recordJobStart, recordJobComplete, recordJobError, stateOperationsTotal } from "./metrics.js";
 
 const now = () => Date.now();
@@ -218,73 +219,71 @@ const listWorkflowJobSummaries = (workflow, limit = 200) => db
   .prepare("SELECT id, type, status, message, progress, created_at, updated_at, metadata_json FROM jobs WHERE metadata_json LIKE ? ORDER BY created_at DESC LIMIT ?")
   .all(`%"workflow":${JSON.stringify(String(workflow))}%`, limit);
 
-/** Delete jobs in terminal state (completed, failed, cancelled). Returns number deleted. */
-const deleteCompletedJobs = () => {
-  const result = db.prepare("DELETE FROM jobs WHERE status IN ('completed', 'failed', 'cancelled')").run();
-  return result.changes;
+/**
+ * Job deletion goes through ONE retention policy (jobRetention.js, v2.4.0): a job that saved state, an existing
+ * profile or plan, or another kept job still needs is never deleted. The state and the job table are read and the
+ * rows deleted in one synchronous transaction, so no request can add a reference in between. If the saved state
+ * cannot be read, nothing is deleted (`skipped` says why).
+ */
+const retentionInputs = () => {
+  const row = db.prepare("SELECT state_json FROM app_state WHERE id = 'singleton'").get();
+  const state = row ? JSON.parse(row.state_json) : {};
+  const jobs = db.prepare("SELECT id, type, status, updated_at, metadata_json FROM jobs").all()
+    .map((j) => ({ id: j.id, type: j.type, status: j.status, updated_at: j.updated_at, metadata: parseJobMetadata(j.metadata_json) }));
+  return { state, jobs };
+};
+const deleteFinishedJobsById = (ids) => {
+  const del = db.prepare(`DELETE FROM jobs WHERE id = ? AND status IN (${DELETABLE_STATUSES.map(() => "?").join(", ")})`);
+  let n = 0;
+  for (const id of ids) n += del.run(id, ...DELETABLE_STATUSES).changes;
+  return n;
+};
+const unreadable = (err) => ({ skipped: `Nothing was deleted: ${err?.message || "the saved application state could not be read."}` });
+
+/** What Install Operations "Clear completed" would delete now (nothing is deleted). */
+const previewInstallClear = () => {
+  try {
+    const { remove, ...counts } = planInstallClear(retentionInputs());
+    return counts;
+  } catch (err) {
+    return { scope: "install", eligible: 0, protected: 0, outOfScope: 0, ...unreadable(err) };
+  }
 };
 
 /**
- * Delete old jobs based on retention policy.
- * Keeps jobs based on age (days) and max count limits.
- * Does NOT delete running jobs regardless of retention policy.
- *
- * @param {Object} options - Retention policy options
- * @param {number} [options.retentionDays=7] - Keep jobs newer than this many days
- * @param {number} [options.maxCount=100] - Keep at most this many total jobs
- * @returns {Object} - Statistics about deleted jobs
+ * Install Operations "Clear completed": deletes only finished, Install-owned, unprotected jobs.
+ * Returns { scope, deleted, protected, outOfScope } (and `skipped` when nothing could safely be deleted).
  */
-const cleanupOldJobs = (options = {}) => {
+const clearInstallCompletedJobs = db.transaction(() => {
+  let plan;
+  try { plan = planInstallClear(retentionInputs()); } catch (err) { return { scope: "install", deleted: 0, protected: 0, outOfScope: 0, ...unreadable(err) }; }
+  return { scope: "install", deleted: deleteFinishedJobsById(plan.remove), protected: plan.protected, outOfScope: plan.outOfScope };
+});
+
+/**
+ * Retention sweep (startup and daily). Finished, unprotected jobs older than `retentionDays`, then the oldest
+ * finished unprotected jobs while more than `maxCount` unprotected jobs remain. Protected jobs are exempt from both
+ * limits (the table may hold more than `maxCount` jobs). Running and queued jobs are never removed.
+ *
+ * Note on the cutoff: `updated_at` is `INTEGER NOT NULL` (`Date.now()`) and is compared as a number (Tranche 8C fix:
+ * an ISO-string cutoff once made every comparison true and deleted the whole history).
+ *
+ * @param {Object} options
+ * @param {number} [options.retentionDays=7]
+ * @param {number} [options.maxCount=100]
+ * @returns {{deletedByAge:number, deletedByCount:number, totalDeleted:number, protected:number, skipped?:string}}
+ */
+const cleanupOldJobs = db.transaction((options = {}) => {
   const retentionDays = options.retentionDays ?? 7;
   const maxCount = options.maxCount ?? 100;
-
-  // Calculate cutoff timestamp (jobs older than this will be deleted).
-  //
-  // Compared as a NUMBER. `updated_at` is `INTEGER NOT NULL` in every schema
-  // version and is written as `Date.now()`, but this cutoff used to be
-  // converted with `.toISOString()`. SQLite sorts every INTEGER before every
-  // TEXT value, so `updated_at < '<iso string>'` was unconditionally true and
-  // the retention window was never applied: each sweep deleted the operator's
-  // ENTIRE completed/failed/cancelled job history instead of the part older
-  // than `retentionDays`. Found by the Tranche 8C lifecycle probe.
-  const cutoffTime = Date.now() - (retentionDays * 24 * 60 * 60 * 1000);
-
-  // Delete jobs that are:
-  // 1. In terminal state (completed, failed, cancelled)
-  // 2. Older than retention period
-  const ageBasedDelete = db.prepare(
-    `DELETE FROM jobs
-     WHERE status IN ('completed', 'failed', 'cancelled')
-     AND updated_at < ?`
-  ).run(cutoffTime);
-
-  const ageDeleted = ageBasedDelete.changes;
-
-  // Count remaining jobs (including running)
-  const totalJobs = db.prepare("SELECT COUNT(*) AS count FROM jobs").get().count;
-
-  // If still over max count, delete oldest terminal jobs
-  let countDeleted = 0;
-  if (totalJobs > maxCount) {
-    const excess = totalJobs - maxCount;
-    const countBasedDelete = db.prepare(
-      `DELETE FROM jobs
-       WHERE id IN (
-         SELECT id FROM jobs
-         WHERE status IN ('completed', 'failed', 'cancelled')
-         ORDER BY updated_at ASC
-         LIMIT ?
-       )`
-    ).run(excess);
-    countDeleted = countBasedDelete.changes;
+  let plan;
+  try { plan = planRetention({ ...retentionInputs(), now: Date.now(), retentionDays, maxCount }); } catch (err) {
+    return { deletedByAge: 0, deletedByCount: 0, totalDeleted: 0, protected: 0, ...unreadable(err) };
   }
-
-  return {
-    deletedByAge: ageDeleted,
-    deletedByCount: countDeleted,
-    totalDeleted: ageDeleted + countDeleted
-  };
-};
+  const deletedByAge = deleteFinishedJobsById(plan.byAge);
+  const deletedByCount = deleteFinishedJobsById(plan.byCount);
+  return { deletedByAge, deletedByCount, totalDeleted: deletedByAge + deletedByCount, protected: plan.protected };
+});
 
 const getJobsCount = () => {
   const row = db.prepare("SELECT COUNT(*) AS count FROM jobs").get();
@@ -424,7 +423,8 @@ export {
   listJobs,
   listJobsByType,
   listWorkflowJobSummaries,
-  deleteCompletedJobs,
+  previewInstallClear,
+  clearInstallCompletedJobs,
   cleanupOldJobs,
   getJobsCount,
   markStaleJobs,

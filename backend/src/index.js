@@ -45,7 +45,8 @@ import {
   listJobsByType,
   listWorkflowJobSummaries,
   redactJobOutputForStorage,
-  deleteCompletedJobs,
+  previewInstallClear,
+  clearInstallCompletedJobs,
   cleanupOldJobs,
   getJobsCount,
   writeTempAuth,
@@ -2104,10 +2105,13 @@ app.post("/api/operators/scan", validateBody(operatorScanSchema), async (req, re
   }
   const releaseScanAuth = createSharedAuthRelease(tempAuthFile, catalogsToScan.length);
   // Mirroring scans are listed in Mirroring Operations; the three catalog jobs of
-  // one request share a scanId. Install scans carry no workflow tag (unchanged).
+  // one request share a scanId. Install scans — the only requests that take the
+  // minor from Install's own state (no catalogMinor) — are tagged "install" (v2.4.0),
+  // so Install's "Clear completed" can identify them. Explicit-minor scans without a
+  // profile (Upgrade route scans) stay untagged: never assumed to be Install's.
   const scanMetadata = requested.explicit && req.body?.profileId
     ? { workflow: "mirroring", profileId: req.body.profileId, scanId: nanoid(), authSource: mirroringAuth || (tempAuthFile ? "inline" : "mounted") }
-    : null;
+    : (!requested.explicit ? { workflow: "install" } : null);
   for (const catalog of catalogsToScan) {
     const jobId = runScanJob({
       metadata: scanMetadata,
@@ -2226,10 +2230,21 @@ app.get("/api/jobs/count", (req, res) => {
   res.json({ count: getJobsCount() });
 });
 
+/**
+ * Install Operations "Clear completed" (v2.4.0 retention policy, jobRetention.js): only finished jobs positively
+ * identified as Install's, never one that a profile, plan, transfer, recovery chain or kept job still needs; other
+ * workflows' and unclassified (legacy) jobs are out of scope. The preview returns the same counts without deleting.
+ */
+app.get("/api/jobs/clear-preview", (req, res) => {
+  res.json(previewInstallClear());
+});
+
 app.delete("/api/jobs", (req, res) => {
   const completedOnly = req.query.completed === "true" || req.query.completed === "1";
-  const deleted = completedOnly ? deleteCompletedJobs() : 0;
-  res.json({ deleted });
+  if (!completedOnly) return res.json({ scope: "install", deleted: 0, protected: 0, outOfScope: 0 });
+  const result = clearInstallCompletedJobs();
+  if (result.skipped) logger.warn({ tag: "job_clear", skipped: result.skipped }, "Clear completed deleted nothing");
+  res.json(result);
 });
 
 app.get("/api/jobs/:id", (req, res) => {
@@ -8440,7 +8455,8 @@ if (process.env.NODE_ENV !== "test") {
     global.startupCleanupTimeout = setTimeout(() => {
       try {
         const result = cleanupOldJobs({ retentionDays, maxCount: maxJobCount });
-        if (result.totalDeleted > 0) {
+        if (result.skipped) logger.warn({ tag: "job_cleanup", ...result, retentionDays, maxJobCount }, "Job cleanup deleted nothing: saved state unreadable");
+        else if (result.totalDeleted > 0) {
           logger.info({ tag: "job_cleanup", ...result, retentionDays, maxJobCount }, "Job cleanup completed on startup");
         }
       } catch (err) {
@@ -8452,7 +8468,8 @@ if (process.env.NODE_ENV !== "test") {
     global.cleanupInterval = setInterval(() => {
       try {
         const result = cleanupOldJobs({ retentionDays, maxCount: maxJobCount });
-        if (result.totalDeleted > 0) {
+        if (result.skipped) logger.warn({ tag: "job_cleanup", ...result, retentionDays, maxJobCount }, "Job cleanup deleted nothing: saved state unreadable");
+        else if (result.totalDeleted > 0) {
           logger.info({ tag: "job_cleanup", ...result, retentionDays, maxJobCount }, "Scheduled job cleanup completed");
         }
       } catch (err) {
