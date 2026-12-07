@@ -198,6 +198,11 @@ body[data-theme="dark"] .skip-link {
   flex-direction: column;
   padding: 24px 16px;
   transition: width 0.2s ease;
+  /* Scrolls on its own when the step list is taller than the window. Before, it overflowed the clipped .app: the last
+     steps were out of reach, and focusing one (Tab) scrolled .app itself, pushing the workflow heading under the
+     branding header and opening a band below the footer (v2.4.0 owner QA). */
+  min-height: 0;
+  overflow-y: auto;
 }
 
 body[data-theme="dark"] .sidebar {
@@ -591,6 +596,11 @@ body[data-theme="dark"] .app-header {
   overflow-x: hidden;
   /* Avoid large scroll jumps when conditional blocks (e.g. FIPS note) change height */
   overflow-anchor: none;
+  /* The containing block for absolutely positioned content (screen-reader-only text, overlays). Without it they took
+     .app-shell as their containing block, escaped this scroller's clipping and made the document taller than the
+     window; any scrollIntoView() then scrolled the whole page (body's overflow: hidden stops only the user), pushing
+     the workflow heading under the branding header and leaving an empty band below the footer (v2.4.0 owner QA). */
+  position: relative;
 }
 
 .main-layout {
