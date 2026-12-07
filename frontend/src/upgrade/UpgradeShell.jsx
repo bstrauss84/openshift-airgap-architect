@@ -44,6 +44,7 @@ import PathActions from "../components/PathActions.jsx";
 import { browseStorage } from "../mirroring/mirroringApi.js";
 import { endRouteScanSession } from "./routeScanSession.js";
 import { stickyOffset } from "../shared/stickyOffset.js";
+import StepFooter from "../components/StepFooter.jsx";
 
 const TAB_KEY = "oaa.upgrade.step.v2";
 // v2.3.0 minimalist redesign: four phases. "Carry across" did no work of its own; its two jobs (package
@@ -133,36 +134,19 @@ export function StepNav({ plan, tab, onGo, onExit, notice = "" }) {
   const prev = i > 0 ? steps[i - 1] : null;
   const next = i < steps.length - 1 ? steps[i + 1] : null;
   const blocker = next ? lockedSteps(plan)[next[0]] || null : null;
-  // U1-b (v2.4.0): keyboard focus stays in the footer. Next activated into the last step (which has no Next) or into a
-  // step whose own Next is blocked used to leave focus on a removed or disabled button, so it fell to the page. Focus
-  // then moves to Back; the status line still announces why Next is not available. Visuals are unchanged.
-  const footerRef = useRef(null);
-  const backRef = useRef(null);
-  const advancedFromNext = useRef(false);
-  useLayoutEffect(() => {
-    if (!advancedFromNext.current) return;
-    advancedFromNext.current = false;
-    const active = document.activeElement;
-    const footer = footerRef.current;
-    if (active && active !== document.body && active.isConnected && !footer?.contains(active)) return; // focus went elsewhere on purpose
-    if (active && footer?.contains(active) && !active.disabled) return; // still on a usable footer control
-    backRef.current?.focus({ preventScroll: true });
-  });
-  const goNext = (e) => {
-    // Only when the button itself had focus (keyboard, or a click that focused it): never steal focus otherwise.
-    advancedFromNext.current = document.activeElement === e.currentTarget;
-    onGo(next[0]);
-  };
+  // The footer itself (status line, refused Next, DOC-232 focus rule) is the shared StepFooter (v2.4.0 U3); which
+  // steps exist and what refuses Next stay here. One place for every gate message (owner QA final delta): a locked
+  // step clicked in the stepper and a refused Next both explain themselves in the always-visible footer.
   return (
-    <footer ref={footerRef} className="footer upgrade-step-footer" aria-label="Step navigation">
-      {prev ? <button ref={backRef} type="button" className="ghost" onClick={() => onGo(prev[0])}>Back</button> : <button ref={backRef} type="button" className="ghost" onClick={onExit}>Return to Home</button>}
-      <div className="footer-spacer" />
-      {/* One place for every gate message (owner QA final delta): a locked step clicked in the stepper and a refused Next
-          both explain themselves here, in the always-visible footer. Under the sticky steps the message used to be
-          covered by the sticky route strip (and by the steps row once the page was scrolled). */}
-      <span className="upgrade-step-blocker" id="upgrade-next-blocker" role="status" aria-live="polite">{notice || blocker || ""}</span>
-      {next ? <button type="button" className="primary" disabled={Boolean(blocker)} aria-describedby={blocker ? "upgrade-next-blocker" : undefined} onClick={goNext}>Next: {next[1]}</button> : null}
-    </footer>
+    <StepFooter
+      className="upgrade-step-footer"
+      statusId="upgrade-next-blocker"
+      back={prev ? { label: "Back", onClick: () => onGo(prev[0]) } : { label: "Return to Home", onClick: onExit }}
+      // The label stays two text nodes ("Next: " + the step), exactly as before the extraction: one combined string is
+      // shaped as a single text run and renders 1/64 px narrower (pixel-compared, U3).
+      next={next ? { label: <>Next: {next[1]}</>, onClick: () => onGo(next[0]), refusedReason: blocker } : null}
+      status={notice || blocker || ""}
+    />
   );
 }
 

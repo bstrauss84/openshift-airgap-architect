@@ -8680,7 +8680,7 @@ body[data-theme="dark"] .upgrade-route-images { border-top-color: #1e293b; }
 .upgrade-image-add input { flex: 1 1 260px; min-width: 0; }
 .upgrade-stage-output { overflow-wrap: anywhere; margin: 4px 0 0; }
 .upgrade-stage-dialog { width: min(1100px, 96vw); }
-.upgrade-step-footer .upgrade-step-blocker { font-size: 0.875rem; }
+.step-footer .step-footer-status { font-size: 0.875rem; }
 .upgrade-matrix-notes-quiet { display: inline-flex; gap: 6px; align-items: center; flex-direction: row; font-size: 0.85rem; }
 /* D02: the Plan route container once shared the .upgrade-path class of the <pre> folder boxes (white-space: pre),
    so no text on the page could wrap. It has its own class now; selects never exceed their column. */
@@ -8801,10 +8801,11 @@ body[data-theme="dark"] .upgrade-simulated-mirror { background: #2a1d05; color: 
 .upgrade-route-scan .upgrade-badge { white-space: normal; overflow-wrap: anywhere; max-width: 100%; text-align: left; border-radius: 8px; }
 .upgrade-plan-list .select-card { width: 100%; box-sizing: border-box; }
 /* Gate messages live in the footer (owner QA final delta): readable at every width, never under sticky layers. */
-.upgrade-step-footer { flex-wrap: wrap; row-gap: 6px; }
-.upgrade-step-footer .upgrade-step-blocker { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; text-align: right; color: var(--text-primary, inherit); }
-.upgrade-step-footer .upgrade-step-blocker:empty { display: none; }
-@media (max-width: 600px) { .upgrade-step-footer .upgrade-step-blocker { flex-basis: 100%; order: -1; text-align: left; } }
+/* v2.4.0 U3: the shared StepFooter (Upgrade, Mirroring) — same values as Upgrade's footer had. */
+.step-footer { flex-wrap: wrap; row-gap: 6px; }
+.step-footer .step-footer-status { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; text-align: right; color: var(--text-primary, inherit); }
+.step-footer .step-footer-status:empty { display: none; }
+@media (max-width: 600px) { .step-footer .step-footer-status { flex-basis: 100%; order: -1; text-align: left; } }
 /* Owner QA final delta: "Include releases with known risks" — one compact row under Target release. */
 .upgrade-cond-row { display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; row-gap: 2px; margin-top: 6px; }
 .upgrade-cond-row .switch-control { flex: 0 0 auto; }
