@@ -63,19 +63,27 @@ const LandingPage = ({ hasProgress, installStatus = null, onStartInstall, onStar
       </div>
       <div className="landing-cards">
         <div className="landing-card-wrap">
-          {/* Two separate actions in the card's own footer bar (owner correction): the card body is not a
-              button, so the actions never nest inside one another. */}
+          {/* The upper part of the card is one button that opens Install exactly like the footer's primary action
+              (same handler: resume where you left off, or Blueprint when nothing has started) — navigation only,
+              never a reset (owner, 2026-12-07). The footer actions are its siblings, not its children, and sit
+              below it in normal flow: no nested buttons and no overlapping click targets. Button content must be
+              phrasing content, so the card text uses spans styled as before; the heading is kept, visually hidden,
+              outside the button. */}
           <div className="landing-card landing-card-install" role="group" aria-labelledby="landing-install-title">
+            {/* The card's heading for screen-reader heading navigation; it cannot sit inside the button. */}
+            <h2 className="sr-only" id="landing-install-title">Install</h2>
             <div className="landing-card-inner">
-              <div className="landing-card-top">
-                <h2 className="landing-card-title" id="landing-install-title">Install</h2>
-                <p className="landing-card-subtitle">Net-new disconnected install</p>
-              </div>
-              <p className="landing-card-desc">
-                Create a new OpenShift cluster in an air-gapped environment. Configure blueprint, release,
-                methodology, operators, and generate install assets.
-              </p>
-              <p className="landing-card-status" data-testid="landing-install-status">{installLine}</p>
+              <button type="button" className="landing-card-main" onClick={onStartInstall} aria-label="Open Install" aria-describedby="landing-install-status">
+                <span className="landing-card-status" id="landing-install-status" data-testid="landing-install-status">{installLine}</span>
+                <span className="landing-card-top">
+                  <span className="landing-card-title">Install</span>
+                  <span className="landing-card-subtitle">Net-new disconnected install</span>
+                </span>
+                <span className="landing-card-desc">
+                  Create a new OpenShift cluster in an air-gapped environment. Configure blueprint, release,
+                  methodology, operators, and generate install assets.
+                </span>
+              </button>
               <div className="landing-card-footer-rail landing-card-actions">
                 <button type="button" className="landing-card-action" onClick={onStartInstall}>{installCta}</button>
                 {hasProgress && onStartNewInstall ? (

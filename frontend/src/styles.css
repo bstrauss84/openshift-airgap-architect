@@ -8307,6 +8307,58 @@ button.mirroring-summary-badge:focus-visible { outline: 2px solid var(--btn-focu
 .landing-card-install {
   cursor: default;
 }
+/* v2.4.0 (owner, 2026-12-07): the upper part of the Install card is a button that opens Install, like the whole
+   Upgrade and Mirroring cards. It fills the card above the footer bar; the footer bar follows it in normal flow
+   (not absolutely positioned) so the two never overlap. The text keeps the card's typography (UA button styles reset)
+   and exactly the 68 px the other cards reserve at the bottom: the main area's bottom padding is 68 px minus the
+   footer bar's own height (its actions' 2 x 14 px padding + one line of the footer's font). The main area uses the
+   footer's font size so that `1lh` is that line; every text inside sets its own size, so nothing else changes. */
+.landing-card-install .landing-card-inner {
+  padding-bottom: 0;
+}
+.landing-card-main {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  margin: 0;
+  padding: 0 0 20px;
+  padding-bottom: calc(40px - 1lh);
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: clamp(1rem, 1.8vw, 1.15rem); /* = .landing-card-footer-rail, for the 1lh above */
+  line-height: inherit;
+  letter-spacing: inherit;
+  text-align: inherit;
+  white-space: normal;
+  cursor: pointer;
+}
+.landing-card-main > span,
+.landing-card-main .landing-card-top > span {
+  display: block;
+}
+.landing-card-install .landing-card-footer-rail {
+  position: relative;
+  flex: 0 0 auto;
+}
+/* Focus on the main area outlines the whole card, exactly like the Upgrade and Mirroring cards' focus ring. */
+.landing-card-main:focus-visible {
+  outline: 3px solid #93c5fd;
+  outline-offset: -3px;
+}
+@supports selector(:has(*)) {
+  .landing-card-install:has(.landing-card-main:focus-visible) {
+    outline: 3px solid #93c5fd;
+    outline-offset: 3px;
+  }
+  .landing-card-main:focus-visible {
+    outline: none;
+  }
+}
 
 /* v2.3.0 correction pass: per-stage progress, from recorded evidence only (no percentages). */
 .upgrade-stage-progress {

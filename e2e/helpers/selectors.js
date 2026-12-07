@@ -6,7 +6,7 @@
  */
 
 export const LANDING = {
-  installCard: 'button.landing-card-install',
+  installCard: '.landing-card-install button.landing-card-main',
   heading: 'h1',
 };
 

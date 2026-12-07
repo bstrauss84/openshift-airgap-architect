@@ -6,7 +6,7 @@ export class LandingPage {
   }
 
   installCard() {
-    return this.page.locator('button.landing-card-install');
+    return this.page.locator('.landing-card-install button.landing-card-main');
   }
 
   upgradeCard() {

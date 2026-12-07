@@ -143,6 +143,23 @@ local commit and stay `done_pending_verification` until integration and CI.
     it scanned minutes earlier (QA evidence in item 9). Investigate its effect on multi-minor Upgrade routes and on 4.18,
     4.19 and 5.0 onboarding (more minors per repository), disk-space limits and a per-minor retention policy, before
     proposing a change. Not changed in U1.
+15. **Landing: the large Install card did nothing when clicked (owner QA 2026-12-07) — `done_pending_verification`
+    (local commit).** The upper part lifted on hover like the Upgrade and Mirroring cards, but it was a plain group;
+    only the footer actions navigated. It is now one button ("Open Install", described by the status line) running the
+    footer's own handler (`App.jsx handleInstallClick`): resume where "Continue install" would, or Blueprint when there
+    is no progress. Navigation only, never a reset; "New Install" keeps its confirmation; the footer follows the
+    button in normal flow (no nested or overlapping targets); the heading is kept, visually hidden, outside the button.
+    Detection unchanged (a draft without visited/completed flags opens Blueprint and is kept). Also fixed: the e2e
+    selector `button.landing-card-install` had matched nothing since v2.3.0. Appearance: identical geometry at
+    1440/1280/820/390 px, light and dark; only where the footer label wraps (≈1000 px) is the text centred above the
+    footer, 7 px higher. Tests: `frontend/tests/landing-install-card-main.test.jsx` (6 of 8 fail on `e5f53df`; the
+    2 that pass pin unchanged behaviour), `e2e/specs/cross-cutting/landing-install-card.spec.js` (real browser; 6 of 7
+    fail on `e5f53df`). Owner walkthrough pending.
+16. **Finding (not changed): inconsistent saved version fields crash the app on load.** Synthetic e2e state with
+    `version.selectedMinor` 4.22 but a leftover `version.selectedVersion` 4.20.46 made the landing page throw
+    `CatalogNotLoadedError: Catalogs for OpenShift 4.20 have not been loaded` into the error boundary ("Something went
+    wrong"). Reached only through a hand-written state patch, not through the UI; whether any real migration or import
+    path can produce the mismatch is unverified. Needs triage before any change.
 
 ## v2.3.0 Upgrade workflow (opened 2026-11-06; published 2026-12-03), unnumbered — awaiting owner ID allocation
 
