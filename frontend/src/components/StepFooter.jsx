@@ -8,6 +8,7 @@
  *    a refused Next points at it with aria-describedby;
  *  - keyboard focus never falls to the page (DOC-232): when Next is activated from the button and, after the move,
  *    Next is gone (last step) or refused, focus moves to Back; focus the user put elsewhere is never taken.
+ *  - Back is optional: a first step with nothing before it shows Next only (Mirroring, owner decision 2026-12-07).
  * Raw button classes are used on purpose: this is a shared component (docs/DESIGN_SYSTEM.md "Buttons"), and Back
  * needs a ref for the focus rule above.
  *
@@ -17,14 +18,14 @@ import React, { useLayoutEffect, useRef } from "react";
 
 /**
  * @param {object} props
- * @param {{ label: React.ReactNode, onClick: () => void }} props.back                      always shown (Back, Return to Home, …)
+ * @param {{ label: React.ReactNode, onClick: () => void } | null} [props.back]             Back, Return to Home, …; omitted where there is none (Mirroring's first tab)
  * @param {{ label: React.ReactNode, onClick: () => void, refusedReason?: string|null } | null} [props.next]  omitted on the last step
  * @param {string} [props.status]      text for the status line (a notice or the refused reason); empty hides it
  * @param {string} props.statusId      id of the status line (unique on the page)
  * @param {string} [props.className]   workflow-specific class, added to `footer step-footer`
  * @param {string} [props.ariaLabel]
  */
-export default function StepFooter({ back, next = null, status = "", statusId, className = "", ariaLabel = "Step navigation" }) {
+export default function StepFooter({ back = null, next = null, status = "", statusId, className = "", ariaLabel = "Step navigation" }) {
   const footerRef = useRef(null);
   const backRef = useRef(null);
   const advancedFromNext = useRef(false);
@@ -45,7 +46,7 @@ export default function StepFooter({ back, next = null, status = "", statusId, c
   const refused = Boolean(next?.refusedReason);
   return (
     <footer ref={footerRef} className={`footer step-footer${className ? ` ${className}` : ""}`} aria-label={ariaLabel}>
-      <button ref={backRef} type="button" className="ghost" onClick={back.onClick}>{back.label}</button>
+      {back ? <button ref={backRef} type="button" className="ghost" onClick={back.onClick}>{back.label}</button> : null}
       <div className="footer-spacer" />
       <span className="step-footer-status" id={statusId} role="status" aria-live="polite">{status || ""}</span>
       {next ? <button type="button" className="primary" disabled={refused} aria-describedby={refused ? statusId : undefined} onClick={goNext}>{next.label}</button> : null}

@@ -157,13 +157,17 @@ const scrollParentOf = (el) => {
  * no longer leaves an empty screen. Near the top nothing moves. `anchor` is a
  * zero-height marker just above the (sticky) tab row, so it shows where the
  * row sits in the flow. Instant: no animation to reduce or wait for.
+ * `align` (v2.4.0 U4, the bottom Previous / Next): the reader asked for the next section from the footer, so the tab
+ * row is also brought UP to just under the sticky header when it sits further down the page (on a phone the profile
+ * list stacks above the workspace and the new panel would otherwise stay out of sight).
  * @returns {boolean} whether it scrolled
  */
-export function revealTabStart(anchor) {
+export function revealTabStart(anchor, { align = false } = {}) {
   const main = scrollParentOf(anchor);
   if (!anchor || !main) return false;
   const headerH = parseFloat(window.getComputedStyle(anchor).getPropertyValue("--mirroring-header-h")) || 0;
   const offset = anchor.getBoundingClientRect().top - (main.getBoundingClientRect().top + headerH);
+  if (align && offset > 1) { main.scrollTop = main.scrollTop + offset; return true; }
   if (offset >= -1) return false; // the row is still in its own place: keep the reader's position
   main.scrollTop = Math.max(0, main.scrollTop + offset);
   return true;
@@ -201,7 +205,7 @@ function LatestActivity({ profileId, onShowOperation }) {
   );
 }
 
-const ProfileWorkspace = ({ profile, onEditContent, onDelete, onProfileChanged, onProfilesChanged = null, onShowOperation = null, focusRequest = null }) => {
+const ProfileWorkspace = ({ profile, onEditContent, onDelete, onProfileChanged, onProfilesChanged = null, onShowOperation = null, focusRequest = null, onNavModel = null }) => {
   const c = profile.content;
   const status = profileStatus(profile);
   const received = profile.kind === "received";
@@ -216,11 +220,24 @@ const ProfileWorkspace = ({ profile, onEditContent, onDelete, onProfileChanged, 
   // Deliberate tab activations (click, keyboard) reveal the new panel's start; programmatic
   // switches (Go to, focus requests) scroll to their own target instead.
   const tabAnchorRef = useRef(null);
-  const [revealRequest, setRevealRequest] = useState(0);
-  const activateTab = useCallback((id) => { setTab(id); setRevealRequest((n) => n + 1); }, [setTab]);
-  useLayoutEffect(() => { if (revealRequest) revealTabStart(tabAnchorRef.current); }, [revealRequest]);
+  const [revealRequest, setRevealRequest] = useState({ n: 0, align: false });
+  const activateTab = useCallback((id) => { setTab(id); setRevealRequest((r) => ({ n: r.n + 1, align: false })); }, [setTab]);
+  // From the bottom footer: the same activation, and the new section is always brought into view (U4).
+  const activateFromFooter = useCallback((id) => { setTab(id); setRevealRequest((r) => ({ n: r.n + 1, align: true })); }, [setTab]);
+  useLayoutEffect(() => { if (revealRequest.n) revealTabStart(tabAnchorRef.current, { align: revealRequest.align }); }, [revealRequest]);
   const tabRefs = useRef({});
   const blockers = blockersPerTab(profile);
+
+  // v2.4.0 U4: the shell's bottom Previous / Next footer navigates these same tabs. The tabs stay the owner of the
+  // state (tabMemory, the active tab, every panel kept mounted); the footer only receives the sequence and activates a
+  // tab as a click does, and brings the new section into view (revealTabStart align). A received profile has no tabs:
+  // no footer.
+  const navKey = tabs.map((t) => `${t.id}:${t.label}`).join("|");
+  useEffect(() => {
+    if (!onNavModel) return;
+    onNavModel(received || !tabs.length ? null : { profileId: profile.id, tabs: tabs.map(({ id, label }) => ({ id, label })), active: activeTab, activate: activateFromFooter });
+  }, [onNavModel, profile.id, received, navKey, activeTab, activateFromFooter]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => { onNavModel?.(null); }, [onNavModel]);
 
   /** Open the tab that holds `target`, then bring it into view and focus it. */
   const goTo = useCallback((where) => {

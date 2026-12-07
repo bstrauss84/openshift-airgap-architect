@@ -40,6 +40,7 @@ import {
 } from "./mirroringApi.js";
 import { readUpgradeReturn } from "../upgrade/upgradeReturn.js";
 import { stickyOffset } from "../shared/stickyOffset.js";
+import StepFooter from "../components/StepFooter.jsx";
 
 // Which view is open (and which operation), kept for this browser tab only so a
 // reload returns to the same place. No profile data or credential is stored.
@@ -195,6 +196,8 @@ const MirroringShell = ({ onExit, onReturnToUpgrade = null }) => {
   }, []);
   // "Go to release lock" (and other blockers) from the YAML drawer opens the right tab in the workspace.
   const [focusRequest, setFocusRequest] = useState(null);
+  // v2.4.0 U4: the open profile's tab sequence, published by ProfileWorkspace, for the bottom Previous / Next footer.
+  const [navModel, setNavModel] = useState(null);
   const goToBlocker = (blocker) => {
     if (!previewProfile) return;
     const where = readinessTarget(previewProfile, blocker);
@@ -362,6 +365,7 @@ const MirroringShell = ({ onExit, onReturnToUpgrade = null }) => {
                           onProfilesChanged={refresh}
                           onShowOperation={(jobId) => showView("operations", jobId)}
                           focusRequest={focusRequest}
+                          onNavModel={setNavModel}
                         />
                       )}
                     </div>
@@ -392,6 +396,26 @@ const MirroringShell = ({ onExit, onReturnToUpgrade = null }) => {
             />
           ) : null}
           </div>
+          {/* v2.4.0 U4: bottom Previous / Next through the open profile's tabs, the shared footer Upgrade uses — first tab
+              Next only, middle tabs Previous and Next, last tab Previous only (owner, 2026-12-07). Advisory: Next is never
+              refused (tab badges and server-side validation still say what is missing). Not shown in Operations, for a
+              received profile, while content is being chosen, or with no profile open. */}
+          {(() => {
+            if (status !== "ready" || viewState.view !== "profiles" || !active || showChooser || !navModel || navModel.profileId !== active.id) return null;
+            const i = navModel.tabs.findIndex((t) => t.id === navModel.active);
+            if (i < 0) return null;
+            const prev = i > 0 ? navModel.tabs[i - 1] : null;
+            const next = i < navModel.tabs.length - 1 ? navModel.tabs[i + 1] : null;
+            return (
+              <StepFooter
+                className="mirroring-step-footer"
+                statusId="mirroring-step-status"
+                ariaLabel="Section navigation"
+                back={prev ? { label: "Previous", onClick: () => navModel.activate(prev.id) } : null}
+                next={next ? { label: <>Next: {next.label}</>, onClick: () => navModel.activate(next.id) } : null}
+              />
+            );
+          })()}
         </div>
       </div>
       <ImportDialog

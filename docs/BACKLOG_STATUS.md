@@ -298,6 +298,14 @@ RFC rev 2 and final authorization (2026-11-06); contract and user guide in `docs
   *2026-12-04: now **DOC-231** (owner allocation; see the DOC table). Tracked there; this entry is not a second item.*
 - **Owner-deferred enhancement (2026-12-03), unnumbered — `deferred` (after v2.3.0):** Mirroring gets bottom-of-page
   Previous / Next navigation consistent with Install and Upgrade. Not implemented in v2.3.0.
+  *v2.4.0 (2026-12-07): implemented — `done_pending_verification`, owner-accepted (all six U4 checks PASS).* U3 extracted
+  Upgrade's footer into the shared `frontend/src/components/StepFooter.jsx` with no visible change (20 Upgrade footer
+  screenshots byte-identical). U4 renders it in Mirroring: first tab Next only, middle tabs Previous and Next, last tab
+  Previous only (owner correction: no "Back to profiles"; the profile list stays reachable in the page and before the
+  workspace in keyboard order); advisory (never refused); not in Operations, for received profiles or while content is
+  chosen; footer navigation brings the new section into view. `frontend/tests/mirroring-step-footer.test.jsx`,
+  `frontend/tests/step-footer.test.jsx`. Optional U5 follow-up: make the header's existing "Profiles" switch, when
+  already on Profiles, bring the profile list into view on narrow screens.
 - **v2.3.0 final owner corrections and release preparation (2026-12-02), unnumbered — `done_pending_verification`;
   owner retest pending.** Owner walkthrough 2026-12-02: graph navigation, the tabbed instruction layout, the method
   names/descriptions and the helper colours approved; the Mirror registry placeholder and the help popover's Close

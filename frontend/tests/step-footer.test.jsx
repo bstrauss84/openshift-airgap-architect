@@ -38,6 +38,11 @@ describe("StepFooter", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Do the first thing first.");
   });
 
+  it("Back is optional: a first step with nothing before it shows Next only", () => {
+    render(<StepFooter statusId="s" back={null} next={{ label: "Next: Two", onClick: () => {} }} />);
+    expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["Next: Two"]);
+  });
+
   it("no Next on the last step; an advisory status does not refuse Next", () => {
     const { rerender } = render(<StepFooter statusId="s" back={{ label: "Back", onClick: () => {} }} next={null} />);
     expect(screen.queryByRole("button", { name: /^Next/ })).toBeNull();
