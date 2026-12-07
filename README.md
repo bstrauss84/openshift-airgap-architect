@@ -27,19 +27,6 @@ rather than assuming a single release. The parameter catalogs, validation,
 documentation links and Field Guide all follow your chosen version. I appreciate
 everyone who has continued following and using the project.
 
-### Released: v2.0 and v2.1 — version awareness and OpenShift 4.22
-
-**v2.0 supports OpenShift 4.20 and 4.21; v2.1 adds 4.22.** The supported set is
-4.20, 4.21 and 4.22, and later releases are rejected rather than approximated. The
-v2.1.1 and v2.1.2 patches added update notifications, build identity and export
-credential fixes. See [Release history](#release-history) for what is published and
-where to download it.
-
-> **Backend image build fails with `FATAL: no SHA256 for oc-mirror.tar.gz`?** Use v2.2.2 or later. Red Hat's global
-> `clients/ocp/latest` channel now points to OpenShift 5.0.1, which publishes no oc-mirror, so default backend builds of
-> v2.2.1 and earlier fail closed. v2.2.2 takes oc-mirror from `latest-4.22`. Details:
-> [docs/BUILD_TROUBLESHOOTING.md](docs/BUILD_TROUBLESHOOTING.md).
-
 ### New in v2.3.0 — Upgrade (released 2026-12-03)
 
 v2.3.0 is a minor feature release that adds a third workflow. **Upgrade** plans a supported, disconnected update of an
@@ -88,6 +75,14 @@ disconnected registry with OpenShift release content) is still pending. Supporte
 OpenShift versions remain 4.20, 4.21 and 4.22. See [Mirroring workflow](#mirroring-workflow),
 the full [Mirroring user guide](docs/MIRRORING_WORKFLOW.md#part-a--user-guide) and the
 [v2.2.0 release notes](docs/releases/v2.2.0.md).
+
+### v2.0 and v2.1 — Version awareness and OpenShift 4.22
+
+**v2.0 supports OpenShift 4.20 and 4.21; v2.1 adds 4.22.** The supported set is
+4.20, 4.21 and 4.22, and later releases are rejected rather than approximated. The
+v2.1.1 and v2.1.2 patches added update notifications, build identity and export
+credential fixes. See [Release history](#release-history) for what is published and
+where to download it.
 
 ### Upgrading
 
@@ -1349,6 +1344,7 @@ The **Tools → About** panel shows build info (version, revision when supplied,
 <a id="troubleshooting"></a>
 ## Troubleshooting
 
+- **Backend image build fails with `FATAL: no SHA256 for oc-mirror.tar.gz` (v2.2.1 and earlier)** — Use v2.2.2 or later. Red Hat's global `clients/ocp/latest` channel moved to OpenShift 5 on 2026-11-19 (5.0.1 at the time), and OpenShift 5 publishes no oc-mirror, so default backend builds of v2.2.1 and earlier fail closed. v2.2.2 takes oc-mirror from `latest-4.22`. Details: [docs/BUILD_TROUBLESHOOTING.md](docs/BUILD_TROUBLESHOOTING.md).
 - **Build fails at `COPY … frontend/package.json …` with `checking on sources under "…/frontend": copier: stat: "/frontend/package.json": no such file or directory`** (or the same for `backend/package.json`) — the image was built with the `frontend/` (or `backend/`) folder as the **build context**. Both Containerfiles must be built from the **repository root**, because they copy from `frontend/`, `backend/`, `shared/` and `data/`. Use `podman build -f frontend/Containerfile .` (note the final `.`), or `podman compose up --build -d`, which sets this for you. In a pipeline or build service, set the context directory to the repository root (empty / `.`) and the Dockerfile path to `frontend/Containerfile` or `backend/Containerfile`. `frontend/Dockerfile` and `backend/Dockerfile` are legacy and unsupported: do not select them. **Upgrading from v1.x:** this requirement changed in **v2.0.0**. Up to v1.7.x the frontend image was built with `frontend/` as its context (Compose used `context: ./frontend`); since v2.0.0 both images use the repository root (`context: .` with `dockerfile: frontend/Containerfile`). An existing external pipeline (for example OpenShift Builds or a Tekton `buildah` task with `CONTEXT=frontend` or a `/workspace/source/frontend` context) keeps failing with the error above until its context directory is changed to the repository root and its Dockerfile path to `frontend/Containerfile` (the backend already used the root). Nothing else in such a pipeline needs to change.
 - **Podman build fails before app startup with `open /etc/passwd: permission denied` (RHEL 9 / FIPS / hardened hosts)** — If this happens while pulling or unpacking UBI base images (before frontend/backend build steps), it is typically a **host Podman storage issue**, not an app logic issue. A common signature in `strace` is `quotactl(...PRJQUOTA...) = -1 EACCES` against `/var/lib/containers/storage/...` on XFS `prjquota` mounts. This is usually caused by host policy/agent restrictions on quota syscalls (for example endpoint security), not by the generated assets.
   - Confirm runtime first: use `podman compose up --build` (preferred) and verify `podman info` reports the expected graph root and overlay driver.

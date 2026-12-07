@@ -318,6 +318,38 @@ describe("README temporary v2.x release notice", () => {
     );
   });
 
+  // v2.4.0 U2 (owner, 2026-12-04): announcements newest first, and the historical oc-mirror build failure lives in
+  // Troubleshooting, not orphaned at the top of the announcements.
+  test("announces releases newest first: v2.3, then v2.2, then v2.0/v2.1, then Upgrading", () => {
+    const body = notice();
+    const at = (re) => {
+      const m = body.match(re);
+      assert.ok(m, `the notice must have a heading matching ${re}`);
+      return m.index;
+    };
+    const v23 = at(/^### .*v2\.3\.0.*Upgrade/m);
+    const v22 = at(/^### .*v2\.2\.0.*Mirroring/m);
+    const v20 = at(/^### .*v2\.0 and v2\.1/m);
+    const upgrading = at(/^### Upgrading$/m);
+    assert.ok(v23 < v22 && v22 < v20 && v20 < upgrading, "order must be v2.3.0, v2.2.0, v2.0/v2.1, Upgrading");
+    // The v2.2.1 fix note belongs to the v2.2.0 section.
+    const fixed = body.indexOf("Fixed in v2.2.1");
+    assert.ok(fixed > v22 && fixed < v20, "the v2.2.1 fix note stays inside the v2.2.0 section");
+  });
+
+  test("the oc-mirror build failure is a Troubleshooting entry, not part of the announcement", () => {
+    assert.doesNotMatch(notice(), /no SHA256 for oc-mirror/, "the build-failure note must not sit in the announcements");
+    const ts = README.indexOf("\n## Troubleshooting\n");
+    assert.ok(ts > -1, "README must keep its Troubleshooting section");
+    const rest = README.slice(ts + 1);
+    const next = rest.indexOf("\n## ", 3);
+    const section = next === -1 ? rest : rest.slice(0, next);
+    assert.match(section, /FATAL: no SHA256 for oc-mirror\.tar\.gz/);
+    assert.match(section, /v2\.2\.1 and earlier/);
+    assert.match(section, /v2\.2\.2/);
+    assert.ok(section.includes("docs/BUILD_TROUBLESHOOTING.md"), "the entry keeps its link to the details");
+  });
+
   test("records that the block is temporary while release history is permanent", () => {
     const start = README.indexOf(NOTICE_HEADING);
     const preamble = README.slice(0, start);
