@@ -18,6 +18,7 @@ import MirroringShell from "../src/mirroring/MirroringShell.jsx";
 import LandingPage from "../src/LandingPage.jsx";
 import { VersionSupportGate } from "../src/App.jsx";
 import { AppContext } from "../src/store.jsx";
+import { openProfileDetails } from "./helpers/profileDetails.js";
 
 vi.mock("../src/api.js", () => ({ apiFetch: vi.fn(), API_BASE: "" }));
 
@@ -204,6 +205,7 @@ describe("content selection", () => {
       expect(card(title).getAttribute("aria-pressed")).toBe(String(on));
     }
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await openProfileDetails();
     await screen.findByRole("button", { name: "Change name or content" });
     const patch = server.writes.find((w) => w.method === "POST" && /\/profiles\/[^/]+$/.test(w.path));
     expect(patch.body.content).toEqual({ platform, operators, additionalImages: images });
@@ -227,6 +229,7 @@ describe("content selection", () => {
     await createFirstProfile();
     fireEvent.click(card("Additional images"));
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await openProfileDetails();
     await screen.findByRole("button", { name: "Change name or content" });
     expect(screen.queryByRole("combobox", { name: "Minor channel" })).toBeNull();
     expect(cincinnatiCalls()).toHaveLength(0);
@@ -254,12 +257,14 @@ describe("content selection", () => {
     await screen.findByRole("combobox", { name: "Minor channel" });
     await waitFor(() => expect(server.profiles[server.activeProfileId].platform.release.patchVersion).toBe("4.22.16"), { timeout: 3000 });
 
+    await openProfileDetails();
     fireEvent.click(screen.getByRole("button", { name: "Change name or content" }));
     fireEvent.click(card("OpenShift platform"));
     fireEvent.click(card("Additional images"));
     expect(screen.getByRole("status", { name: "" }).textContent || "").toBeDefined();
     expect(screen.getByText(/OpenShift platform settings are kept in this profile/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await openProfileDetails();
     await screen.findByRole("button", { name: "Change name or content" });
     const stored = server.profiles[server.activeProfileId];
     expect(stored.content.platform).toBe(false);
@@ -272,6 +277,7 @@ describe("profiles", () => {
     await createFirstProfile();
     fireEvent.click(card("Operators"));
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await openProfileDetails();
     await screen.findByRole("button", { name: "Change name or content" });
     fireEvent.click(screen.getByRole("button", { name: "New profile" }));
     await screen.findByRole("heading", { name: "What would you like to mirror?" });
@@ -289,6 +295,7 @@ describe("profiles", () => {
     await createFirstProfile();
     fireEvent.click(card("Operators"));
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await openProfileDetails();
     fireEvent.click(await screen.findByRole("button", { name: "Delete profile" }));
     const dialog = screen.getByRole("dialog");
     expect(dialog.textContent).toMatch(/is not deleted/);

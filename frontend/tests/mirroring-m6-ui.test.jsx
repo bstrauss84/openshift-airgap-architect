@@ -11,6 +11,7 @@ import ProfileWorkspace from "../src/mirroring/ProfileWorkspace.jsx";
 import { ReceiveTransferForm, modeAvailability } from "../src/mirroring/HighSideControls.jsx";
 import { findSupportPlacementViolations, findBandOrderViolations } from "./helpers/fieldSupportStructure.js";
 import { apiFetch } from "../src/api.js";
+import { openProfileDetailsNow } from "./helpers/profileDetails.js";
 
 vi.mock("../src/api.js", () => ({ apiFetch: vi.fn(), API_BASE: "" }));
 
@@ -136,6 +137,8 @@ describe("disk to mirror", () => {
   });
   it("received profiles show where they came from and offer no content editing", () => {
     render(<ProfileWorkspace profile={receivedProfile()} onEditContent={vi.fn()} onDelete={vi.fn()} onProfileChanged={vi.fn()} />);
+    expect(screen.getByText(/^Received from Site A/)).toBeInTheDocument(); // U5b compact summary line
+    openProfileDetailsNow();
     expect(screen.getByText(/Received — ready for disk to mirror/)).toBeInTheDocument();
     expect(screen.getByText(/Site A \(p-low0000001\)/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Change name or content" })).toBeNull();

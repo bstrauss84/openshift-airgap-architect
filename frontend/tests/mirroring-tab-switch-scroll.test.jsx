@@ -14,6 +14,7 @@ import { apiFetch } from "../src/api.js";
 import ProfileWorkspace from "../src/mirroring/ProfileWorkspace.jsx";
 import { _resetSourceCredentialsForTests } from "../src/mirroring/sourceCredentialSession.js";
 import { _resetScanSessionsForTests } from "../src/mirroring/useProfileCatalogs.js";
+import { openProfileDetailsNow } from "./helpers/profileDetails.js";
 
 vi.mock("../src/api.js", () => ({ apiFetch: vi.fn(), API_BASE: "" }));
 
@@ -97,6 +98,7 @@ describe("tab switch after scrolling deep (owner, 2026-11-03)", () => {
     mount();
     scroll = 2000;
     anchorTop = -800;
+    openProfileDetailsNow(); // U5b: the readiness "Go to" links are in "Profile details & activity"
     fireEvent.click(screen.getByRole("button", { name: "Go to release lock" }));
     expect(screen.getByRole("tab", { name: /^Platform/ })).toHaveAttribute("aria-selected", "true");
     expect(scroll).toBe(2000);

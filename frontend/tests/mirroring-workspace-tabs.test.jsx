@@ -10,6 +10,7 @@ import { apiFetch } from "../src/api.js";
 import ProfileWorkspace, { workspaceTabs } from "../src/mirroring/ProfileWorkspace.jsx";
 import { _resetSourceCredentialsForTests } from "../src/mirroring/sourceCredentialSession.js";
 import { _resetScanSessionsForTests } from "../src/mirroring/useProfileCatalogs.js";
+import { openProfileDetails } from "./helpers/profileDetails.js";
 
 vi.mock("../src/api.js", () => ({ apiFetch: vi.fn(), API_BASE: "" }));
 
@@ -81,6 +82,9 @@ describe("blockers stay visible (R-UX01)", () => {
     mount(p);
     fireEvent.click(screen.getByRole("tab", { name: /^Operators/ }));
     expect(screen.getByRole("tab", { name: "Platform · 1 to fix" })).toBeInTheDocument();
+    // U5b: the summary's readiness badge opens "Profile details & activity" and focuses what needs attention.
+    fireEvent.click(screen.getByRole("button", { name: /1 to fix/ }));
+    await waitFor(() => expect(document.activeElement?.id).toBe("mirroring-readiness-p-tabs0000001"));
     fireEvent.click(screen.getByRole("button", { name: "Go to release lock" }));
     expect(screen.getByRole("tab", { name: /^Platform/ })).toHaveAttribute("aria-selected", "true");
     // The Lock button when it can take focus, otherwise the release section that holds it.
@@ -96,6 +100,9 @@ describe("less duplication (R-UX08)", () => {
     ];
     const onShowOperation = vi.fn();
     mount(profileOf({ platform: false, operators: true, additionalImages: true }), { onShowOperation });
+    // U5b: the compact summary names it; the full line (with Operations navigation) is in the details.
+    expect(await screen.findByText("Live catalog check · Completed with warnings")).toBeInTheDocument();
+    await openProfileDetails();
     const line = await screen.findByText(/Latest activity:/);
     expect(line.closest("p")).toHaveTextContent(/Live catalog check · Completed with warnings/);
     fireEvent.click(within(line.closest("p")).getByRole("button", { name: "View in Operations" }));
@@ -106,6 +113,8 @@ describe("less duplication (R-UX08)", () => {
 
   it("no activity yet: says what will appear there", async () => {
     mount(profileOf({ platform: false, operators: false, additionalImages: true }));
+    expect(await screen.findByText("No activity yet")).toBeInTheDocument(); // the compact summary badge
+    await openProfileDetails();
     expect(await screen.findByText(/No activity yet\. Scans, catalog checks, runs and transfers of this profile are listed in Operations/)).toBeInTheDocument();
   });
 });

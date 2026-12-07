@@ -21,18 +21,25 @@ function CollapsibleSection({
   children,
   "aria-label": ariaLabel,
   wrapInCard = true,
-  className = ""
+  className = "",
+  // v2.4.0 U5b: optional controlled mode (e.g. a badge elsewhere opens the section). Omit both for the usual behaviour.
+  expanded: controlledExpanded,
+  onToggle = null,
+  bodyId
 }) {
   const [collapsed, setCollapsed] = useState(defaultCollapsed);
-  const expanded = !collapsed;
+  const controlled = typeof controlledExpanded === "boolean";
+  const expanded = controlled ? controlledExpanded : !collapsed;
+  const toggle = () => (controlled ? onToggle?.(!controlledExpanded) : setCollapsed((c) => !c));
 
   const content = (
     <>
       <button
         type="button"
         className="host-inventory-v2-gather-info-header"
-        onClick={() => setCollapsed((c) => !c)}
+        onClick={toggle}
         aria-expanded={expanded}
+        aria-controls={bodyId}
         aria-label={ariaLabel || (expanded ? `Collapse ${title}` : `Expand ${title}`)}
       >
         <span className="host-inventory-v2-gather-info-title">
@@ -46,7 +53,7 @@ function CollapsibleSection({
         </span>
       </button>
       {expanded ? (
-        <div className="host-inventory-v2-gather-info-body">
+        <div className="host-inventory-v2-gather-info-body" id={bodyId}>
           {subtitle ? <p className="card-subtitle" style={{ marginTop: 0, marginBottom: 12 }}>{subtitle}</p> : null}
           {children}
         </div>

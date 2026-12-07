@@ -12,6 +12,7 @@
  */
 import React, { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import Button from "../components/Button.jsx";
+import CollapsibleSection from "../components/CollapsibleSection.jsx";
 import PlatformReleaseSection from "./PlatformReleaseSection.jsx";
 import OperatorsSection from "./OperatorsSection.jsx";
 import AdditionalImagesEditor from "./AdditionalImagesEditor.jsx";
@@ -173,8 +174,11 @@ export function revealTabStart(anchor, { align = false } = {}) {
   return true;
 }
 
-/** One line about this profile's newest operation; the full history is in Operations (R-UX08). */
-function LatestActivity({ profileId, onShowOperation }) {
+/**
+ * This profile's newest operation, polled while the profile is open (R-UX08; one poll shared by the compact summary
+ * badge and the full line in "Profile details & activity", v2.4.0 U5b). undefined while loading, null for none.
+ */
+function useLatestActivity(profileId) {
   const [latest, setLatest] = useState(undefined);
   useEffect(() => {
     let cancelled = false;
@@ -194,6 +198,11 @@ function LatestActivity({ profileId, onShowOperation }) {
     load();
     return () => { cancelled = true; if (timer) clearTimeout(timer); };
   }, [profileId]);
+  return latest;
+}
+
+/** One line about this profile's newest operation; the full history is in Operations (R-UX08). */
+function LatestActivity({ latest, onShowOperation }) {
   if (latest === undefined) return null;
   return (
     <p className="subtle mirroring-latest-activity" role="status">
@@ -204,6 +213,40 @@ function LatestActivity({ profileId, onShowOperation }) {
     </p>
   );
 }
+
+const ACTIVITY_STATE = { queued: "PENDING", running: "PENDING", completed: "VERIFIED", completed_with_warnings: "WARNING", failed: "BLOCKED", cancelled: "NOT_CHECKED" };
+
+/** The compact summary's one line: release (or catalog), content counts, and where the profile comes from. */
+const summaryLine = (profile) => {
+  const c = profile.content;
+  const parts = [];
+  if (profile.kind === "received") parts.push(`Received from ${profile.origin?.profileName || profile.origin?.profileId || "the low side"}`);
+  if (c.platform) {
+    const v = profile.platform?.release?.patchVersion;
+    parts.push(v ? `OpenShift ${v} ${profile.platform.version?.locked ? "(locked)" : "(not locked)"}` : "OpenShift release not chosen");
+  } else if (c.operators) {
+    parts.push(profile.operators?.catalogMinor ? `Catalog OpenShift ${profile.operators.catalogMinor}` : "Catalog not chosen");
+  }
+  if (profile.ownedBy?.workflow === "upgrade") parts.push("release set by its Upgrade plan");
+  if (c.operators) parts.push(`Operators ${profile.operators?.selected?.length || 0}`);
+  if (c.additionalImages) parts.push(`Additional images ${profile.additionalImages?.length || 0}`);
+  return parts.join(" · ");
+};
+
+/** The readiness / status badge of the compact summary (state colours from the shared Upgrade badges). */
+const readinessBadge = (profile, status) => {
+  const n = (profile.readiness || []).length;
+  if (profile.kind !== "received" && n) return { state: "WARNING", text: `● ${n} to fix`, opens: true };
+  if (status.key === "review") return { state: "WARNING", text: "● Needs review", opens: true };
+  if (status.key === "awaiting-verification") return { state: "PENDING", text: "Catalogs not verified", opens: true };
+  if (status.key === "ready") return { state: "VERIFIED", text: profile.kind === "received" ? "✓ Received — ready" : "✓ Ready", opens: false };
+  return { state: "NOT_CHECKED", text: status.label, opens: true };
+};
+
+/** "Profile details & activity" open or closed, per profile, for this page (collapsed by default). */
+const detailsMemory = new Map();
+/** Tests only: what a page reload does. */
+export const _resetProfileDetailsMemoryForTests = () => detailsMemory.clear();
 
 const ProfileWorkspace = ({ profile, onEditContent, onDelete, onProfileChanged, onProfilesChanged = null, onShowOperation = null, focusRequest = null, onNavModel = null }) => {
   const c = profile.content;
@@ -227,6 +270,27 @@ const ProfileWorkspace = ({ profile, onEditContent, onDelete, onProfileChanged, 
   useLayoutEffect(() => { if (revealRequest.n) revealTabStart(tabAnchorRef.current, { align: revealRequest.align }); }, [revealRequest]);
   const tabRefs = useRef({});
   const blockers = blockersPerTab(profile);
+  const latest = useLatestActivity(profile.id);
+  const badge = readinessBadge(profile, status);
+  const detailsId = `mirroring-profile-details-${profile.id}`;
+  const [detailsOpen, setDetailsOpenState] = useState(() => detailsMemory.get(profile.id) === true);
+  const setDetailsOpen = useCallback((open) => { detailsMemory.set(profile.id, open); setDetailsOpenState(open); }, [profile.id]);
+  // The readiness badge opens the details and brings what needs attention into view (focus moves there).
+  const [revealNonce, setRevealNonce] = useState(0);
+  const revealReadiness = useCallback(() => { setDetailsOpen(true); setRevealNonce((n) => n + 1); }, [setDetailsOpen]);
+  useEffect(() => {
+    if (!revealNonce) return;
+    const el = document.getElementById(`mirroring-readiness-${profile.id}`) || document.getElementById(detailsId);
+    if (!el) return;
+    el.scrollIntoView?.({ block: "nearest" });
+    if (el.tabIndex < 0 && el.id === detailsId) el.setAttribute("tabindex", "-1");
+    el.focus?.({ preventScroll: true });
+    // Visible even when the details were already open and the list already in view (owner QA: a click that only moved
+    // focus looked like it did nothing). The focus ring stays while focused; the brief highlight replays on each click.
+    el.classList.remove("is-revealed");
+    void el.offsetWidth; // restart the highlight
+    el.classList.add("is-revealed");
+  }, [revealNonce, profile.id, detailsId]);
 
   // v2.4.0 U4: the shell's bottom Previous / Next footer navigates these same tabs. The tabs stay the owner of the
   // state (tabMemory, the active tab, every panel kept mounted); the footer only receives the sequence and activates a
@@ -281,10 +345,26 @@ const ProfileWorkspace = ({ profile, onEditContent, onDelete, onProfileChanged, 
 
   return (
     <>
-      <section className="card" aria-labelledby="mirroring-profile-heading">
-        <h3 id="mirroring-profile-heading">{profile.name}</h3>
-        <p className="card-subtitle mirroring-card-subtitle">{contentLabel(c)}</p>
-        <div className="card-body">
+      {/* v2.4.0 U5b: a compact summary (name, release and counts, readiness, latest activity) with the full status,
+          readiness explanations, activity and management actions in "Profile details & activity" (collapsed by
+          default). Presentation only: the same data, the same "Go to" links, the same actions and confirmations. */}
+      <section className="card mirroring-profile-summary" aria-labelledby="mirroring-profile-heading">
+        <div className="mirroring-summary-head">
+          <div className="mirroring-summary-title">
+            <h3 id="mirroring-profile-heading" className="card-title">{profile.name}</h3>
+            <p className="subtle mirroring-summary-line">{summaryLine(profile)}</p>
+          </div>
+          <div className="mirroring-summary-badges">
+            {badge.opens
+              ? <button type="button" className="upgrade-badge mirroring-summary-badge" data-state={badge.state} aria-controls={detailsId} onClick={revealReadiness} title="Show what needs attention">{badge.text}<span className="sr-only">{" "}— show details</span></button>
+              : <span className="upgrade-badge" data-state={badge.state}>{badge.text}</span>}
+            {profile.ownedBy?.workflow === "upgrade" ? <span className="upgrade-badge" data-state="ATTESTED">{`Upgrade stage ${profile.ownedBy.stageId?.slice(1) || ""}`.trim()}</span> : null}
+            {latest === undefined ? null : latest
+              ? <span className="upgrade-badge" data-state={ACTIVITY_STATE[latest.status] || "NOT_CHECKED"} title="Latest activity">{`${latest.title || latest.kind} · ${STATUS_WORDS[latest.status] || latest.status}`}</span>
+              : <span className="upgrade-badge" data-state="NOT_CHECKED">No activity yet</span>}
+          </div>
+        </div>
+        <CollapsibleSection title="Profile details & activity" wrapInCard={false} className="mirroring-summary-details" expanded={detailsOpen} onToggle={setDetailsOpen} bodyId={detailsId}>
           <p className="mirroring-status" role="status">
             <strong>Status: {status.label}.</strong> {status.detail}
           </p>
@@ -296,7 +376,7 @@ const ProfileWorkspace = ({ profile, onEditContent, onDelete, onProfileChanged, 
             </dl>
           )}
           {profile.readiness?.length && !received ? (
-            <div className="note" role="status">
+            <div className="note mirroring-readiness-note" role="status" id={`mirroring-readiness-${profile.id}`} tabIndex={-1} onAnimationEnd={(e) => e.currentTarget.classList.remove("is-revealed")}>
               <strong>Before this profile&apos;s ImageSetConfiguration can be generated:</strong>
               <ul className="mirroring-readiness-list">
                 {profile.readiness.map((r) => {
@@ -311,12 +391,12 @@ const ProfileWorkspace = ({ profile, onEditContent, onDelete, onProfileChanged, 
               </ul>
             </div>
           ) : null}
-          <LatestActivity profileId={profile.id} onShowOperation={onShowOperation} />
+          <LatestActivity latest={latest} onShowOperation={onShowOperation} />
           <div className="actions">
             {!received ? <Button variant="secondary" onClick={onEditContent}>Change name or content</Button> : null}
             <Button variant="destructive" onClick={onDelete}>Delete profile</Button>
           </div>
-        </div>
+        </CollapsibleSection>
       </section>
 
       {!received ? <div id={`mirroring-imports-${profile.id}`} tabIndex={-1}><ImportedFilesCard profile={profile} onProfileChanged={onProfileChanged} /></div> : null}

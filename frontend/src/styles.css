@@ -7974,6 +7974,28 @@ body[data-theme="dark"] .yaml-draft-badge { border-color: #fbbf24; color: #fbbf2
 body[data-theme="dark"] .mirroring-tabs { background: #0b1120; }
 /* Anchored targets and the Selected panel clear both sticky rows. */
 .mirroring-shell [id] { scroll-margin-top: calc(var(--mirroring-header-h, 52px) + 56px); }
+/* v2.4.0 U5b: compact profile summary (name, release and counts, readiness, latest activity) above the section tabs;
+   the full status, readiness explanations, activity and actions are in "Profile details & activity". */
+.mirroring-profile-summary { padding-top: 14px; padding-bottom: 14px; }
+.mirroring-summary-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.mirroring-summary-title { min-width: 0; flex: 1 1 280px; }
+.mirroring-summary-title .card-title { margin: 0; overflow-wrap: anywhere; }
+.mirroring-summary-line { margin: 4px 0 0; overflow-wrap: anywhere; }
+.mirroring-summary-badges { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.mirroring-summary-badges .upgrade-badge { white-space: normal; text-align: left; }
+button.mirroring-summary-badge { background: transparent; font: inherit; font-size: 0.8rem; font-weight: 600; cursor: pointer; min-height: 0; box-shadow: none; }
+button.mirroring-summary-badge:hover { background: var(--card-bg-subtle); }
+button.mirroring-summary-badge:focus-visible { outline: 2px solid var(--btn-focus-ring); outline-offset: 2px; }
+.mirroring-profile-summary .mirroring-summary-details { margin-top: 12px !important; }
+.mirroring-profile-summary .mirroring-readiness-list { margin-bottom: 0; }
+/* The readiness badge reveals this list: a visible focus ring and a brief highlight, so the click is never invisible.
+   (No list, e.g. "Needs review": the badge reveals the details body instead, with the same feedback.) */
+.mirroring-readiness-note:focus, .mirroring-summary-details > .host-inventory-v2-gather-info-body:focus { outline: 2px solid var(--btn-focus-ring); outline-offset: 2px; }
+.mirroring-readiness-note.is-revealed, .mirroring-summary-details > .host-inventory-v2-gather-info-body.is-revealed { animation: mirroring-readiness-reveal 1.2s ease-out; }
+@keyframes mirroring-readiness-reveal { from { box-shadow: 0 0 0 6px var(--btn-focus-ring); } to { box-shadow: 0 0 0 0 transparent; } }
+@media (prefers-reduced-motion: reduce) { .mirroring-readiness-note.is-revealed, .mirroring-summary-details > .host-inventory-v2-gather-info-body.is-revealed { animation: none; } }
+/* The header's Profiles button (narrow screens) scrolls the open profile's card into view below the sticky header. */
+.mirroring-profile-list .select-card { scroll-margin-top: calc(var(--mirroring-header-h, 52px) + 12px); }
 .mirroring-selected-panel { top: calc(var(--mirroring-header-h, 52px) + 52px); max-height: calc(100vh - var(--mirroring-header-h, 52px) - 215px); }
 
 

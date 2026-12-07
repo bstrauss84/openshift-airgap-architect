@@ -198,6 +198,19 @@ const MirroringShell = ({ onExit, onReturnToUpgrade = null }) => {
   const [focusRequest, setFocusRequest] = useState(null);
   // v2.4.0 U4: the open profile's tab sequence, published by ProfileWorkspace, for the bottom Previous / Next footer.
   const [navModel, setNavModel] = useState(null);
+  // v2.4.0 U5b (owner-approved follow-up): on narrow screens the profile list is stacked above the workspace, so the
+  // header's "Profiles" button, pressed while Profiles is already shown, brings the list into view and focuses the
+  // open profile's card. It changes no selection; wider layouts keep the list beside the workspace and are unchanged.
+  const profilesListRef = useRef(null);
+  const onProfilesButton = useCallback(() => {
+    if (viewState.view !== "profiles") { showView("profiles"); return; }
+    const narrow = typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(max-width: 900px)").matches;
+    const list = profilesListRef.current;
+    if (!narrow || !list) return;
+    const card = list.querySelector('.select-card[aria-pressed="true"]') || list.querySelector(".select-card");
+    (card || list).scrollIntoView?.({ block: "nearest" });
+    card?.focus({ preventScroll: true });
+  }, [viewState.view, showView]);
   const goToBlocker = (blocker) => {
     if (!previewProfile) return;
     const where = readinessTarget(previewProfile, blocker);
@@ -273,7 +286,7 @@ const MirroringShell = ({ onExit, onReturnToUpgrade = null }) => {
                 </div>
                 {status === "ready" ? (
                   <div className="mirroring-view-switch" role="group" aria-label="Mirroring view">
-                    <Button variant="secondary" aria-pressed={viewState.view === "profiles"} onClick={() => showView("profiles")}>Profiles</Button>
+                    <Button variant="secondary" aria-pressed={viewState.view === "profiles"} onClick={onProfilesButton}>Profiles</Button>
                     <Button variant="secondary" aria-pressed={viewState.view === "operations"} onClick={() => showView("operations", viewState.jobId)}>Operations</Button>
                   </div>
                 ) : null}
@@ -316,7 +329,7 @@ const MirroringShell = ({ onExit, onReturnToUpgrade = null }) => {
                 ) : null}
                 {status === "ready" && viewState.view === "profiles" && profiles.length > 0 ? (
                   <div className="mirroring-layout">
-                    <section className="card" aria-labelledby="mirroring-profiles-heading">
+                    <section className="card" aria-labelledby="mirroring-profiles-heading" ref={profilesListRef}>
                       <h3 id="mirroring-profiles-heading">Profiles</h3>
                       <ul className="mirroring-profile-list">
                         {profiles.map((p) => (
