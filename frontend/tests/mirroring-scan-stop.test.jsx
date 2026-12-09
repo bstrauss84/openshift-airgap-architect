@@ -144,14 +144,14 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); scanTiming.stopConfirmMs = 15000; });
 
-/** The text of each catalog's status card. */
-const cards = () => Object.fromEntries([...document.querySelectorAll(".scan-status-card")].map((c) => [c.querySelector("strong").textContent, c.querySelector(".scan-status-progress").textContent]));
+/** The badge text of each catalog's status card (shared CatalogStatusCard since v2.4.0 U5c-1). */
+const cards = () => Object.fromEntries([...document.querySelectorAll(".catalog-status-card")].map((c) => [c.querySelector("strong").textContent, c.querySelector(".catalog-status-badge").textContent]));
 const start = async (id) => {
   mount(makeProfile(id, { operators: { catalogMinor: "4.21", catalogMinorSource: "user" } }));
   await armMounted();
   fireEvent.click(await screen.findByRole("button", { name: /Scan catalogs/ }));
   await screen.findByRole("button", { name: "Stop scan" });
-  await waitFor(() => expect(cards()["Red Hat"]).toMatch(/running • 10%/));
+  await waitFor(() => expect(cards()["Red Hat"]).toBe("Scanning… 10%"));
 };
 const jobs = () => Object.values(fake.jobs);
 
@@ -162,9 +162,9 @@ describe("Mirroring Stop scan shows the jobs' real outcome", () => {
     await start("p-s1");
     fireEvent.click(screen.getByRole("button", { name: "Stop scan" }));
     await screen.findByText(/was stopped\. Nothing from it will be applied/);
-    expect(cards()).toEqual({ "Red Hat": "cancelled", Certified: "cancelled", Community: "cancelled" });
+    expect(cards()).toEqual({ "Red Hat": "Stopped", Certified: "Stopped", Community: "Stopped" });
     expect(jobs().every((j) => j.status === "cancelled")).toBe(true);
-    expect(screen.getByRole("button", { name: "Scan catalogs (several minutes)" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Scan catalogs" })).toBeEnabled();
   });
 
   it("defect: while the server has not confirmed, the cards say stopping and no scan can be started", async () => {
@@ -172,11 +172,11 @@ describe("Mirroring Stop scan shows the jobs' real outcome", () => {
     await start("p-s2");
     fireEvent.click(screen.getByRole("button", { name: "Stop scan" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Stopping…" })).toBeDisabled());
-    expect(Object.values(cards())).toEqual(["stopping…", "stopping…", "stopping…"]);
-    expect(screen.queryByRole("button", { name: /Scan again|Scan catalogs/ })).toBeNull();
+    expect(Object.values(cards())).toEqual(["Stopping…", "Stopping…", "Stopping…"]);
+    expect(screen.queryByRole("button", { name: /Rescan catalogs|Scan catalogs/ })).toBeNull();
     act(() => { for (const release of fake.held.splice(0)) release(); });
     await screen.findByText(/was stopped\. Nothing from it will be applied/);
-    expect(Object.values(cards())).toEqual(["cancelled", "cancelled", "cancelled"]);
+    expect(Object.values(cards())).toEqual(["Stopped", "Stopped", "Stopped"]);
   });
 
   it("defect: a catalog that finished before Stop is shown as completed, and the notice says its results are kept", async () => {
@@ -185,7 +185,8 @@ describe("Mirroring Stop scan shows the jobs' real outcome", () => {
     Object.assign(rh, { status: "completed", progress: 100 });
     fireEvent.click(screen.getByRole("button", { name: "Stop scan" }));
     await screen.findByText(/Red Hat finished before the stop/);
-    expect(cards()).toEqual({ "Red Hat": "completed", Certified: "cancelled", Community: "cancelled" });
+    // v2.4.0 U5c-1: the finished catalog is not called "Scanned": a stopped scan applies nothing to the profile.
+    expect(cards()).toEqual({ "Red Hat": "Finished, nothing loaded", Certified: "Stopped", Community: "Stopped" });
   });
 
   it("defect: a Stop arriving after the whole scan completed says so instead of claiming a stop, and applies nothing", async () => {
@@ -195,7 +196,7 @@ describe("Mirroring Stop scan shows the jobs' real outcome", () => {
     fireEvent.click(screen.getByRole("button", { name: "Stop scan" }));
     await screen.findByText(/had already finished when Stop arrived/);
     expect(screen.queryByText(/was stopped/)).toBeNull();
-    expect(Object.values(cards())).toEqual(["completed", "completed", "completed"]);
+    expect(Object.values(cards())).toEqual(["Finished, nothing loaded", "Finished, nothing loaded", "Finished, nothing loaded"]);
     expect(screen.queryByText("Web Terminal")).toBeNull(); // the v2.2.0 rule stands: a stopped scan applies nothing
   });
 
@@ -203,9 +204,9 @@ describe("Mirroring Stop scan shows the jobs' real outcome", () => {
     fake.stopMode = "ignore";
     await start("p-s5");
     fireEvent.click(screen.getByRole("button", { name: "Stop scan" }));
-    await screen.findByText(/Stop not confirmed/, {}, { timeout: 2000 });
+    await screen.findByText(/Stop not confirmed for the OpenShift/, {}, { timeout: 2000 });
     expect(screen.queryByText(/was stopped/)).toBeNull();
-    expect(cards()["Red Hat"]).toMatch(/^running/);
+    expect(cards()["Red Hat"]).toBe("Stop not confirmed"); // v2.4.0 U5c-1: no longer the stale "running • 10%"
   });
 
   it("navigating away while stopping and coming back shows the confirmed outcome, with no duplicate jobs", async () => {
@@ -217,7 +218,7 @@ describe("Mirroring Stop scan shows the jobs' real outcome", () => {
     fireEvent.click(screen.getByRole("button", { name: "open p-s6" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Stopping…" })).toBeDisabled());
     act(() => { for (const release of fake.held.splice(0)) release(); });
-    await waitFor(() => expect(screen.getByRole("button", { name: "Scan catalogs (several minutes)" })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Scan catalogs" })).toBeEnabled());
     expect(fake.scanPosts).toHaveLength(1);
     expect(fake.stops).toHaveLength(3);
   });

@@ -22,8 +22,9 @@
  *    names), re-resolved from the new minor's catalogs when they load — the
  *    Install reconciliation semantics. Nothing is fabricated in between.
  *
- * Pull secrets typed here are kept in component memory for the scan request
- * only; they are never written to the profile.
+ * Pull secrets typed here are kept in page memory only (sourceCredentialSession,
+ * keyed by profile or Upgrade plan) for the scan request; they are never written
+ * to the profile or to browser storage.
  *
  * @author Bill Strauss
  *
@@ -52,7 +53,8 @@ import {
 } from "../shared/operatorMinorReconciliation.js";
 import { OPERATOR_CATALOG_IDS, OPERATOR_CATALOG_LABELS } from "../shared/operatorSearch.js";
 import { useProfileCatalogs, scanFailureReason } from "./useProfileCatalogs.js";
-import { jobStatusText } from "../shared/jobPolling.js";
+import CatalogStatusList from "../components/CatalogStatusCard.jsx";
+import { describeMirroringCatalogScan } from "./catalogScanStatus.js";
 import { updateProfile, reconcileCatalog } from "./mirroringApi.js";
 import { CATALOG_MINOR_HINT, OPERATOR_SCAN_PULL_SECRET_HINT, CATALOGS_FOLLOW_PLATFORM } from "./mirroringCopy.js";
 
@@ -315,14 +317,24 @@ const OperatorsSection = ({ profile, onProfileChanged, onProfilesChanged = null,
   const minorHelper = !catalogMinor
     ? "Choose the OpenShift minor whose operator catalogs you want."
     : `Operator catalogs for OpenShift ${catalogMinor} (index images tagged v${catalogMinor}).`;
-  const scanStatusText = (catalogId) => {
-    const s = cat.statuses[catalogId];
-    if (!s) return cat.stopping ? "stopping…" : cat.scanning ? "Waiting to start" : "Not scanned in this session";
-    return jobStatusText(s, { stopping: cat.stopping });
-  };
   const hasCatalogs = cat.catalogs && OPERATOR_CATALOG_IDS.some((id) => cat.catalogs[id].length);
   // One shared reason is already in the scan banner; differing reasons are shown per catalog.
   const perCatalogReasons = new Set(OPERATOR_CATALOG_IDS.filter((id) => ["failed", "cancelled"].includes(cat.statuses[id]?.status)).map((id) => scanFailureReason(cat.statuses[id]))).size > 1;
+  // Shared status cards (v2.4.0 U5c-1): display only, built from the statuses useProfileCatalogs already holds.
+  const scanStatusItems = OPERATOR_CATALOG_IDS.map((id) => ({
+    id,
+    label: OPERATOR_CATALOG_LABELS[id],
+    ...describeMirroringCatalogScan({
+      catalogId: id,
+      job: cat.statuses[id],
+      scanning: cat.scanning,
+      stopping: cat.stopping,
+      catalogMinor,
+      catalogs: cat.catalogs,
+      catalogsMinor: cat.catalogsMinor,
+      showReason: perCatalogReasons
+    })
+  }));
 
   return (
     <section className="card" aria-labelledby={`mirroring-operators-heading-${profile.id}`}>
@@ -428,7 +440,7 @@ const OperatorsSection = ({ profile, onProfileChanged, onProfilesChanged = null,
         <CollapsibleSection title="Catalog discovery" defaultCollapsed={Boolean(hasCatalogs)} wrapInCard={false}>
           <p className="subtle" style={{ marginTop: 0 }}>
             {hasCatalogs
-              ? `Catalogs for OpenShift ${cat.catalogsMinor} are loaded${cat.cachedAt ? ` (scanned ${new Date(cat.cachedAt).toLocaleString()})` : ""}. Scan again only to refresh them.`
+              ? `Catalogs for OpenShift ${cat.catalogsMinor} are loaded${cat.cachedAt ? ` (scanned ${new Date(cat.cachedAt).toLocaleString()})` : ""}. Rescan only to refresh them; a scan takes several minutes.`
               : cat.loadingCached
                 ? "Checking for previously scanned catalogs…"
                 : `No scanned catalogs for OpenShift ${catalogMinor} yet. A scan reads the three catalog index images from Red Hat registries and takes several minutes. On a machine without internet access, scan on a connected machine instead.`}
@@ -449,7 +461,7 @@ const OperatorsSection = ({ profile, onProfileChanged, onProfilesChanged = null,
               onClick={() => cat.startScan(scanCred.secret || undefined, { useMounted: cat.authAvailable && scanCred.mounted })}
               disabled={cat.scanning || cat.stopping || !((cat.authAvailable && scanCred.mounted) || scanCred.secret)}
             >
-              {cat.stopping ? "Stopping…" : cat.scanning ? `Scanning OpenShift ${cat.scan?.minor} catalogs…` : hasCatalogs ? "Scan again" : "Scan catalogs (several minutes)"}
+              {cat.stopping ? "Stopping…" : cat.scanning ? "Scanning…" : hasCatalogs ? "Rescan catalogs" : "Scan catalogs"}
             </Button>
             {cat.scanning ? <Button variant="secondary" onClick={() => cat.stopScan()}>Stop scan</Button> : null}
             {onShowOperations && (cat.scanning || cat.stopping || Object.keys(cat.statuses).length) ? (
@@ -457,20 +469,11 @@ const OperatorsSection = ({ profile, onProfileChanged, onProfilesChanged = null,
             ) : null}
           </div>
           {cat.scanning || cat.stopping || Object.keys(cat.statuses).length ? (
-            <div className="scan-status-list" role="status" aria-live="polite">
-              {cat.reattached ? <p className="subtle" style={{ margin: 0 }}>Reconnected to the scan that was running before the page reloaded.</p> : null}
-              {OPERATOR_CATALOG_IDS.map((id) => (
-                <div key={id} className="scan-status-card">
-                  <div className="scan-status-card-main">
-                    <strong>{OPERATOR_CATALOG_LABELS[id]}</strong>
-                    <span className="subtle scan-status-progress">{scanStatusText(id)}</span>
-                  </div>
-                  {perCatalogReasons && ["failed", "cancelled"].includes(cat.statuses[id]?.status) ? (
-                    <div className="subtle scan-status-card-detail">{scanFailureReason(cat.statuses[id])}</div>
-                  ) : null}
-                </div>
-              ))}
-            </div>
+            <CatalogStatusList
+              label={`Catalog scan status for OpenShift ${cat.scan?.minor || catalogMinor}`}
+              items={scanStatusItems}
+              intro={cat.reattached ? <p className="subtle" style={{ margin: 0 }}>Reconnected to the scan that was running before the page reloaded.</p> : null}
+            />
           ) : null}
         </CollapsibleSection>
       ) : null}

@@ -109,6 +109,8 @@ function Both() {
 const install = () => within(screen.getByTestId("install"));
 const mirroring = () => within(screen.getByTestId("mirroring"));
 const cards = (scope) => Object.fromEntries([...scope.querySelectorAll(".scan-status-card")].map((c) => [c.querySelector("strong").textContent, c.querySelector(".scan-status-progress").textContent]));
+/** Mirroring's shared status cards (v2.4.0 U5c-1): the badge text per catalog. Install keeps its own rows. */
+const mirroringCards = (scope) => Object.fromEntries([...scope.querySelectorAll(".catalog-status-card")].map((c) => [c.querySelector("strong").textContent, c.querySelector(".catalog-status-badge").textContent]));
 
 describe("Install and Mirroring share one scan job", () => {
   it("Install attaches to Mirroring's running scan; Mirroring's Stop is shown accurately in both, with no duplicate work", async () => {
@@ -146,7 +148,7 @@ describe("Install and Mirroring share one scan job", () => {
     await advance(1000);
     expect(Object.values(fake.jobs).every((j) => j.status === "cancelled")).toBe(true);
     expect(fake.stops.sort()).toEqual([...mirroringJobs].sort()); // only Mirroring stopped; Install has no Stop
-    expect(Object.values(cards(screen.getByTestId("mirroring")))).toEqual(["cancelled", "cancelled", "cancelled"]);
+    expect(Object.values(mirroringCards(screen.getByTestId("mirroring")))).toEqual(["Stopped", "Stopped", "Stopped"]);
     expect(mirroring().getByText(/was stopped\. Nothing from it will be applied/)).toBeTruthy();
 
     // Install's next poll reads the job's own status: cancelled rows, no percentage, buttons available, polling over.

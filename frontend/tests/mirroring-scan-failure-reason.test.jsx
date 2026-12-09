@@ -54,7 +54,7 @@ function Host() {
   const [p, setP] = useState(profile);
   return <OperatorsSection profile={p} onProfileChanged={setP} />;
 }
-const card = (label) => screen.getByText(label, { selector: "strong" }).closest(".scan-status-card");
+const card = (label) => screen.getByText(label, { selector: "strong" }).closest(".catalog-status-card");
 
 beforeEach(() => {
   fake = { cache: {}, jobs: {}, outcome: (c) => failedJob(`job-${c}`, c) };
@@ -74,7 +74,7 @@ describe("Mirroring scan failure is explained", () => {
     expect(banner.textContent).toBe(`No catalog could be scanned. ${PROXY_REASON}`);
     expect(screen.queryByText(/Results shown are from the catalogs that did/)).toBeNull();
     expect(screen.getAllByText(PROXY_REASON, { exact: false })).toHaveLength(1); // said once, not four times
-    expect(within(card("Red Hat")).getByText(/failed/)).toBeTruthy();
+    expect(within(card("Red Hat")).getByText("Failed")).toBeTruthy(); // the shared card's badge (v2.4.0 U5c-1)
   });
 
   it("one catalog failed: the others' results are used and the failed one is named with its reason", async () => {
@@ -90,6 +90,10 @@ describe("Mirroring scan failure is explained", () => {
     expect(banner.textContent).toContain("Results shown are from the catalogs that did.");
     expect(banner.textContent).toContain("denied access to redhat/certified-operator-index (403)");
     expect(within(card("Red Hat")).queryByText(/denied access/)).toBeNull();
+    // v2.4.0 U5c-1: the catalog whose results were loaded says so; the failed one is not called scanned.
+    expect(within(card("Red Hat")).getByText("Scanned")).toBeTruthy();
+    expect(within(card("Red Hat")).getByText("1 operator loaded for OpenShift 4.22.")).toBeTruthy();
+    expect(within(card("Certified")).getByText("Failed")).toBeTruthy();
   });
 
   it("different reasons: each catalog card shows its own", async () => {
