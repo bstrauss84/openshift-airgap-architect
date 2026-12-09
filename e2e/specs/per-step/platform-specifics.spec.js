@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import { resetState, importState, getState } from '../../helpers/api.js';
 import { navigateToStep, fillAndBlur } from '../../helpers/navigation.js';
 import * as scenarios from '../../fixtures/scenarios.js';
+import { stubInstallerMetadata } from '../../helpers/backend-stubs.js';
 
 test.describe('Platform Specifics Step', () => {
   test.beforeEach(async ({ request }) => { await resetState(request); });
@@ -15,35 +16,45 @@ test.describe('Platform Specifics Step', () => {
   }
 
   test('aws-govcloud-ipi: shows AWS section with region and instance types', async ({ page, request }) => {
+    // Installer metadata answered in the browser: the real lookup downloads openshift-install (item 18).
+    const metadataCalls = await stubInstallerMetadata(page, { ami: 'ami-0fedcba9876543210' });
     await seedAndNav(page, request, scenarios.awsGovcloudIpi);
 
     const awsCard = page.locator('.card:has-text("AWS GovCloud"), h3:has-text("AWS")');
     await expect(awsCard.first()).toBeVisible({ timeout: 5000 });
 
-    // Region select
+    // Region select: the seeded GovCloud region, from the installer's region list.
     const regionSelect = page.locator('select').filter({ has: page.locator('option:has-text("us-gov-west-1")') });
-    const regionVisible = await regionSelect.first().isVisible({ timeout: 3000 }).catch(() => false);
+    await expect(regionSelect.first()).toHaveValue('us-gov-west-1');
 
-    // AMI ID input
+    // AMI: auto-filled from the installer lookup for the selected region, then overridden by hand.
     const amiInput = page.locator('input[placeholder*="ami-"]');
-    if (await amiInput.isVisible({ timeout: 3000 })) {
-      await fillAndBlur(amiInput, 'ami-0123456789abcdef0');
-    }
+    await expect(amiInput).toBeEnabled();
+    await expect(amiInput).toHaveValue('ami-0fedcba9876543210');
+    await expect(page.locator('.platform-specifics-ami-badge')).toHaveText('Auto-filled');
+    expect(metadataCalls.some((c) => c.startsWith('GET /api/aws/ami?') && c.includes('region=us-gov-west-1'))).toBe(true);
+    await fillAndBlur(amiInput, 'ami-0123456789abcdef0');
+    await expect(page.locator('.platform-specifics-ami-badge')).toHaveCount(0);
 
     // Instance types (IPI only)
     const cpInstanceType = page.locator('input[placeholder*="m5.xlarge"]');
-    if (await cpInstanceType.isVisible({ timeout: 3000 })) {
-      await fillAndBlur(cpInstanceType, 'm5.2xlarge');
-    }
+    await expect(cpInstanceType).toBeVisible();
+    await fillAndBlur(cpInstanceType, 'm5.2xlarge');
 
     // Worker instance type
     const workerInstanceType = page.locator('input[placeholder*="m5.large"]');
-    if (await workerInstanceType.isVisible({ timeout: 3000 })) {
-      await fillAndBlur(workerInstanceType, 'm5.xlarge');
-    }
+    await expect(workerInstanceType).toBeVisible();
+    await fillAndBlur(workerInstanceType, 'm5.xlarge');
+
+    // Saved to the server (the store persists asynchronously).
+    await expect.poll(async () => (await getState(request)).platformConfig?.aws).toMatchObject({
+      region: 'us-gov-west-1', amiId: 'ami-0123456789abcdef0', amiAutoFilled: false,
+      controlPlaneInstanceType: 'm5.2xlarge', workerInstanceType: 'm5.xlarge',
+    });
   });
 
   test('aws-govcloud-upi: shows AWS section without instance types', async ({ page, request }) => {
+    await stubInstallerMetadata(page); // no openshift-install download (item 18)
     await seedAndNav(page, request, scenarios.awsGovcloudUpi);
 
     const awsCard = page.locator('.card:has-text("AWS GovCloud"), h3:has-text("AWS")');
@@ -51,8 +62,8 @@ test.describe('Platform Specifics Step', () => {
 
     // Instance types should NOT be visible for UPI
     const cpInstanceType = page.locator('input[placeholder*="m5.xlarge"]');
-    const visible = await cpInstanceType.isVisible({ timeout: 2000 }).catch(() => false);
-    // UPI doesn't show instance type controls
+    await expect(page.locator('input[placeholder*="ami-"]')).toBeVisible(); // the AWS section rendered
+    await expect(cpInstanceType).toHaveCount(0); // UPI doesn't show instance type controls
   });
 
   test('vsphere-ipi: shows vSphere section with placement mode', async ({ page, request }) => {

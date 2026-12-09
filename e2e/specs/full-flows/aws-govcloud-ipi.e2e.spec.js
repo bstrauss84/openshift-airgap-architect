@@ -5,10 +5,19 @@ import {
   proceedToNextStep, fillAndBlur,
 } from '../../helpers/navigation.js';
 import { SSH_KEY, AWS } from '../../helpers/mock-data.js';
+import { stubCincinnati, stubInstallerMetadata } from '../../helpers/backend-stubs.js';
 
 test.describe('Full Flow: AWS GovCloud + IPI', () => {
   test('complete wizard from landing page to asset download', async ({ page, request }) => {
     test.setTimeout(120_000);
+
+    // Offline, deterministic release lists and installer metadata (backlog item 18): the real AMI lookup downloads
+    // openshift-install while the AMI field is disabled, and live Update Service lists change over time.
+    await stubCincinnati(page, {
+      channels: ['4.22', '4.21', '4.20'],
+      patches: (minor) => (minor === '4.20' ? ['4.20.49', '4.20.12', '4.20.0'] : [`${minor}.25`]),
+    });
+    const metadataCalls = await stubInstallerMetadata(page, { ami: 'ami-0fedcba9876543210' });
 
     // Reset and start
     await resetState(request);
@@ -17,26 +26,19 @@ test.describe('Full Flow: AWS GovCloud + IPI', () => {
     // Blueprint: select AWS GovCloud
     await selectCard(page, 'AWS GovCloud');
 
-    // Set version manually
-    const advancedDetails = page.locator('details summary:has-text("Advanced")');
-    if (await advancedDetails.isVisible({ timeout: 3000 })) {
-      await advancedDetails.click();
-      await page.waitForTimeout(300);
-
-      const minorInput = page.locator('[data-testid="blueprint-manual-minor"]');
-      const patchInput = page.locator('[data-testid="blueprint-manual-patch"]');
-      const applyBtn = page.locator('[data-testid="blueprint-manual-apply"]');
-
-      if (await minorInput.isVisible({ timeout: 2000 })) {
-        await minorInput.fill('4.20');
-        await patchInput.fill('4.20.0');
-        await applyBtn.click();
-        await page.waitForTimeout(1000);
-      }
-    }
+    // Release: 4.20.0 from the Update Service lists (the "Advanced" manual block this flow used did not apply its
+    // patch when the minor changed — tracked separately, not covered up here).
+    const minorSelect = page.getByLabel('Minor channel');
+    await expect(minorSelect).toHaveValue('4.22');
+    await minorSelect.selectOption('4.20');
+    const patchSelect = page.getByLabel('Patch version');
+    await expect(patchSelect).toHaveValue('4.20.49'); // newest patch of the new minor, as designed
+    await patchSelect.selectOption('4.20.0');
+    await expect(patchSelect).toHaveValue('4.20.0');
 
     // Lock blueprint
     await lockBlueprint(page);
+    await expect.poll(async () => (await getState(request)).version?.selectedPatch).toBe('4.20.0');
 
     // Methodology: select IPI
     await page.waitForTimeout(500);
@@ -99,16 +101,14 @@ test.describe('Full Flow: AWS GovCloud + IPI', () => {
 
     // AWS: select region
     const regionSelect = page.locator('select').filter({ has: page.locator('option:has-text("us-gov-west-1")') });
-    if (await regionSelect.first().isVisible({ timeout: 5000 })) {
-      await regionSelect.first().selectOption('us-gov-west-1');
-      await page.waitForTimeout(500);
-    }
+    await expect(regionSelect.first()).toBeVisible({ timeout: 5000 });
+    await regionSelect.first().selectOption('us-gov-west-1');
 
-    // AMI ID
+    // AMI ID: auto-filled for the region from the installer lookup, then set by hand
     const amiInput = page.locator('input[placeholder*="ami-"]');
-    if (await amiInput.isVisible({ timeout: 3000 })) {
-      await fillAndBlur(amiInput, AWS.amiId);
-    }
+    await expect(amiInput).toHaveValue('ami-0fedcba9876543210');
+    expect(metadataCalls.some((c) => c.includes('/api/aws/ami?version=4.20.0') && c.includes('region=us-gov-west-1'))).toBe(true);
+    await fillAndBlur(amiInput, AWS.amiId);
 
     // Instance types
     const cpInstanceType = page.locator('input[placeholder*="m5.xlarge"]');
@@ -163,5 +163,7 @@ test.describe('Full Flow: AWS GovCloud + IPI', () => {
     expect(state.blueprint.platform).toBe('AWS GovCloud');
     expect(state.methodology.method).toBe('IPI');
     expect(state.platformConfig.aws.region).toBe('us-gov-west-1');
+    expect(state.platformConfig.aws.amiId).toBe(AWS.amiId);
+    expect(state.version.selectedPatch).toBe('4.20.0');
   });
 });

@@ -235,13 +235,33 @@ test.describe('Version Awareness — VersionSupportGate browser boundary (DOC-10
     await expect(alert.getByRole('heading', { name: 'Unsupported OpenShift Version' })).toBeVisible();
     await expect(alert).toContainText('4.23');
     await expect(alert).toContainText('4.20, 4.21, 4.22');
-    await expect(alert.getByRole('button', { name: 'Start Over' })).toBeVisible();
+    // The reset action is "New Install…" since v2.3.0 (94365a0; it opens the scoped reset dialog).
+    await expect(alert.getByRole('button', { name: 'New Install…' })).toBeVisible();
     await expect(alert.getByRole('button', { name: 'Switch to 4.22' })).toBeVisible();
 
     await expect(page.getByRole('main', { name: 'Wizard step content' })).toHaveCount(0);
 
     expect(pageErrors, 'Unexpected page exceptions').toEqual([]);
     expect(consoleErrors, 'Unexpected console errors').toEqual([]);
+  });
+
+  test('locked 4.23 → "New Install…" opens the reset dialog; "Switch to 4.22" leaves the recovery boundary', async ({ page }) => {
+    const pageErrors = [];
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+    await interceptStateHydration(page, makeCanonicalLockedVersionState('4.23', '4.23.0'));
+    await page.goto('/');
+
+    const alert = page.getByRole('alert');
+    await alert.getByRole('button', { name: 'New Install…' }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+
+    await alert.getByRole('button', { name: 'Switch to 4.22' }).click();
+    await expect(page.getByRole('heading', { name: 'Unsupported OpenShift Version' })).toHaveCount(0);
+    await expect(page.getByText('Something went wrong')).toHaveCount(0);
+    expect(pageErrors, 'Unexpected page exceptions').toEqual([]);
   });
 
   for (const [minor, patch] of [['4.20', '4.20.5'], ['4.21', '4.21.2'], ['4.22', '4.22.16']]) {
