@@ -67,3 +67,11 @@ await Promise.all(
     ensureDocsIndexForMinor(minor),
   ])
 );
+
+/**
+ * Platform Specifics field help is a lazily loaded chunk (v2.4.0 U5d-0) that the app starts loading when the Install
+ * wizard opens, so it is resident before the user reaches that step. Tests render steps directly, without the
+ * wizard, so load it here once; the not-yet-loaded path has its own test (platform-specifics-lazy-hints.test.jsx).
+ */
+const { preloadPlatformSpecificsHints } = await import("../src/hints/platformSpecificsHints.js");
+await preloadPlatformSpecificsHints();

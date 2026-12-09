@@ -28,6 +28,7 @@ import BlueprintStep from "./steps/BlueprintStep.jsx";
 import PlaceholderCard from "./components/PlaceholderCard.jsx";
 import MethodologyStep from "./steps/MethodologyStep.jsx";
 import HostInventoryStep from "./steps/HostInventoryStep.jsx";
+import { preloadPlatformSpecificsHints } from "./hints/platformSpecificsHints.js";
 import HostInventoryV2Step from "./steps/HostInventoryV2Step.jsx";
 import GlobalStrategyStep from "./steps/GlobalStrategyStep.jsx";
 import OperatorsStep from "./steps/OperatorsStep.jsx";
@@ -497,6 +498,11 @@ const AppShell = () => {
     scrollMemoryRef,
   } = useShellView();
   const [sidebarOpen, setSidebarOpen] = useState(true);
+  // U5d-0: Platform Specifics help prose is its own chunk; start loading it once the Install wizard is open (not on
+  // the landing page, and never for Mirroring or Upgrade), so it is resident before the user reaches that step.
+  useEffect(() => {
+    if (!showLanding) preloadPlatformSpecificsHints().catch(() => { /* the step retries on mount */ });
+  }, [showLanding]);
   const [showCoreLockWarning, setShowCoreLockWarning] = useState(false);
   const [lockAndProceedLoading, setLockAndProceedLoading] = useState(false);
   const [lockError, setLockError] = useState("");

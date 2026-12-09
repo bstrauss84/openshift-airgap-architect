@@ -131,11 +131,15 @@ classify_raw() {
     'validation\.js:.*(azureMinor|isVersionGTE|SUPPORTED_MINORS|compareVersions)' || true)
   [ -z "$f" ] && return 0
 
+  # PlatformSpecificsStep's field help prose, inline or moved verbatim into its two lazily loaded hint tables
+  # (v2.4.0 U5d-0). Used by steps 6 and 7 only; every other file, including other hint files, is not covered.
+  local PS_COPY='(PlatformSpecificsStep\.jsx|frontend/src/hints/platformSpecifics(Cloud|OnPrem)Hints\.js)'
+
   # Step 6: FMT — format examples in validation messages and labels
   f=$(echo "$f" \
     | grep -v -E 'validation\.js:.*(e\.g\.|must look like)' \
     | grep -v -E 'BlueprintStep\.jsx:.*(placeholder=|e\.g\.|OCP 4\.[0-9]+ supported)' \
-    | grep -v -E 'PlatformSpecificsStep\.jsx:.*(rhcos|RHCOS|different RHCOS than)' \
+    | grep -v -E "${PS_COPY}:.*(rhcos|RHCOS|different RHCOS than)" \
     || true)
   [ -z "$f" ] && return 0
 
@@ -143,7 +147,7 @@ classify_raw() {
   # Enumerated versions: 4.11, 4.12, 4.13, 4.20, 4.21 only.
   # A new threshold like "4.30+" is NOT auto-exempted — it reaches the violation set.
   # Scoped to PlatformSpecificsStep only; new files using threshold notation are not auto-excluded.
-  f=$(echo "$f" | grep -v -E 'PlatformSpecificsStep\.jsx:.*(4\.(11|12|13|20|21)\+|[Dd]eprecated.*4\.13|v4\.(11|12) /)' || true)
+  f=$(echo "$f" | grep -v -E "${PS_COPY}:.*(4\.(11|12|13|20|21)\+|[Dd]eprecated.*4\.13|v4\.(11|12) /)" || true)
   [ -z "$f" ] && return 0
 
   # Step 8: ENUMVAL — API enum values (baselineCapabilitySet)
@@ -289,6 +293,19 @@ const VIOLATE_subnet_future = "OpenShift 4.30 supports multiple node subnets";
 const VIOLATE_enumval_future = "baselineCapability v4.30 is new";
 FIXTURE
 
+  # --- Fixture: PlatformSpecificsStep's lazily loaded hint table (U5d-0): same reviewed exemptions, same violations ---
+  mkdir -p "$SYNTH_DIR/frontend/src/hints"
+  cat > "$SYNTH_DIR/frontend/src/hints/platformSpecificsCloudHints.js" << 'FIXTURE'
+const EXEMPT_hints_thresh = "Subnet roles (OpenShift 4.20+):";
+const EXEMPT_hints_rhcos = "RHCOS versions are tied to OpenShift releases (4.14 uses different RHCOS than 4.15)";
+const VIOLATE_hints_thresh_future = "New feature (OpenShift 4.30+):";
+const VIOLATE_hints_userfacing = "OpenShift 4.30 introduces new lifecycle";
+FIXTURE
+  # Another hint file does not inherit the exemption.
+  cat > "$SYNTH_DIR/frontend/src/hints/otherStepHints.js" << 'FIXTURE'
+const VIOLATE_other_hints_thresh = "Subnet roles (OpenShift 4.20+):";
+FIXTURE
+
   # --- Fixture: OperatorsStep.jsx ---
   cat > "$SYNTH_DIR/frontend/src/steps/OperatorsStep.jsx" << 'FIXTURE'
 const EXEMPT_map_key = { "4.20": { redhat: ["ocs-operator"] } };
@@ -408,6 +425,9 @@ FIXTURE
   assert_violation "VIOLATE_userfacing"
   assert_violation "VIOLATE_subnet_future"
   assert_violation "VIOLATE_enumval_future"
+  assert_violation "VIOLATE_hints_thresh_future"
+  assert_violation "VIOLATE_hints_userfacing"
+  assert_violation "VIOLATE_other_hints_thresh"
   assert_violation "VIOLATE_quoted_copy"
   assert_violation "VIOLATE_new_step_copy"
   # Stale PREVIOUS-minor copy is a real defect class, not just future-minor copy:
@@ -437,6 +457,8 @@ FIXTURE
   # Must-exempt assertions (reviewed 4.20/4.21 exclusions)
   echo "Exemption assertions (must be classified by filter chain):"
   assert_exemption "EXEMPT_thresh_4_20"
+  assert_exemption "EXEMPT_hints_thresh"
+  assert_exemption "EXEMPT_hints_rhcos"
   assert_exemption "EXEMPT_thresh_4_21"
   assert_exemption "EXEMPT_thresh_4_11"
   assert_exemption "EXEMPT_thresh_4_13"
@@ -495,11 +517,11 @@ FIXTURE
   #
   # This total exists so a new fixture cannot be added without the author also
   # declaring whether it should be caught. Update it deliberately.
-  if [ "$vcount" -eq 18 ]; then
-    echo "  PASS [structural]: exactly 18 violations found"
+  if [ "$vcount" -eq 21 ]; then
+    echo "  PASS [structural]: exactly 21 violations found (18 + 3 hint-table fixtures, U5d-0)"
     pass_count=$((pass_count + 1))
   else
-    echo "  FAIL [structural]: expected 18 violations, got $vcount"
+    echo "  FAIL [structural]: expected 21 violations, got $vcount"
     fail_count=$((fail_count + 1))
   fi
 

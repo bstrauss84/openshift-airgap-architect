@@ -43,6 +43,8 @@ import { describe, it, expect } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import platformCloudHints from "../src/hints/platformSpecificsCloudHints.js";
+import platformOnPremHints from "../src/hints/platformSpecificsOnPremHints.js";
 
 const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../src");
 const MIN_SECTIONS = 3;
@@ -117,10 +119,26 @@ function visibleBranches(expr) {
   return [expr.slice(q + 1, colon), expr.slice(colon + 1)];
 }
 
+/**
+ * Hint text that lives in a lazily loaded table (v2.4.0 U5d-0) rather than inline. A branch that is only a reference
+ * into that table (`hints.someKey`) is scored as the referenced text, attributed to the component that shows it, so
+ * moving prose out of a component cannot take it out of this scan. An unknown key is reported, not skipped.
+ */
+const HINT_TABLES = { "steps/PlatformSpecificsStep.jsx": { ...platformCloudHints, ...platformOnPremHints } };
+const HINT_REF = /^\s*hints\.([A-Za-z0-9_]+)\s*$/;
+function resolveHintRefs(rel, branch) {
+  const m = HINT_REF.exec(branch);
+  if (!m) return branch;
+  const text = HINT_TABLES[rel]?.[m[1]];
+  if (typeof text !== "string") throw new Error(`${rel}: hint reference hints.${m[1]} has no text in its hint table`);
+  return "`" + text.replace(/`/g, "\\`") + "`";
+}
+
 /** Every hint branch in the tree, with its section count. */
 function collectHints() {
   const rows = [];
   for (const file of sourceFiles(SRC)) {
+    if (file.includes(`${path.sep}hints${path.sep}`)) continue; // hint tables are scored through their references
     const src = fs.readFileSync(file, "utf8");
     const rel = path.relative(SRC, file);
     let idx = 0;
@@ -131,7 +149,8 @@ function collectHints() {
       else expr = src.slice(idx + 5).match(/^(["'`])(?:[^\\]|\\.)*?\1/s)?.[0] || "";
       if (expr) {
         const line = src.slice(0, idx).split("\n").length;
-        for (const branch of visibleBranches(expr)) {
+        for (const rawBranch of visibleBranches(expr)) {
+          const branch = resolveHintRefs(rel, rawBranch);
           const literals = (branch.match(/`[^`]*`|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'/gs) || []).join(" ");
           if (!literals.trim()) continue;
           rows.push({
