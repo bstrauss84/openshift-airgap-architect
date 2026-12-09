@@ -174,6 +174,62 @@ export function revealTabStart(anchor, { align = false } = {}) {
   return true;
 }
 
+/** Width of the overflow fade at each end of the tab row (keep in step with styles.css `.mirroring-tabs.is-overflow`). */
+export const TAB_FADE_PX = 32;
+
+/**
+ * v2.4.0 U5d-3 (owner decision D-U5d-6): the section tab row scrolls sideways when the tabs do not fit (phones). It
+ * shows a fade only on a side where more tabs are hidden, and keeps the selected tab fully visible, clear of the fade,
+ * whenever the selection changes (click, arrow keys or the bottom footer); a fade never covers the selected tab.
+ * Horizontal only: the page never scrolls.
+ * @returns {{ more: { start: boolean, end: boolean } }}
+ */
+export function useTabRowOverflow(rowRef, activeKey, layoutKey) {
+  const [more, setMore] = useState({ start: false, end: false });
+  const measure = useCallback(() => {
+    const row = rowRef.current;
+    if (!row) return;
+    const max = row.scrollWidth - row.clientWidth;
+    let start = row.scrollLeft > 1;
+    let end = max - row.scrollLeft > 1;
+    // A fade never covers the selected tab's label: on a very narrow screen, where the tab cannot clear both fades,
+    // the fade on that side is left out (the clipped neighbouring tab still shows there is more).
+    const tab = row.querySelector('[role="tab"][aria-selected="true"]');
+    if (tab && tab.offsetWidth + 2 * TAB_FADE_PX > row.clientWidth) {
+      const left = tab.offsetLeft - row.scrollLeft;
+      const right = left + tab.offsetWidth;
+      if (left < TAB_FADE_PX - 1) start = false;
+      if (right > row.clientWidth - TAB_FADE_PX + 1) end = false;
+    }
+    setMore((cur) => (cur.start === start && cur.end === end ? cur : { start, end }));
+  }, [rowRef]);
+  useLayoutEffect(() => {
+    const row = rowRef.current;
+    const tab = row?.querySelector('[role="tab"][aria-selected="true"]');
+    if (row && tab && row.scrollWidth > row.clientWidth) {
+      const left = tab.offsetLeft; // the row is positioned (sticky), so this is relative to it and ignores its scroll
+      const right = left + tab.offsetWidth;
+      const first = tab === row.querySelector('[role="tab"]');
+      const last = tab === [...row.querySelectorAll('[role="tab"]')].pop();
+      if (first) row.scrollLeft = 0;
+      else if (last) row.scrollLeft = row.scrollWidth;
+      else if (tab.offsetWidth + 2 * TAB_FADE_PX > row.clientWidth) row.scrollLeft = Math.max(0, left - (row.clientWidth - tab.offsetWidth) / 2);
+      else if (left - TAB_FADE_PX < row.scrollLeft) row.scrollLeft = Math.max(0, left - TAB_FADE_PX);
+      else if (right + TAB_FADE_PX > row.scrollLeft + row.clientWidth) row.scrollLeft = right + TAB_FADE_PX - row.clientWidth;
+    }
+    measure();
+  }, [rowRef, activeKey, layoutKey, measure]);
+  useEffect(() => {
+    const row = rowRef.current;
+    if (!row) return undefined;
+    row.addEventListener("scroll", measure, { passive: true });
+    const ro = typeof ResizeObserver === "function" ? new ResizeObserver(measure) : null;
+    ro?.observe(row);
+    return () => { row.removeEventListener("scroll", measure); ro?.disconnect(); };
+  }, [rowRef, measure, layoutKey]);
+  return { more };
+}
+
 /**
  * This profile's newest operation, polled while the profile is open (R-UX08; one poll shared by the compact summary
  * badge and the full line in "Profile details & activity", v2.4.0 U5b). undefined while loading, null for none.
@@ -270,6 +326,8 @@ const ProfileWorkspace = ({ profile, onEditContent, onDelete, onProfileChanged, 
   useLayoutEffect(() => { if (revealRequest.n) revealTabStart(tabAnchorRef.current, { align: revealRequest.align }); }, [revealRequest]);
   const tabRefs = useRef({});
   const blockers = blockersPerTab(profile);
+  const tabRowRef = useRef(null);
+  const { more: tabsMore } = useTabRowOverflow(tabRowRef, activeTab, `${tabs.map((t) => t.id).join("|")}|${JSON.stringify(blockers)}`);
   const latest = useLatestActivity(profile.id);
   const badge = readinessBadge(profile, status);
   const detailsId = `mirroring-profile-details-${profile.id}`;
@@ -405,7 +463,12 @@ const ProfileWorkspace = ({ profile, onEditContent, onDelete, onProfileChanged, 
       {tabs.length ? (
         <>
           <div ref={tabAnchorRef} className="mirroring-tabs-anchor" aria-hidden="true" />
-          <div className="mirroring-tabs" role="tablist" aria-label={`${profile.name}: sections`}>
+          <div
+            ref={tabRowRef}
+            className={`mirroring-tabs is-overflow${tabsMore.start ? " has-more-start" : ""}${tabsMore.end ? " has-more-end" : ""}`}
+            role="tablist"
+            aria-label={`${profile.name}: sections`}
+          >
             {tabs.map((t, index) => (
               <button
                 key={t.id}

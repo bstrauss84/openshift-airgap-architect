@@ -3769,7 +3769,9 @@ body[data-theme="dark"] .landing-page {
   width: 100%;
   padding: 12px 16px;
   border: none;
-  background: #f8fafc;
+  /* v2.4.0 U5d-3 (D-U5d-1): flat — the header is the card's own surface (as the Scenario summary bar already is);
+     hover tints it with the subtle surface and keyboard focus has its own ring, so neither depends on a band. */
+  background: transparent;
   color: inherit;
   font-size: 1rem;
   font-weight: 600;
@@ -3779,15 +3781,12 @@ body[data-theme="dark"] .landing-page {
 }
 
 .host-inventory-v2-gather-info-header:hover {
-  background: #f1f5f9;
+  background: var(--card-bg-subtle);
 }
 
-body[data-theme="dark"] .host-inventory-v2-gather-info-header {
-  background: #1e293b;
-}
-
-body[data-theme="dark"] .host-inventory-v2-gather-info-header:hover {
-  background: #334155;
+.host-inventory-v2-gather-info-header:focus-visible {
+  outline: 2px solid var(--btn-focus-ring);
+  outline-offset: -2px;
 }
 
 .host-inventory-v2-gather-info-title {
@@ -3820,11 +3819,7 @@ body[data-theme="dark"] .host-inventory-v2-gather-info-expand-label {
 
 .host-inventory-v2-gather-info-body {
   padding: 16px;
-  border-top: 1px solid #e2e8f0;
-}
-
-body[data-theme="dark"] .host-inventory-v2-gather-info-body {
-  border-top-color: #334155;
+  border-top: 1px solid var(--border-subtle);
 }
 
 .host-inventory-v2-gather-info-body .note {
@@ -7946,6 +7941,24 @@ body[data-theme="dark"] .yaml-draft-badge { border-color: #fbbf24; color: #fbbf2
    up returns them to their place. Not a fixed overlay and no second tab bar. */
 .mirroring-tabs { position: sticky; top: var(--mirroring-header-h, 0px); z-index: 5; background: #f5f6f8; }
 body[data-theme="dark"] .mirroring-tabs { background: #0b1120; }
+/* v2.4.0 U5d-3 (D-U5d-6): Mirroring's section tabs on a narrow screen. The row scrolls sideways; a fade in the row's own
+   background shows only on a side where more tabs are hidden (has-more-start / has-more-end, set by
+   useTabRowOverflow, which also keeps the selected tab clear of the fade). The fades are sticky overlays inside the
+   row, take no space and never take clicks. Upgrade's steps row shares .mirroring-tabs but never sets is-overflow. */
+.mirroring-tabs.is-overflow { --mirroring-tabs-bg: #f5f6f8; }
+body[data-theme="dark"] .mirroring-tabs.is-overflow { --mirroring-tabs-bg: #0b1120; }
+.mirroring-tabs.is-overflow::before, .mirroring-tabs.is-overflow::after {
+  content: ""; position: sticky; flex: 0 0 32px; z-index: 1; pointer-events: none; opacity: 0; transition: opacity 0.15s ease; }
+.mirroring-tabs.is-overflow::before { left: 0; margin-right: -36px; background: linear-gradient(to right, var(--mirroring-tabs-bg) 20%, transparent); }
+.mirroring-tabs.is-overflow::after { right: 0; margin-left: -36px; background: linear-gradient(to left, var(--mirroring-tabs-bg) 20%, transparent); }
+.mirroring-tabs.has-more-start::before, .mirroring-tabs.has-more-end::after { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .mirroring-tabs.is-overflow::before, .mirroring-tabs.is-overflow::after { transition: none; } }
+/* Phones: the Mirroring step header scrolls away with the page (as Upgrade's does below 600 px, owner QA U08); the
+   section tab row and the bottom Back / Next footer stay reachable. */
+@media (max-width: 600px) {
+  .mirroring-shell .step-header { position: static; }
+  .mirroring-shell { --mirroring-header-h: 0px !important; }
+}
 /* Anchored targets and the Selected panel clear both sticky rows. */
 .mirroring-shell [id] { scroll-margin-top: calc(var(--mirroring-header-h, 52px) + 56px); }
 /* v2.4.0 U5b: compact profile summary (name, release and counts, readiness, latest activity) above the section tabs;
