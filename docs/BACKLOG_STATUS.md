@@ -160,6 +160,58 @@ local commit and stay `done_pending_verification` until integration and CI.
     `CatalogNotLoadedError: Catalogs for OpenShift 4.20 have not been loaded` into the error boundary ("Something went
     wrong"). Reached only through a hand-written state patch, not through the UI; whether any real migration or import
     path can produce the mismatch is unverified. Needs triage before any change.
+17. **U5c catalog-discovery findings F-1 to F-7 (inventory 2026-12-07; owner decisions 2026-12-07), unnumbered.**
+    U5c-0 (Install correctness and credential clarity, local commit `0c956f3`) and U5c-1 (shared status card,
+    Mirroring only, local commit `0c91667`) are owner-approved (2026-12-09) and not pushed; resolved items are
+    `done_pending_verification` until integration and CI. Deployed to the owner QA instance before committing; owner
+    data unchanged (47 jobs, 9 profiles, 3 plans, Install progress).
+    - **Implementation constraint for the remaining U5c work (owner, 2026-12-09).** The eager bundle is 1316 of 1320 KB
+      and the limit is not raised. Before the shared card moves into Install, evaluate removing duplicate code or keeping
+      the component out of the eager bundle; do not assume an estimated 1–2 KB increase fits.
+    - **F-1 (Install) — resolved, `done_pending_verification`.** A scan job that answered 404 showed "failed • 0%" with no
+      reason: the poller stored `error`, the row read `message`. It now reads "no longer on the server" with "Scan job no
+      longer exists. Scan again to refresh this catalog.", and after leaving and returning too (from the id-free
+      `operators.expiredScans` record) instead of "Waiting to scan". Failed rows show no percentage. A new scan replaces
+      the record. `frontend/tests/install-scan-reattach-and-status.test.jsx` (F-1 block fails on `ddc764f`).
+    - **F-2 (Install/Blueprint) — resolved (wording only), `done_pending_verification`.** Verified: Install scans
+      authenticate with an inline pull secret or, when none is sent, the server's `REGISTRY_AUTH_FILE`
+      (`GET /api/operators/credentials`); the mounted Red Hat pull secret (`PULL_SECRET_FILE` and friends,
+      `GET /api/secrets/rh-pull-secret`) is used only by Run oc-mirror's and Mirroring's "mounted" option, never by an
+      Install scan. The Blueprint badge, the Operators help text and the misleading "Using pull secret from Blueprint" note
+      (it was keyed on the Identity & Access secret) are corrected; a mounted secret alone does not enable scanning, and
+      the credential-source line says so. No authentication contract changed.
+    - **Install credential-source line — `done_pending_verification`.** A read-only line names the source the next scan
+      uses (paste on this page, Blueprint with Retain, Identity & Access, the server's `REGISTRY_AUTH_FILE`, or none),
+      computed by `frontend/src/shared/installScanCredential.js`, which `startScan` now also uses. Request bodies are
+      byte-identical to `ddc764f` for every source (captured before and after); the resolver matches the old expression
+      for 180 input combinations. Never shows a secret. `frontend/tests/install-scan-credential-source.test.jsx`.
+    - **F-3 (Install) — resolved, `done_pending_verification`.** A scan started with the Operators page's own Scan or
+      Prefetch button kept its job ids only in component state, so leaving the step lost it. The ids (never the
+      credential) are now written to `operators.scanJobs`, as the lock-time scan always did; a return resumes polling the
+      same jobs with no new request, shows completed or cancelled jobs as such without restarting them, reports missing
+      jobs, and drops jobs the server recorded for another catalog minor (job metadata `catalogMinor`). No persistence
+      redesign, no backend change. Same test file (F-3 block fails on `ddc764f`). Known, unchanged: Install's
+      percentage is still simulated and restarts from 0 after a return; it moves to the server's value when Install
+      adopts the shared card.
+    - **Labels — `done_pending_verification`.** Install "Scan catalogs" / "Rescan catalogs" / "Scanning…" (the
+      "(5-10 min)" moved to supporting text; Install always scans all three catalogs, so "Scan missing catalogs" would be
+      untrue there); Mirroring "Scan catalogs" / "Rescan catalogs" / "Scanning…", "Stop scan" kept. Upgrade unchanged.
+    - **Shared status card, Mirroring only (U5c-1) — `done_pending_verification`.** Display-only
+      `frontend/src/components/CatalogStatusCard.jsx` (Upgrade-row design, text badges, polite live region) with a pure
+      Mirroring adapter `frontend/src/mirroring/catalogScanStatus.js`. States: waiting, scanning (the only one with a
+      percentage), checking, stopping, scanned, finished-nothing-loaded, stopped, failed, no longer on the server, stop not
+      confirmed, not scanned. Corrected on the way: a 404 job read "failed"; an unconfirmed stop left "running • n%" on
+      the cards; a catalog that finished before Stop read "completed" although nothing was applied. Scan, Stop,
+      reattachment, cache, profile behaviour and "View in Operations" unchanged. `frontend/tests/mirroring-catalog-status-card.test.jsx`;
+      pinned wording updated in `mirroring-scan-stop`, `mirroring-scan-failure-reason`, `cross-workflow-scan-cancel`.
+    - **F-4 — resolved (comment only).** `backend/src/index.js` now says prepared-stage Upgrade route scans are tagged
+      Mirroring under the stage profile; only unprepared stages are untagged. No behaviour change.
+    - **F-5 — resolved (comment only).** `mirroring/OperatorsSection.jsx` header now says pull secrets live in page memory
+      (`sourceCredentialSession`), not component memory.
+    - **F-6 (Mirroring) — deferred** to the Operations-links step: catalog discovery's "View in Operations" passes no job
+      id; a deep link to a job outside the newest 200 or untagged lands on "Choose an operation".
+    - **F-7 (Install Operations) — deferred:** `operator-prefetch` shown as its raw type; the selected job is not scrolled
+      into view.
 
 ## v2.3.0 Upgrade workflow (opened 2026-11-06; published 2026-12-03), unnumbered — awaiting owner ID allocation
 
