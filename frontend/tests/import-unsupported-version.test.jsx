@@ -230,6 +230,38 @@ describe("Import unsupported version error handling", () => {
     expect(bannerText).toContain("4.22");
   });
 
+  it("item 16: a run naming two releases shows the server's message, and live state is kept", async () => {
+    const message = 'Cannot import: the run file names more than one OpenShift release (version.selectedMinor "4.22", version.selectedVersion "4.20.46"). Nothing was imported and your current run is unchanged.';
+    const stateWrites = [];
+    vi.mocked(apiFetch).mockImplementation((path, options) => {
+      if (path === "/api/state") {
+        if (options?.method === "POST") stateWrites.push(JSON.parse(options.body));
+        return Promise.resolve(validState);
+      }
+      if (path === "/api/schema/stepMap") return Promise.resolve({});
+      if (path === "/api/build-info") return Promise.resolve({ gitSha: "test", buildTime: "2026-01-01T00:00:00Z", repo: "test/repo", branch: "develop" });
+      if (path === "/api/update-info") return Promise.resolve({ enabled: false });
+      if (path === "/api/feedback/config") return Promise.resolve({ mode: "disabled" });
+      if (path === "/api/run/import") {
+        const err = new Error(message);
+        err.status = 400;
+        err.payload = { error: message, code: "INCONSISTENT_RELEASE_FIELDS", fields: [], unreadable: [] };
+        throw err;
+      }
+      return Promise.resolve({});
+    });
+    render(<App />);
+    await waitFor(() => expect(apiFetch).toHaveBeenCalledWith("/api/state", expect.anything()));
+    const before = stateWrites.length;
+    const fileInput = document.querySelector('input[type="file"][accept=".json"]');
+    const file = new File([JSON.stringify({ state: { version: { selectedMinor: "4.22", selectedVersion: "4.20.46" } } })], "conflicted.json", { type: "application/json" });
+    fireEvent.change(fileInput, { target: { files: [file] } });
+    await waitFor(() => expect(document.querySelector(".blocked-banner")).not.toBeNull(), { timeout: 3000 });
+    expect(document.querySelector(".blocked-banner").textContent).toContain(message);
+    expect(document.querySelector(".blocked-banner").textContent).not.toContain("Import failed:");
+    expect(stateWrites.slice(before).some((w) => w.version?.selectedMinor === "4.22")).toBe(false);
+  });
+
   it("generic import error also surfaces visible blocked-banner", async () => {
     vi.mocked(apiFetch).mockImplementation((path, options) => {
       if (path === "/api/state") return Promise.resolve(validState);

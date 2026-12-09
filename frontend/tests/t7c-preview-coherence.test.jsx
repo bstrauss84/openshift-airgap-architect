@@ -374,7 +374,9 @@ describe("T7C.1 — preview stays coherent across every state transition", () =>
       (st) => expect(st.blueprint.arch).toBe("aarch64")],
     ["minor change", (p) => ({
         ...p,
-        version: { ...p.version, selectedMinor: "4.20", selectedPatch: PATCH["4.20"] },
+        // Every release field moves together, as computeReleaseTransition and useOpenShiftRelease write them (a
+        // stale selectedChannel is the item 16 inconsistency, which the gate now stops at its recovery screen).
+        version: { ...p.version, selectedMinor: "4.20", selectedPatch: PATCH["4.20"], selectedChannel: "stable-4.20", selectedVersion: PATCH["4.20"] },
         release: { ...p.release, channel: "4.20", patchVersion: PATCH["4.20"] },
       }),
       (st) => expect(st.version.selectedMinor).toBe("4.20")],

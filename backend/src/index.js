@@ -64,6 +64,7 @@ import { buildAgentConfig, buildFieldManual, buildImageSetConfig, buildInstallCo
 import { docsKey, getDocsFromCache, storeDocs, updateDocsLinks } from "./docs.js";
 import { applyProxyValueInclusion } from "./exportInclusion.js";
 import { migrateStateToV3, isStateV3 } from "../../shared/stateMigration.js";
+import { findReleaseFieldConflicts, describeReleaseFields } from "../../shared/releaseFieldConsistency.js";
 import { validateBmcVerifyCA } from "../../shared/bmcVerifyCA.js";
 import { isWithinCliLimit, cliLimitMessage } from "../../shared/ocMirrorCliLimits.js";
 import { buildUpdateInfo } from "./releaseUpdateCheck.js";
@@ -1788,6 +1789,29 @@ app.post("/api/run/import", validateBody(runImportSchema), (req, res) => {
   }
 
   const v3State = stateMigrationResult.migrated;
+
+  // Backlog item 16 (v2.4.0): every OpenShift release field in the file must name the same release. Checked on the
+  // file as written (a v1/v2 migration keeps one copy and drops the others, which would silently pick a release) and
+  // on the migrated state, before anything is written: a refused import leaves the current run untouched. Only
+  // release field paths and version strings are logged or returned, never other imported state.
+  for (const candidate of [payload.state, v3State]) {
+    const releaseFields = findReleaseFieldConflicts(candidate);
+    if (!releaseFields.ok) {
+      logger.warn(
+        { code: "INCONSISTENT_RELEASE_FIELDS", paths: releaseFields.fields.map((f) => f.path), minors: releaseFields.minors, patches: releaseFields.patches, unreadable: releaseFields.unreadable },
+        "Run import refused: OpenShift release fields disagree"
+      );
+      return res.status(400).json({
+        error:
+          `Cannot import: the run file names more than one OpenShift release (${describeReleaseFields(releaseFields)}). ` +
+          "Nothing was imported and your current run is unchanged. Edit the file so every release field names the same " +
+          "release, or export the run again from the Architect that created it.",
+        code: "INCONSISTENT_RELEASE_FIELDS",
+        fields: releaseFields.fields.map(({ path, value }) => ({ path, value })),
+        unreadable: releaseFields.unreadable
+      });
+    }
+  }
 
   if (stateMigrationResult.wasV1 || stateMigrationResult.wasV2) {
     logger.info(

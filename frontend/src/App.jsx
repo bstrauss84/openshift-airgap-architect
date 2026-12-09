@@ -23,6 +23,8 @@ import LandingPage from "./LandingPage.jsx";
 const MirroringShell = React.lazy(() => import("./mirroring/MirroringShell.jsx"));
 const UpgradeShell = React.lazy(() => import("./upgrade/UpgradeShell.jsx"));
 import InstallResetDialog from "./InstallResetDialog.jsx";
+import ReleaseFieldConflictRecovery from "./components/ReleaseFieldConflictRecovery.jsx";
+import { findReleaseFieldConflicts } from "../../shared/releaseFieldConsistency.js";
 import { useThemePreference } from "./hooks/useThemePreference.js";
 import BlueprintStep from "./steps/BlueprintStep.jsx";
 import PlaceholderCard from "./components/PlaceholderCard.jsx";
@@ -222,6 +224,9 @@ export const VersionSupportGate = ({ children, onOpenMirroring }) => {
   // v2.3.0 §18 (F-SO-8): the recovery "Start new Install…" is confirmed and scoped like every other.
   const [resetOpen, setResetOpen] = useState(false);
   const selectedMinor = getOpenShiftMinorFromState(state);
+  // Backlog item 16: saved state whose release fields name different minors (left by an import made before the import
+  // check) gets an explicit recovery screen instead of a crash in a catalog reader.
+  const releaseFields = useMemo(() => findReleaseFieldConflicts(state), [state?.version, state?.release]);
 
   // FQ-10: versioned catalog and docs-index data is loaded per minor, on demand, so the
   // initial chunk does not carry every supported minor's data. This gate is the right
@@ -273,6 +278,25 @@ export const VersionSupportGate = ({ children, onOpenMirroring }) => {
       cancelled = true;
     };
   }, [selectedMinor, dataMinor]);
+
+  // Blocks on the crash class only: fields naming different minors, or a value that is not a version. Two patches of
+  // one minor do not crash (selectedPatch is canonical and an unlock rewrites the copies), and an unsupported canonical
+  // minor keeps the unsupported-version screen below, whose "Switch to" rewrites every field.
+  const releaseFieldsNeedRecovery =
+    (releaseFields.minors.length > 1 || releaseFields.unreadable.length > 0) &&
+    (!selectedMinor || SUPPORTED_MINORS.includes(selectedMinor));
+  if (releaseFieldsNeedRecovery) {
+    return (
+      <ReleaseFieldConflictRecovery
+        result={releaseFields}
+        state={state}
+        updateState={updateState}
+        startOver={startOver}
+        setAppState={setAppState}
+        onOpenMirroring={onOpenMirroring}
+      />
+    );
+  }
 
   // No version selected yet - let app proceed normally
   if (!selectedMinor) {
@@ -1370,9 +1394,14 @@ metadata:
         const requested = errPayload.requestedVersion || "unknown";
         const supported = (errPayload.supportedVersions || SUPPORTED_MINORS).join(", ");
         setBlockedMessage(`Cannot import: OpenShift version ${requested} is not supported. Supported versions: ${supported}. Use a run file created with a supported version, or start a new configuration.`);
+      } else if (errPayload.code === "INCONSISTENT_RELEASE_FIELDS") {
+        // Backlog item 16: the server names the disagreeing release fields and confirms nothing was imported.
+        setBlockedMessage(errPayload.error || "Cannot import: the run file names more than one OpenShift release. Nothing was imported and your current run is unchanged.");
       } else {
         setBlockedMessage(`Import failed: ${err?.message || String(err)}. The file may be malformed or incompatible.`);
       }
+      // Close Tools as a successful import does, so the drawer does not cover the message (item 16 browser check).
+      setIsToolsOpen(false);
       return;
     } finally {
       if (importRef.current) {

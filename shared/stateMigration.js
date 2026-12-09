@@ -29,8 +29,11 @@
  * @private
  * @param {string} channel - Channel name (e.g., "4.20", "stable-4.20")
  * @returns {string|null} Minor version (e.g., "4.20") or null if malformed
+ *
+ * Exported for shared/releaseFieldConsistency.js (v2.4.0 item 16), so release fields are read exactly as migration
+ * reads them.
  */
-function normalizeChannelToMinor(channel) {
+export function normalizeChannelToMinor(channel) {
   if (!channel || typeof channel !== 'string') return '4.20';
 
   // Strip "stable-", "fast-", "candidate-", "eus-" prefixes
