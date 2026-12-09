@@ -3,7 +3,7 @@
  *
  * Defect on the first U1 build: Stop sent POST /api/jobs/:id/stop, ignored the answer, and labelled the minor
  * "Stopped." without reading the jobs again, so the Red Hat / Certified / Community rows kept their last polled
- * "running 40%" (now shown, as in Mirroring and Install, as "running • 40%") and "Scan again" appeared beside rows that still said running. A job that had already completed was
+ * "running 40%" (now shown on the shared catalog cards as "Scanning… 40%", v2.4.0 U5c-3) and "Scan again" appeared beside rows that still said running. A job that had already completed was
  * also reported as stopped. These tests drive a fake server whose jobs change state only when the test (or a stop
  * request) changes them, so no assertion depends on timing.
  *
@@ -17,6 +17,7 @@ import ContentTab from "../src/upgrade/ContentTab.jsx";
 import { scanTiming, _resetAutoScanForTests } from "../src/upgrade/RouteCatalogScan.jsx";
 import { _resetSourceCredentialsForTests, setSourceCredential, planCredentialKey } from "../src/mirroring/sourceCredentialSession.js";
 import { _resetScanSessionsForTests } from "../src/mirroring/useProfileCatalogs.js";
+import { readCatalogCards } from "./helpers/catalog-status-cards.js";
 
 vi.mock("../src/api.js", () => ({ apiFetch: vi.fn(), API_BASE: "" }));
 vi.mock("../src/mirroring/MirroringRunPanel.jsx", () => ({ default: () => null }));
@@ -93,9 +94,15 @@ afterEach(() => { cleanup(); scanTiming.pollMs = 2000; scanTiming.stopConfirmMs 
 const settle = (ms = 150) => act(() => new Promise((r) => setTimeout(r, ms)));
 const mount = () => render(<ContentTab plan={plan} onPlanChanged={() => {}} credentialKey={planCredentialKey(PLAN_ID)} />);
 const panel = () => screen.findByRole("region", { name: "Catalog data and pull secret" });
-const row = (p, minor) => within(p).getByText(`OpenShift ${minor}`).closest("li");
-/** The per-catalog lines under "Catalog images" for a minor. */
-const catalogLines = (p, minor) => [...row(p, minor).querySelectorAll(".upgrade-scan-details li")].map((li) => li.textContent);
+const scanRow = (p, minor) => within(p).getAllByText(`OpenShift ${minor}`).map((n) => n.closest("li")).find((li) => li?.classList.contains("upgrade-scan-row"));
+/** The minor's own line (name, overall status, scan button); the per-catalog cards below it repeat badge words. */
+const row = (p, minor) => scanRow(p, minor).querySelector(".upgrade-scan-row-main");
+/** The per-catalog cards under "Catalog images" for a minor, as "Red Hat — Scanning… 40%" (v2.4.0 U5c-3). */
+const catalogLines = (p, minor) => {
+  const cards = readCatalogCards(scanRow(p, minor).querySelector(".upgrade-scan-details"));
+  expect(Object.keys(cards)).toEqual(["Red Hat", "Certified", "Community"]);
+  return Object.entries(cards).map(([label, c]) => `${label} — ${c.status}`);
+};
 const jobsOf = (minor) => Object.values(fake.jobs).filter((j) => j.minor === minor);
 const startAll = async () => {
   const p = await panel();
@@ -105,16 +112,44 @@ const startAll = async () => {
   return p;
 };
 
+describe("per-catalog cards under Catalog images (v2.4.0 U5c-3)", () => {
+  it("collapsed by default; one card per catalog with its image, the job's own progress, and the cached age for a cached minor", async () => {
+    mount();
+    const p = await startAll();
+    const details = scanRow(p, "4.21").querySelector(".upgrade-scan-details");
+    expect(details.open).toBe(false);
+    expect(details.querySelector("summary").textContent).toBe("Catalog images");
+    expect(within(details).getByRole("group", { name: "Catalog images for OpenShift 4.21" })).toBeTruthy();
+    expect(details.querySelector("[aria-live]")).toBeNull(); // the queue is the live region; the cards stay quiet
+    const [redhat] = jobsOf("4.21");
+    redhat.progress = 75; // per job, not the minor's average
+    await waitFor(() => expect(catalogLines(p, "4.21")[0]).toBe("Red Hat — Scanning… 75%"));
+    expect(catalogLines(p, "4.21").slice(1)).toEqual(["Certified — Scanning… 40%", "Community — Scanning… 40%"]);
+    expect(row(p, "4.21").textContent).toMatch(/Scanning… \d+%/); // the minor's overall status stays on its row
+    const cards = readCatalogCards(details);
+    expect(details.querySelectorAll(".catalog-status-subject code")[0].textContent).toBe(img("4.21"));
+    expect(cards["Red Hat"].tone).toBe("PENDING");
+    // 4.22 is queued behind 4.21: its cards say so, without a percentage.
+    expect(catalogLines(p, "4.22")).toEqual(["Red Hat — Waiting to start", "Certified — Waiting to start", "Community — Waiting to start"]);
+    // 4.20 is cached and not part of this run: its cards say what the cache holds, and how old it is.
+    const cached = readCatalogCards(scanRow(p, "4.20").querySelector(".upgrade-scan-details"));
+    expect(cached["Red Hat"]).toMatchObject({ status: "Scanned", detail: expect.stringMatching(/^1 operator listed, scanned \d+ min ago\.$/) });
+    expect(cached.Certified).toMatchObject({ status: "Finished, nothing loaded", detail: expect.stringMatching(/lists no operators for OpenShift 4\.20\.$/) });
+    fireEvent.click(within(p).getByRole("button", { name: "Stop scanning" }));
+    await waitFor(() => expect(within(row(p, "4.21")).getByText(/^Stopped/)).toBeInTheDocument());
+  });
+});
+
 describe("Stop scanning shows the jobs' real outcome (DOC-231)", () => {
   it("defect: after a confirmed stop no catalog row still says running, and each shows the server's cancelled status", async () => {
     mount();
     const p = await startAll();
-    expect(catalogLines(p, "4.21").join(" ")).toMatch(/running • 40%/);
+    expect(catalogLines(p, "4.21")).toEqual(["Red Hat — Scanning… 40%", "Certified — Scanning… 40%", "Community — Scanning… 40%"]);
     fireEvent.click(within(p).getByRole("button", { name: "Stop scanning" }));
     await waitFor(() => expect(within(row(p, "4.21")).getByText(/^Stopped/)).toBeInTheDocument());
     const lines = catalogLines(p, "4.21");
-    expect(lines.join(" ")).not.toMatch(/running|40%/);
-    expect(lines.filter((l) => / — cancelled$/.test(l))).toHaveLength(3);
+    expect(lines.join(" ")).not.toMatch(/Scanning|40%/);
+    expect(lines.filter((l) => / — Stopped$/.test(l))).toHaveLength(3);
     expect(jobsOf("4.21").every((j) => j.status === "cancelled")).toBe(true);
   });
 
@@ -129,7 +164,7 @@ describe("Stop scanning shows the jobs' real outcome (DOC-231)", () => {
     // The server confirms: only now is the minor Stopped.
     act(() => { for (const release of fake.held.splice(0)) release(); });
     await waitFor(() => expect(within(row(p, "4.21")).getByText(/^Stopped/)).toBeInTheDocument());
-    expect(catalogLines(p, "4.21").join(" ")).not.toMatch(/running/);
+    expect(catalogLines(p, "4.21").join(" ")).not.toMatch(/Scanning|Stopping/);
   });
 
   it("defect: a catalog that finished before Stop is reported as completed, not stopped, and its results are loaded", async () => {
@@ -142,8 +177,7 @@ describe("Stop scanning shows the jobs' real outcome (DOC-231)", () => {
     fireEvent.click(within(p).getByRole("button", { name: "Stop scanning" }));
     await waitFor(() => expect(within(row(p, "4.21")).getByText(/^Stopped/)).toBeInTheDocument());
     const lines = catalogLines(p, "4.21");
-    expect(lines.filter((l) => / — completed$/.test(l))).toHaveLength(1);
-    expect(lines.filter((l) => / — cancelled$/.test(l))).toHaveLength(2);
+    expect(lines).toEqual(["Red Hat — Scanned", "Certified — Stopped", "Community — Stopped"]);
     expect(within(row(p, "4.21")).getByText(/Red Hat finished before the stop/)).toBeInTheDocument();
     await waitFor(() => expect(fake.statusLoads).toContain("4.21"));
   });
@@ -156,7 +190,9 @@ describe("Stop scanning shows the jobs' real outcome (DOC-231)", () => {
     fireEvent.click(within(p).getByRole("button", { name: "Stop scanning" }));
     await waitFor(() => expect(within(row(p, "4.21")).getByText(/Scanned \d+ min ago/)).toBeInTheDocument());
     expect(within(row(p, "4.21")).queryByText(/^Stopped/)).toBeNull();
-    expect(catalogLines(p, "4.21").filter((l) => / — completed$/.test(l))).toHaveLength(3);
+    // Every job completed, but only Red Hat lists operators in this fixture: a finished job is not "Scanned" unless
+    // its catalog has usable results (v2.4.0 U5c-3).
+    expect(catalogLines(p, "4.21")).toEqual(["Red Hat — Scanned", "Certified — Finished, nothing loaded", "Community — Finished, nothing loaded"]);
   });
 
   it("defect: a stop the server does not confirm is reported as unconfirmed, never as Stopped", async () => {
@@ -166,7 +202,8 @@ describe("Stop scanning shows the jobs' real outcome (DOC-231)", () => {
     fireEvent.click(within(p).getByRole("button", { name: "Stop scanning" }));
     await waitFor(() => expect(within(row(p, "4.21")).getByText(/Stop not confirmed/)).toBeInTheDocument(), { timeout: 2000 });
     expect(within(row(p, "4.21")).queryByText(/^Stopped/)).toBeNull();
-    expect(catalogLines(p, "4.21").join(" ")).toMatch(/running/); // the truth: the server still says running
+    expect(catalogLines(p, "4.21")).toEqual(["Red Hat — Stop not confirmed", "Certified — Stop not confirmed", "Community — Stop not confirmed"]);
+    expect(readCatalogCards(scanRow(p, "4.21"))["Red Hat"].detail).toMatch(/^The server still reports this catalog as running/); // the truth
   });
 
   it("defect: a queued minor that never started is labelled differently from a started minor that was stopped", async () => {
@@ -196,7 +233,7 @@ describe("Stop scanning shows the jobs' real outcome (DOC-231)", () => {
     await waitFor(() => expect(fake.scanPosts.map((b) => b.catalogMinor)).toEqual(["4.21", "4.21"]));
     await waitFor(() => expect(within(row(p, "4.21")).getByText(/Scanning… 40%/)).toBeInTheDocument());
     // The new scan's rows come from the new jobs, not from the stopped ones.
-    expect(catalogLines(p, "4.21").filter((l) => /running • 40%/.test(l))).toHaveLength(3);
+    expect(catalogLines(p, "4.21").filter((l) => / — Scanning… 40%$/.test(l))).toHaveLength(3);
     await settle(100);
     expect(fake.scanPosts.length).toBe(2);
     expect(fake.stops.length).toBe(3);

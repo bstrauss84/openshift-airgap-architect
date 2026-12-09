@@ -90,8 +90,9 @@ const mount = async () => {
   await waitFor(() => expect(within(panel).getAllByText(/Scanned 3 days ago/).length).toBe(3));
   return panel;
 };
-// The minor's row in the scan plan (the queue list also names the minor).
-const row = (panel, minor) => within(panel).getAllByText(`OpenShift ${minor}`).map((n) => n.closest("li")).find((li) => li.classList.contains("upgrade-scan-row"));
+// The minor's own line in the scan plan (the queue list also names the minor; the per-catalog cards under
+// "Catalog images" repeat the age wording, v2.4.0 U5c-3).
+const row = (panel, minor) => within(panel).getAllByText(`OpenShift ${minor}`).map((n) => n.closest("li")).find((li) => li?.classList.contains("upgrade-scan-row")).querySelector(".upgrade-scan-row-main");
 const queue = (panel) => within(panel).getByRole("list", { name: "Catalog scan queue" });
 const settle = (ms = 150) => act(() => new Promise((r) => setTimeout(r, ms)));
 

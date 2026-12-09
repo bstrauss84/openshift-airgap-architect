@@ -8,7 +8,8 @@
  *
  * This component owns no polling, session, credential or cancellation logic. Each workflow builds the plain
  * `{ id, label, state, percent, detail }` items with its own adapter from the job statuses it already has
- * (Install: shared/installCatalogScanStatus.js; Mirroring: mirroring/catalogScanStatus.js).
+ * (Install: shared/installCatalogScanStatus.js; Mirroring: mirroring/catalogScanStatus.js; Upgrade:
+ * upgrade/routeCatalogScanStatus.js).
  *
  * States (the badge text and its data-state token):
  *   queued       "Waiting to start"         PENDING      the job exists but has not started, or is not known yet
@@ -48,7 +49,7 @@ export function catalogStatusBadge({ state, percent }) {
   return def.badge;
 }
 
-export function CatalogStatusCard({ label, state, percent, detail }) {
+export function CatalogStatusCard({ label, state, percent, detail, subject }) {
   const def = CATALOG_STATUS_STATES[state] || CATALOG_STATUS_STATES.notScanned;
   return (
     <li className="catalog-status-card" data-state={def.tone} data-status={state}>
@@ -56,6 +57,7 @@ export function CatalogStatusCard({ label, state, percent, detail }) {
         <strong>{label}</strong>
         <span className="upgrade-badge catalog-status-badge" data-state={def.tone}>{catalogStatusBadge({ state, percent })}</span>
       </div>
+      {subject ? <div className="catalog-status-subject"><code>{subject}</code></div> : null}
       {detail ? <div className="subtle catalog-status-detail">{detail}</div> : null}
     </li>
   );
@@ -88,15 +90,17 @@ export function CatalogStatusAnnouncer({ items }) {
 /**
  * The list: a labelled group of cards, plus (unless `announce` is false) the transition announcer. The cards
  * themselves are not a live region, so a percentage update is never read out.
- * @param {{ items: Array<{id: string, label: string, state: string, percent?: number, detail?: string}>, intro?: React.ReactNode, label?: string, announce?: boolean }} props
+ * `subject` (optional) is shown as code under the name, e.g. the catalog image. `compact` tightens the spacing where
+ * the list sits inside another row (Upgrade's "Catalog images").
+ * @param {{ items: Array<{id: string, label: string, state: string, percent?: number, detail?: string, subject?: string}>, intro?: React.ReactNode, label?: string, announce?: boolean, compact?: boolean }} props
  */
-export default function CatalogStatusList({ items, intro = null, label = "Catalog scan status", announce = true }) {
+export default function CatalogStatusList({ items, intro = null, label = "Catalog scan status", announce = true, compact = false }) {
   return (
-    <div className="catalog-status-region" role="group" aria-label={label}>
+    <div className={`catalog-status-region${compact ? " is-compact" : ""}`} role="group" aria-label={label}>
       {intro}
       <ul className="catalog-status-list">
         {items.map((item) => (
-          <CatalogStatusCard key={item.id} label={item.label} state={item.state} percent={item.percent} detail={item.detail} />
+          <CatalogStatusCard key={item.id} label={item.label} state={item.state} percent={item.percent} detail={item.detail} subject={item.subject} />
         ))}
       </ul>
       {announce ? <CatalogStatusAnnouncer items={items} /> : null}

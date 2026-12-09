@@ -92,7 +92,8 @@ const mount = (strict = false) => {
   return render(strict ? <React.StrictMode>{el}</React.StrictMode> : el);
 };
 const panel = () => screen.findByRole("region", { name: "Catalog data and pull secret" });
-const row = (p, minor) => within(p).getByText(`OpenShift ${minor}`).closest("li");
+/** The minor's own line (name, overall status, scan button); its per-catalog cards repeat badge words (v2.4.0 U5c-3). */
+const row = (p, minor) => within(p).getAllByText(`OpenShift ${minor}`).map((n) => n.closest("li")).find((li) => li?.classList.contains("upgrade-scan-row")).querySelector(".upgrade-scan-row-main");
 /** Start scans of every uncached minor (4.21 then 4.22, one at a time) and wait until 4.21 is running. */
 const startAll = async () => {
   const p = await panel();

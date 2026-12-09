@@ -81,6 +81,13 @@ export function buildScanPlan(views, profiles, statusByMinor = {}, loaded = null
       missingCatalogs: at ? [] : CATALOG_KINDS.filter((k) => !status?.[k]?.updatedAt),
       // Only a COMPLETE scan that listed nothing at all is reported as unusable; a partial scan keeps its own label.
       emptyCatalogs: !at && CATALOG_KINDS.every((k) => status?.[k]?.updatedAt) ? emptyKinds(status) : [],
+      // Per catalog, what the cache holds (v2.4.0 U5c-3, display only): when it was scanned and how many operators it
+      // lists, so a card can tell a finished job from a catalog that actually has usable results.
+      catalogCache: Object.fromEntries(CATALOG_KINDS.map((k) => {
+        const t = status?.[k]?.updatedAt;
+        const ms = typeof t === "number" ? t : t ? Date.parse(t) : NaN;
+        return [k, { scannedAt: Number.isFinite(ms) ? ms : null, count: Array.isArray(status?.[k]?.results) ? status[k].results.length : 0 }];
+      })),
       reason: e.operators.size
         ? `${e.stages.map((s) => `stage ${s.id.slice(1)} (${s.release})`).join(", ")}: ${e.operators.size} operator${e.operators.size === 1 ? "" : "s"} to check`
         : `${e.stages.map((s) => `stage ${s.id.slice(1)} (${s.release})`).join(", ")}: no operators yet — scan to browse and choose them`

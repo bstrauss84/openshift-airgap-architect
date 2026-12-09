@@ -55,17 +55,9 @@ export function isTerminalJobStatus(status) {
   return TERMINAL_JOB_STATUSES.includes(status);
 }
 
-/**
- * One catalog job's status line, the same in every workflow (v2.4.0): the server's status, with its progress only
- * while the job is still running — a final status never carries a stale percentage — and "stopping…" while a stop
- * the user asked for has not been confirmed yet.
- */
-export function jobStatusText(job, { stopping = false } = {}) {
-  if (!job) return "";
-  if (isTerminalJobStatus(job.status)) return job.status;
-  if (stopping) return "stopping…";
-  return `${job.status}${typeof job.progress === "number" ? ` • ${job.progress}%` : ""}`;
-}
+// jobStatusText ("running • 40%") was removed in v2.4.0 U5c-3: every workflow now shows a catalog job through the
+// shared badge in components/CatalogStatusCard.jsx (catalogStatusBadge), with the same rule: a percentage only
+// while the job runs, never on a final status.
 
 /** What a stop actually ended: by catalog, from the jobs' own final statuses. */
 export function classifyStoppedJobs(statuses) {

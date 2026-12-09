@@ -26,7 +26,8 @@ import Switch from "../components/Switch.jsx";
 import SourceCredentialField from "../mirroring/SourceCredentialField.jsx";
 import { useSourceCredential } from "../mirroring/sourceCredentialSession.js";
 import { catalogKindLabel, CATALOG_KINDS, isScanBusy } from "./routeCatalogs.js";
-import { jobStatusText } from "../shared/jobPolling.js";
+import { LazyCatalogStatusList } from "../components/LazyCatalogStatus.jsx";
+import { describeRouteCatalog, ago } from "./routeCatalogScanStatus.js";
 import {
   scanTiming, runRouteScans, cancelQueuedRouteScan, cancelAllQueuedRouteScans, stopRouteScans,
   useRouteScanSession, useRouteScanCompleted, _resetRouteScanSessionsForTests
@@ -40,13 +41,6 @@ const autoScanAllowed = new Map();
 /** planId → Set(minor): minors automatic scanning already tried this session (never retried in a loop). */
 const autoTried = new Map();
 export const _resetAutoScanForTests = () => { autoScanAllowed.clear(); autoTried.clear(); _resetRouteScanSessionsForTests(); };
-
-const ago = (when) => {
-  const ms = Date.now() - (typeof when === "number" ? when : Date.parse(when));
-  if (!Number.isFinite(ms)) return "";
-  const h = Math.floor(ms / 3600000);
-  return h >= 48 ? `${Math.floor(h / 24)} days ago` : h >= 1 ? `${h} h ago` : `${Math.max(1, Math.floor(ms / 60000))} min ago`;
-};
 
 export default function RouteCatalogScan({ plan, scanPlan, credentialKey, onScanned, onCheckChannels = null, checkStatus = null, hasSelections = false, embedded = false }) {
   const cred = useSourceCredential(credentialKey, "scan");
@@ -151,13 +145,21 @@ export default function RouteCatalogScan({ plan, scanPlan, credentialKey, onScan
               {!e.checking && !inQueue(e.minor) ? <Button variant="secondary" className="mini" disabled={!cred.usable} onClick={() => run([e])}>{running ? (e.cached ? "Queue rescan" : e.partial ? "Queue missing catalogs" : "Queue scan") : e.cached ? "Rescan" : e.partial ? "Scan missing" : "Scan"}</Button> : null}
             </div>
             <div className="subtle upgrade-scan-why">{e.reason}</div>
+            {/* Collapsed by default. One shared, display-only card per catalog (v2.4.0 U5c-3); the minor's row above
+                keeps the overall status, and the queue below is the live region, so the cards do not announce. */}
             <details className="upgrade-scan-details">
               <summary>Catalog images</summary>
-              <ul>
-                {CATALOG_KINDS.map((k) => (
-                  <li key={k}><code>{e.catalogs[k]}</code>{scans[e.minor]?.catalogs?.[k] ? <span className="subtle"> — {jobStatusText(scans[e.minor].catalogs[k], { stopping: scans[e.minor].state === "stopping" })}</span> : null}</li>
-                ))}
-              </ul>
+              <LazyCatalogStatusList
+                compact
+                announce={false}
+                label={`Catalog images for OpenShift ${e.minor}`}
+                items={CATALOG_KINDS.map((k) => ({
+                  id: k,
+                  label: catalogKindLabel(k),
+                  subject: e.catalogs[k],
+                  ...describeRouteCatalog({ minor: e.minor, job: scans[e.minor]?.catalogs?.[k], minorState: scans[e.minor]?.state, cache: e.catalogCache?.[k], checking: e.checking })
+                }))}
+              />
             </details>
           </li>
         ))}

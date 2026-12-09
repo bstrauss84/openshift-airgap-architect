@@ -1,22 +1,11 @@
 /**
  * shared/jobPolling.js — the scan-job vocabulary shared by Install, Mirroring and Upgrade (v2.4.0, owner QA
- * 2026-12-04): one status line format, one reading of what a stop ended, one stop-and-confirm loop.
+ * 2026-12-04): one reading of what a stop ended, one stop-and-confirm loop.
  *
  * Developed with AI assistance from Claude (Anthropic).
  */
 import { describe, it, expect } from "vitest";
-import { allJobsSettled, jobStatusText, classifyStoppedJobs, stopAndConfirmJobs } from "../src/shared/jobPolling.js";
-
-describe("jobStatusText", () => {
-  it("shows progress only while a job runs; never a stale percentage on a final status", () => {
-    expect(jobStatusText({ status: "running", progress: 40 })).toBe("running • 40%");
-    expect(jobStatusText({ status: "running" })).toBe("running");
-    for (const status of ["cancelled", "completed", "completed_with_warnings", "failed"]) expect(jobStatusText({ status, progress: 5 })).toBe(status);
-    expect(jobStatusText({ status: "running", progress: 5 }, { stopping: true })).toBe("stopping…");
-    expect(jobStatusText({ status: "cancelled", progress: 0 }, { stopping: true })).toBe("cancelled");
-    expect(jobStatusText(null)).toBe("");
-  });
-});
+import { allJobsSettled, classifyStoppedJobs, stopAndConfirmJobs } from "../src/shared/jobPolling.js";
 
 describe("allJobsSettled", () => {
   it("a cancelled job is settled (it was polled until the 10-minute cap before v2.4.0)", () => {
