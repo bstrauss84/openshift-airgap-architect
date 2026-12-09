@@ -155,18 +155,40 @@ local commit and stay `done_pending_verification` until integration and CI.
     footer, 7 px higher. Tests: `frontend/tests/landing-install-card-main.test.jsx` (6 of 8 fail on `e5f53df`; the
     2 that pass pin unchanged behaviour), `e2e/specs/cross-cutting/landing-install-card.spec.js` (real browser; 6 of 7
     fail on `e5f53df`). Owner walkthrough pending.
-16. **Finding (not changed): inconsistent saved version fields crash the app on load.** Synthetic e2e state with
-    `version.selectedMinor` 4.22 but a leftover `version.selectedVersion` 4.20.46 made the landing page throw
-    `CatalogNotLoadedError: Catalogs for OpenShift 4.20 have not been loaded` into the error boundary ("Something went
-    wrong"). Reached only through a hand-written state patch, not through the UI; whether any real migration or import
-    path can produce the mismatch is unverified. Needs triage before any change.
-18. **Finding (not changed): three full-suite e2e specs fail on the v2.4.0 feature branch, already at `d043268`.**
-    Found 2026-12-09, the first full Playwright run on this branch (546 tests; 543 pass). Same 3 failures on a disposable
-    instance built from `d043268`, so not caused by U5c-2..4: `full-flows/aws-govcloud-ipi.e2e.spec.js` and
-    `per-step/platform-specifics.spec.js` (aws-govcloud-ipi) find the AMI input disabled;
-    `validation/version-awareness.spec.js:220` (locked 4.23 recovery boundary) finds no "Start Over" button. Whether
-    the product or the specs are out of date is unverified. Needs triage; the earlier U5c e2e evidence covered a 36-test
-    subset only.
+16. **Inconsistent OpenShift release fields crashed the app — fixed, `done_pending_verification` (commits
+    `9f3b97e`, follow-up `115f1c1`; owner-accepted 2026-12-09; pushed to origin and continuity with this entry).** *Triage (2026-12-09):* UI flows, an export → import round trip and v2
+    imports stay consistent, but `POST /api/run/import` accepted (HTTP 200) a v3 file whose `version.selectedMinor` named
+    one minor while `version.selectedVersion` (or `release.patchVersion`, `selectedChannel`, `release.channel`) named
+    another; the wizard then loaded one minor's catalogs while a reader asked for the other's
+    (`CatalogNotLoadedError`), leaving a permanent "Something went wrong" with only "Refresh page", also after reload.
+    *Fix:* `shared/releaseFieldConsistency.js` reports whether every present release field names one minor and one patch
+    (absent/null/"" ignored, non-versions are conflicts; it never picks a winner; reuses `versionUtils` and the
+    migration's own channel parser). The import route checks the file as written and the migrated state before any
+    write: 400 `INCONSISTENT_RELEASE_FIELDS`, an actionable message ("Nothing was imported and your current run is
+    unchanged…"), only release paths and version strings in the response and log. Valid v1/v2/v3 imports, export →
+    import and the 422 `UNSUPPORTED_VERSION` path are unchanged; Import Run shows the message and closes Tools so it is
+    readable. Saved state already in this condition (only possible from an import before the check) now opens a recovery
+    screen in `VersionSupportGate` that lists the fields and changes nothing until the user chooses "Use OpenShift
+    <release>" (one button per supported release named; rewrites every release field, unlocks the Blueprint for
+    re-confirmation, marks operators for another minor stale, keeps all other settings), "New Install…" or "Open
+    Mirroring". No automatic deletion. It blocks only the crash class (different minors, or a non-version); two patches
+    of one minor are refused at import but tolerated in saved state, where `selectedPatch` is canonical and an unlock
+    rewrites the copies; an unsupported canonical minor keeps the existing unsupported-version screen. `/api/state` is
+    deliberately not checked (partial client writes are legitimate there). *Tests:*
+    `backend/test/import-release-field-consistency.test.js` (22; the 9 refusal cases fail on `4e354d7`),
+    `frontend/tests/release-field-conflict-recovery.test.jsx`, `import-unsupported-version.test.jsx` (refusal message),
+    `e2e/specs/validation/release-field-consistency.spec.js` (Import Run refusal with the run unchanged; saved-state
+    recovery across reload). Two test fixtures that changed one release field only were corrected
+    (`t7c-preview-coherence` "minor change", e2e `field-to-asset` patch). *Finding (not changed):* `ReviewStep.jsx` has
+    an unreachable duplicate `importRun` and hidden file input (`importRef` is never clicked). **Owner acceptance: PASS
+    (2026-12-09, on the report and the 555/555 browser suite).** `verified_done` after integration and CI.
+18. **Three full-suite e2e specs failed on the feature branch — resolved (test-only), `done_pending_verification`
+    (`82023f3`, pushed to origin and continuity).** Triage (2026-12-09): the specs, not the product, were out of date.
+    The two GovCloud specs depended on a live AMI lookup (an `openshift-install` download) and now answer installer
+    metadata in the browser (`e2e/helpers/backend-stubs.js`) and assert the auto-fill, badge, override and saved state;
+    the 4.23 recovery spec expected the old "Start Over" label and now expects "New Install…" and also exercises it.
+    Full suite 547/547 at `82023f3`, 550/550 at `4e354d7`; result at the current local head recorded under
+    "Release-readiness fixes" below.
 17. **U5c catalog-discovery findings F-1 to F-7 (inventory 2026-12-07; owner decisions 2026-12-07), unnumbered.**
     U5c-0 (Install correctness and credential clarity, local commit `0c956f3`) and U5c-1 (shared status card,
     Mirroring only, local commit `0c91667`) are owner-approved (2026-12-09) and not pushed; resolved items are
@@ -245,6 +267,45 @@ local commit and stay `done_pending_verification` until integration and CI.
       credentials. `frontend/tests/operations-job-links.test.jsx`,
       `e2e/specs/cross-cutting/operations-job-links.spec.js` (real browser).
     - **Bundle after U5c-2..4:** eager A 1,348,869 bytes of the 1,351,680 limit (≈2.7 KB headroom); limits unchanged.
+
+### Release-readiness fixes (2026-12-09), unnumbered — no ID allocated
+
+Owner-authorized release-blocking correctness work, owner-accepted 2026-12-09. Commits on `feat/v2.4.0-ui-consistency`,
+pushed to origin and continuity with this entry: `9f3b97e`
+(item 16), `474f909` (manual release), `115f1c1` (item 16 test-fixture follow-up). Pushed before them: `82023f3`
+(item 18) and `4e354d7` (U5d-0: Platform Specifics help as lazily loaded chunks, eager −120 KB).
+
+- **Manual OpenShift release lost its patch when the minor changed — fixed, `done_pending_verification` (`474f909`).**
+  Blueprint → Advanced → 4.20 / 4.20.0 → Apply was saved as 4.20.49 when Cincinnati lists were available, and with the
+  release cleared when disconnected. *Root cause (reproduced in unit tests and a browser request log):* changing the
+  minor makes `VersionSupportGate` reload that minor's data, which remounts the Install shell and Blueprint; the
+  remounted `useOpenShiftRelease` (a) ran its channel-keyed patch fetch, which wrote `versions[0]` (or null for an empty
+  list) over the selection — the suppress counter set by the manual Apply does not survive a remount — and (b) with no
+  supported channels known, cleared the whole release on mount before the entry was saved. *Fix:* a patch already
+  selected for the channel is kept (and offered) unless the user follows the latest release (`followLatestMinor ===
+  true`, which still selects the newest patch); an empty list never clears it; picking a patch from the list pins it
+  like a manual entry; with no channels known a release that is a supported minor is kept (a non-supported one is still
+  cleared). Choosing a minor from the list still selects its newest patch; locked releases, manual validation and the
+  supported-minor policy are unchanged. Shared hook: a Mirroring profile's chosen patch is likewise no longer reset to
+  the newest when the profile view mounts (profiles do not store `followLatestMinor`, so their selection counts as
+  pinned). *Tests:* `frontend/tests/openshift-release-pinned-patch.test.jsx` (12; 7 fail on the `9f3b97e` hook),
+  `blueprint-cincinnati-behavior.test.jsx` (two assertions updated: a pinned patch needs no write; the manual fixture
+  used unsupported 4.17), `e2e/specs/per-step/manual-release-patch.spec.js` (connected 4.20.0 across the remount, Home →
+  Install, reload, export → import and the Blueprint lock; disconnected across reload; list pick still newest),
+  `e2e/specs/per-step/blueprint.spec.js` (manual test now asserts the locked patch). **Owner acceptance: PASS (2026-12-09).**
+  `verified_done` after integration and CI.
+- **Verification at the local head:** frontend 254 files / 5232 tests, backend 3995 pass / 0 fail, build, bundle budget
+  (eager 1,232,534 of 1,351,680 bytes, ≈116 KB headroom; lazy 117/150 KB; workflow 251/280 KB; limits unchanged),
+  Versioned Copy Guard, the CI check scripts and gitleaks (0) pass at `474f909`; full Playwright suite: 554/555 at
+  `474f909` (the failure was the inconsistent `field-to-asset` fixture, fixed in `115f1c1`), and **555/555 at `115f1c1`**.
+- **Remaining risks, tracked, not implemented (owner: keep separate).** *AMI lookup accessibility* (FINDINGS F-B): the
+  AMI field is disabled during the lookup with only an `aria-hidden` "Loading…" — screen-reader users get no reason;
+  low risk, pre-existing, lookup takes seconds. *Verified downloads have no timeout* (F-C,
+  `backend/src/verifiedDownload.js`): no network fails in 0.1 s (measured); a silently dropping firewall was not
+  measured (hypothesis: undici connect timeout about 10 s, a stalled body read could hang); medium-low risk,
+  pre-existing, not a regression. Neither is judged release-blocking; both are candidates for a fix before or
+  immediately after v2.4.0 at the owner's choice. Also still separate: U6, unified Operations, shared-scan cancellation
+  (item 6), catalog-cache retention (item 14) and version onboarding.
 
 ## v2.3.0 Upgrade workflow (opened 2026-11-06; published 2026-12-03), unnumbered — awaiting owner ID allocation
 
