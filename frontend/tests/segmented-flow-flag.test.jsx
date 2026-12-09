@@ -48,7 +48,7 @@ describe("Segmented flow feature flag (Phase 5.1)", () => {
     await waitFor(() => {
       expect(screen.getByRole("heading", { name: /Installation Methodology/i })).toBeInTheDocument();
     });
-    const proceedButtons = screen.getAllByRole("button", { name: /Proceed/i });
+    const proceedButtons = screen.getAllByRole("button", { name: /Proceed|^Next: /i });
     fireEvent.click(proceedButtons[proceedButtons.length - 1]);
     await waitFor(() => {
       expect(screen.getAllByText(/Global Strategy/i).length).toBeGreaterThanOrEqual(1);
@@ -72,7 +72,7 @@ describe("Segmented flow feature flag (Phase 5.1)", () => {
     await waitFor(() => {
       expect(screen.getByRole("heading", { name: /Installation Methodology/i })).toBeInTheDocument();
     });
-    const proceedButtons = screen.getAllByRole("button", { name: /Proceed/i });
+    const proceedButtons = screen.getAllByRole("button", { name: /Proceed|^Next: /i });
     fireEvent.click(proceedButtons[proceedButtons.length - 1]);
     await waitFor(() => {
       expect(screen.getAllByText(/Identity & Access/i).length).toBeGreaterThanOrEqual(1);
@@ -100,7 +100,7 @@ describe("Segmented flow feature flag (Phase 5.1)", () => {
     await waitFor(() => {
       expect(screen.getByRole("heading", { name: /Installation Methodology/i })).toBeInTheDocument();
     });
-    const proceedButtons = screen.getAllByRole("button", { name: /Proceed/i });
+    const proceedButtons = screen.getAllByRole("button", { name: /Proceed|^Next: /i });
     fireEvent.click(proceedButtons[proceedButtons.length - 1]);
     await waitFor(() => {
       expect(screen.getAllByRole("heading", { name: /Identity & Access/i }).length).toBeGreaterThanOrEqual(1);
@@ -123,7 +123,7 @@ describe("Segmented flow feature flag (Phase 5.1)", () => {
     await waitFor(() => {
       expect(screen.getByRole("heading", { name: /Installation Methodology/i })).toBeInTheDocument();
     });
-    const proceedButtons = screen.getAllByRole("button", { name: /Proceed/i });
+    const proceedButtons = screen.getAllByRole("button", { name: /Proceed|^Next: /i });
     fireEvent.click(proceedButtons[proceedButtons.length - 1]);
     await waitFor(() => {
       expect(screen.getAllByRole("heading", { name: /Global Strategy/i }).length).toBeGreaterThanOrEqual(1);

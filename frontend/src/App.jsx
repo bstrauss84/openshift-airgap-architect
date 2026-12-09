@@ -23,6 +23,7 @@ import LandingPage from "./LandingPage.jsx";
 const MirroringShell = React.lazy(() => import("./mirroring/MirroringShell.jsx"));
 const UpgradeShell = React.lazy(() => import("./upgrade/UpgradeShell.jsx"));
 import InstallResetDialog from "./InstallResetDialog.jsx";
+import StepFooter from "./components/StepFooter.jsx";
 import ReleaseFieldConflictRecovery from "./components/ReleaseFieldConflictRecovery.jsx";
 import { findReleaseFieldConflicts } from "../../shared/releaseFieldConsistency.js";
 import { useThemePreference } from "./hooks/useThemePreference.js";
@@ -1765,65 +1766,65 @@ metadata:
               />
             )}
           </div>
-          <footer className="footer">
-            {visibleSteps[active]?.id === "operations" && !foundationalLocked ? (
-              <button
-                type="button"
-                className="ghost"
-                onClick={() => attemptNavigate(visibleSteps.findIndex((s) => s.id === "blueprint"))}
-              >
-                Back to Blueprint
-              </button>
-            ) : visibleSteps[active]?.id !== "operations" ? (
-              <button type="button" className="ghost" onClick={back}>
-                {active === 0 ? "Return to Landing Page" : "Back"}
-              </button>
-            ) : null}
-            <div className="footer-spacer" />
-            {visibleSteps[active]?.id === "run-oc-mirror" ? (
-              <>
-                <button type="button" className="ghost" onClick={() => attemptNavigate(0)}>
-                  Back to Blueprint
-                </button>
-                <button type="button" className="primary" onClick={proceed} disabled={!canProceed}>
-                  Continue to Operations
-                </button>
-              </>
-            ) : (
-              <button
-                type="button"
-                className="primary"
-                onClick={() => {
-                  const coreLockLocked =
-                    state.blueprint?.confirmed && getVersionLocked(state);
-                  if (visibleSteps[active]?.id === "blueprint" && !coreLockLocked) {
-                    setPendingNavIndex(active + 1);
-                    setShowCoreLockWarning(true);
-                    return;
-                  }
-                  if (active === visibleSteps.length - 1) {
-                    attemptNavigate(firstIncompleteStepIndex);
-                  } else {
-                    proceed();
-                  }
-                }}
-                disabled={
-                  !canProceed ||
-                  (visibleSteps[active]?.id === "blueprint" && (!blueprintReady || !releaseReady)) ||
-                  (!foundationalLocked && visibleSteps[active]?.id === "operations")
-                }
-              >
-                {active === visibleSteps.length - 1
-                  ? "Finish"
-                  : visibleSteps[active]?.id === "blueprint" &&
-                      !(state.blueprint?.confirmed && getVersionLocked(state))
-                    ? "Confirm & Proceed"
-                    : visibleSteps[active]?.id === "blueprint"
-                      ? "Proceed"
-                      : "Proceed"}
-              </button>
-            )}
-          </footer>
+          {(() => {
+            // v2.4.0 U5d-2 (D-U5d-5): Install uses the shared footer (Back | reason Next is unavailable | Next: <step>),
+            // as Mirroring and Upgrade do. Every handler and disabled condition below is the one this footer had before;
+            // only the labels and the stated reason are new. "Confirm & Proceed" (Blueprint lock), "Finish" and "Continue
+            // to Operations" keep their wording because they do more than move to the next step.
+            const stepId = visibleSteps[active]?.id;
+            const isLast = active === visibleSteps.length - 1;
+            const coreLocked = Boolean(state.blueprint?.confirmed && getVersionLocked(state));
+            const blueprintBlocker =
+              stepId === "blueprint" && (!blueprintReady || !releaseReady)
+                ? !blueprintReady && !releaseReady
+                  ? "To continue, choose a platform, an architecture and an OpenShift release."
+                  : !blueprintReady
+                    ? "To continue, choose a platform and an architecture."
+                    : "To continue, choose an OpenShift release (minor and patch)."
+                : null;
+            const operationsBlocker =
+              !foundationalLocked && stepId === "operations" ? "Lock the Blueprint (Confirm & Proceed on Blueprint) before finishing." : null;
+            const refusedReason = !canProceed ? "This step cannot continue yet." : blueprintBlocker || operationsBlocker;
+            const backAction =
+              stepId === "operations"
+                ? !foundationalLocked
+                  ? { label: "Back to Blueprint", onClick: () => attemptNavigate(visibleSteps.findIndex((s) => s.id === "blueprint")) }
+                  : null
+                : { label: active === 0 ? "Return to Landing Page" : "Back", onClick: back };
+            const nextLabel = isLast
+              ? "Finish"
+              : stepId === "blueprint" && !coreLocked
+                ? "Confirm & Proceed"
+                : <>Next: {visibleSteps[active + 1]?.label}</>;
+            const next =
+              stepId === "run-oc-mirror"
+                ? { label: "Continue to Operations", onClick: proceed, refusedReason: !canProceed ? "This step cannot continue yet." : null }
+                : {
+                    label: nextLabel,
+                    refusedReason,
+                    onClick: () => {
+                      if (stepId === "blueprint" && !coreLocked) {
+                        setPendingNavIndex(active + 1);
+                        setShowCoreLockWarning(true);
+                        return;
+                      }
+                      if (isLast) attemptNavigate(firstIncompleteStepIndex);
+                      else proceed();
+                    }
+                  };
+            return (
+              <StepFooter
+                className="install-step-footer"
+                statusId="install-step-status"
+                back={backAction}
+                next={next}
+                status={next.refusedReason || ""}
+                extra={stepId === "run-oc-mirror" ? (
+                  <button type="button" className="ghost" onClick={() => attemptNavigate(0)}>Back to Blueprint</button>
+                ) : null}
+              />
+            );
+          })()}
         </div>
       </div>
       )}

@@ -100,7 +100,7 @@ describe("Wizard flow & progress (Workstream D)", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: /Continue install/i })).toBeInTheDocument());
     fireEvent.click(screen.getByRole("button", { name: /Continue install/i }));
     await waitFor(() => expect(screen.getByRole("heading", { name: /Installation Methodology/i })).toBeInTheDocument());
-    const proceedButtons = screen.getAllByRole("button", { name: /Proceed/i });
+    const proceedButtons = screen.getAllByRole("button", { name: /Proceed|^Next: /i });
     fireEvent.click(proceedButtons[proceedButtons.length - 1]);
     await waitFor(() => expect(screen.getAllByText(/Identity & Access/i).length).toBeGreaterThanOrEqual(1));
     fireEvent.click(within(document.querySelector(".sidebar .step-list")).getByRole("button", { name: /Networking/i }));
@@ -126,7 +126,7 @@ describe("Wizard flow & progress (Workstream D)", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: /Continue install/i })).toBeInTheDocument());
     fireEvent.click(screen.getByRole("button", { name: /Continue install/i }));
     await waitFor(() => expect(screen.getByRole("heading", { name: /Installation Methodology/i })).toBeInTheDocument());
-    const proceedButtons = screen.getAllByRole("button", { name: /Proceed/i });
+    const proceedButtons = screen.getAllByRole("button", { name: /Proceed|^Next: /i });
     fireEvent.click(proceedButtons[proceedButtons.length - 1]);
     await waitFor(() => expect(screen.getAllByText(/Identity & Access/i).length).toBeGreaterThanOrEqual(1));
     const assetsGuideButtons = screen.getAllByRole("button", { name: /Assets & Guide/i });

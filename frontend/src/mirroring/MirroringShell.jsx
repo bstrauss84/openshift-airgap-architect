@@ -196,7 +196,7 @@ const MirroringShell = ({ onExit, onReturnToUpgrade = null }) => {
   }, []);
   // "Go to release lock" (and other blockers) from the YAML drawer opens the right tab in the workspace.
   const [focusRequest, setFocusRequest] = useState(null);
-  // v2.4.0 U4: the open profile's tab sequence, published by ProfileWorkspace, for the bottom Previous / Next footer.
+  // v2.4.0 U4: the open profile's tab sequence, published by ProfileWorkspace, for the bottom Back / Next footer.
   const [navModel, setNavModel] = useState(null);
   // v2.4.0 U5b (owner-approved follow-up): on narrow screens the profile list is stacked above the workspace, so the
   // header's "Profiles" button, pressed while Profiles is already shown, brings the list into view and focuses the
@@ -409,8 +409,8 @@ const MirroringShell = ({ onExit, onReturnToUpgrade = null }) => {
             />
           ) : null}
           </div>
-          {/* v2.4.0 U4: bottom Previous / Next through the open profile's tabs, the shared footer Upgrade uses — first tab
-              Next only, middle tabs Previous and Next, last tab Previous only (owner, 2026-12-07). Advisory: Next is never
+          {/* v2.4.0 U4: bottom Back / Next through the open profile's tabs, the shared footer Upgrade uses — first tab
+              Next only, middle tabs Back and Next, last tab Back only (owner, 2026-12-07; "Back" everywhere, D-U5d-5). Advisory: Next is never
               refused (tab badges and server-side validation still say what is missing). Not shown in Operations, for a
               received profile, while content is being chosen, or with no profile open. */}
           {(() => {
@@ -424,7 +424,7 @@ const MirroringShell = ({ onExit, onReturnToUpgrade = null }) => {
                 className="mirroring-step-footer"
                 statusId="mirroring-step-status"
                 ariaLabel="Section navigation"
-                back={prev ? { label: "Previous", onClick: () => navModel.activate(prev.id) } : null}
+                back={prev ? { label: "Back", onClick: () => navModel.activate(prev.id) } : null}
                 next={next ? { label: <>Next: {next.label}</>, onClick: () => navModel.activate(next.id) } : null}
               />
             );

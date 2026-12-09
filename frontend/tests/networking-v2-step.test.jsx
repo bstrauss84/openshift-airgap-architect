@@ -84,7 +84,7 @@ describe("Networking replacement step (Phase 5 Prompt F)", () => {
     await waitFor(() => {
       expect(screen.getByRole("heading", { name: /Installation Methodology/i })).toBeInTheDocument();
     });
-    fireEvent.click(screen.getAllByRole("button", { name: /Proceed/i }).pop());
+    fireEvent.click(screen.getAllByRole("button", { name: /Proceed|^Next: /i }).pop());
     await waitFor(() => {
       expect(screen.getByRole("heading", { name: /Identity & Access/i })).toBeInTheDocument();
     });

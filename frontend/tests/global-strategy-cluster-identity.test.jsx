@@ -29,9 +29,9 @@ describe("Global Strategy: Cluster Identity at top", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: /Continue install/i }));
     await waitFor(() => {
-      expect(screen.getByRole("button", { name: /Global Strategy/i })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /^Global Strategy/i })).toBeInTheDocument();
     });
-    fireEvent.click(screen.getByRole("button", { name: /Global Strategy/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^Global Strategy/i }));
     await waitFor(() => {
       expect(screen.getByRole("heading", { name: /Cluster Identity/i })).toBeInTheDocument();
     });

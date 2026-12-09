@@ -59,7 +59,7 @@ describe("Identity & Access step (Phase 5 Prompt C)", () => {
     await waitFor(() => {
       expect(screen.getByRole("heading", { name: /Installation Methodology/i })).toBeInTheDocument();
     });
-    const proceedButtons = screen.getAllByRole("button", { name: /Proceed/i });
+    const proceedButtons = screen.getAllByRole("button", { name: /Proceed|^Next: /i });
     fireEvent.click(proceedButtons[proceedButtons.length - 1]);
     await waitFor(() => {
       expect(screen.getByRole("heading", { name: /Identity & Access/i })).toBeInTheDocument();

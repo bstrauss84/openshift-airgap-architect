@@ -1,8 +1,8 @@
 /**
- * v2.4.0 U4 — Mirroring bottom Previous / Next, through the shared StepFooter (owner decisions 2026-12-07):
+ * v2.4.0 U4 — Mirroring bottom Back / Next, through the shared StepFooter (owner decisions 2026-12-07):
  *  1. first tab: Next only (owner correction 2026-12-07: "Back to profiles" removed — the profile list is not a
  *     previous step; it stays reachable in the page and in keyboard order before the workspace);
- *  2. middle tabs: "Previous" and "Next: <tab>"; 3. last tab: Previous only;
+ *  2. middle tabs: "Back" and "Next: <tab>"; 3. last tab: Back only (U5d-2 renamed Previous to Back);
  *  4. advisory: Next is never refused for readiness; 5. tab badges stay;
  *  6. no footer in Operations; 7. none for a received profile; 8. dynamic tabs (one content section);
  *  9. typed input and tab state survive; 10. keyboard focus stays in the footer (DOC-232 rule).
@@ -76,22 +76,22 @@ const mount = async () => {
 };
 const press = (b) => { b.focus(); fireEvent.click(b); };
 
-describe("Mirroring Previous / Next", () => {
-  it("walks the open profile's tabs: Next only → Previous and Next → Previous only", async () => {
+describe("Mirroring Back / Next", () => {
+  it("walks the open profile's tabs: Next only → Back and Next → Back only", async () => {
     await mount();
     const f = () => within(footer());
     expect(selectedTab()).toBe("Platform · 1 to fix");
     expect(f().getAllByRole("button").map((b) => b.textContent)).toEqual(["Next: Operators · 0"]);
     press(f().getByRole("button", { name: "Next: Operators · 0" }));
     expect(selectedTab()).toBe("Operators · 0");
-    expect(f().getByRole("button", { name: "Previous" })).toBeTruthy();
+    expect(f().getByRole("button", { name: "Back" })).toBeTruthy();
     press(f().getByRole("button", { name: "Next: Additional images · 1" }));
     press(f().getByRole("button", { name: "Next: Run & transfers" }));
     expect(selectedTab()).toBe("Run & transfers");
     expect(f().queryByRole("button", { name: /^Next/ })).toBeNull();
     // DOC-232 rule through the shared footer: focus did not fall to the page.
-    expect(document.activeElement).toBe(f().getByRole("button", { name: "Previous" }));
-    fireEvent.click(f().getByRole("button", { name: "Previous" }));
+    expect(document.activeElement).toBe(f().getByRole("button", { name: "Back" }));
+    fireEvent.click(f().getByRole("button", { name: "Back" }));
     expect(selectedTab()).toBe("Additional images · 1");
   });
 
@@ -115,7 +115,7 @@ describe("Mirroring Previous / Next", () => {
   it("the tab bar still works and the footer follows it", async () => {
     await mount();
     fireEvent.click(screen.getByRole("tab", { name: "Run & transfers" }));
-    expect(within(footer()).getByRole("button", { name: "Previous" })).toBeTruthy();
+    expect(within(footer()).getByRole("button", { name: "Back" })).toBeTruthy();
     expect(within(footer()).queryByRole("button", { name: /^Next/ })).toBeNull();
   });
 
@@ -124,7 +124,7 @@ describe("Mirroring Previous / Next", () => {
     fireEvent.click(screen.getByRole("tab", { name: "Run & transfers" }));
     const creds = (await screen.findByRole("heading", { name: /^Credentials/ })).closest("section");
     fireEvent.change(within(creds).getByRole("textbox", { name: /pull secret/i }), { target: { value: '{"auths":{"quay.io":{"auth":"eDp5"}}}' } });
-    fireEvent.click(within(footer()).getByRole("button", { name: "Previous" }));
+    fireEvent.click(within(footer()).getByRole("button", { name: "Back" }));
     fireEvent.click(within(footer()).getByRole("button", { name: "Next: Run & transfers" }));
     expect(within(creds).getByRole("textbox", { name: /pull secret/i }).value).not.toBe("");
   });

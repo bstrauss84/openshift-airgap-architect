@@ -22,10 +22,11 @@ import React, { useLayoutEffect, useRef } from "react";
  * @param {{ label: React.ReactNode, onClick: () => void, refusedReason?: string|null } | null} [props.next]  omitted on the last step
  * @param {string} [props.status]      text for the status line (a notice or the refused reason); empty hides it
  * @param {string} props.statusId      id of the status line (unique on the page)
+ * @param {React.ReactNode} [props.extra] further actions shown before Next (Install's "Back to Blueprint", v2.4.0 U5d-2)
  * @param {string} [props.className]   workflow-specific class, added to `footer step-footer`
  * @param {string} [props.ariaLabel]
  */
-export default function StepFooter({ back = null, next = null, status = "", statusId, className = "", ariaLabel = "Step navigation" }) {
+export default function StepFooter({ back = null, next = null, extra = null, status = "", statusId, className = "", ariaLabel = "Step navigation" }) {
   const footerRef = useRef(null);
   const backRef = useRef(null);
   const advancedFromNext = useRef(false);
@@ -49,6 +50,7 @@ export default function StepFooter({ back = null, next = null, status = "", stat
       {back ? <button ref={backRef} type="button" className="ghost" onClick={back.onClick}>{back.label}</button> : null}
       <div className="footer-spacer" />
       <span className="step-footer-status" id={statusId} role="status" aria-live="polite">{status || ""}</span>
+      {extra}
       {next ? <button type="button" className="primary" disabled={refused} aria-describedby={refused ? statusId : undefined} onClick={goNext}>{next.label}</button> : null}
     </footer>
   );
