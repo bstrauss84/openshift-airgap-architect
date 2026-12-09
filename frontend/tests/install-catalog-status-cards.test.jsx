@@ -24,7 +24,7 @@ const handle = vi.hoisted(() => ({ initialState: null }));
 vi.mock("../src/store.jsx", async (importOriginal) => makeStoreMock(await importOriginal(), handle));
 vi.mock("../src/api.js", () => ({ apiFetch: vi.fn(), API_BASE: "" }));
 
-const { AppProvider } = await import("../src/store.jsx");
+const { AppProvider, useApp } = await import("../src/store.jsx");
 const { default: OperatorsStep } = await import("../src/steps/OperatorsStep.jsx");
 await import("../src/components/CatalogStatusCard.jsx"); // the lazy chunk, loaded once so fake timers do not hold it
 const { apiFetch } = await import("../src/api.js");
@@ -202,6 +202,40 @@ describe("Install Scan Status with the shared cards", () => {
     await flush();
     expect(Object.values(cards()).map((c) => c.status)).toEqual(["Scanned", "Scanned", "Scanned"]);
     expect(cards()["Red Hat"].detail).toBe("1 operator loaded for OpenShift 4.22.");
+  });
+});
+
+describe("View job in Operations from Install's cards (v2.4.0 U5c-4)", () => {
+  beforeEach(() => { vi.clearAllMocks(); vi.useFakeTimers(); });
+  afterEach(() => { cleanup(); vi.useRealTimers(); });
+
+  it("each card opens its own job in Install Operations; a job gone from the server has no link", async () => {
+    wireApi((c) => (c === "community" ? Object.assign(new Error("Job not found."), { status: 404 }) : { status: "running", progress: 30 }));
+    handle.initialState = baseState();
+    const onNavigateToOperations = vi.fn();
+    render(<AppProvider><OperatorsStep onNavigateToOperations={onNavigateToOperations} /></AppProvider>);
+    await flush();
+    if (!isOpen()) { fireEvent.click(toggle()); await flush(); }
+    const link = screen.getByRole("button", { name: "View job in Operations (Certified)" });
+    expect(link.textContent).toBe("View job in Operations");
+    expect(screen.getByRole("button", { name: "View job in Operations (Red Hat)" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "View job in Operations (Community)" })).toBeNull(); // no longer on the server
+    fireEvent.click(link);
+    expect(onNavigateToOperations).toHaveBeenCalledWith("job-certified");
+  });
+
+  it("without the shell's navigation it uses the same state route as Run oc-mirror (activeStepId + highlightJobId)", async () => {
+    wireApi(() => ({ status: "completed", progress: 100 }));
+    handle.initialState = baseState();
+    let seen = null;
+    const Probe = () => { seen = useApp().state; return null; };
+    render(<AppProvider><Probe /><OperatorsStep /></AppProvider>);
+    await flush();
+    fireEvent.click(toggle());
+    await flush();
+    fireEvent.click(screen.getByRole("button", { name: "View job in Operations (Red Hat)" }));
+    await flush();
+    expect(seen.ui).toMatchObject({ activeStepId: "operations", highlightJobId: "job-redhat" });
   });
 });
 

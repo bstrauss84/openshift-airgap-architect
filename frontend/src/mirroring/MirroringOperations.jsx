@@ -23,6 +23,7 @@ import DestinationCredentialsField from "./DestinationCredentialsField.jsx";
 import { useSourceCredential } from "./sourceCredentialSession.js";
 import { apiFetch } from "../api.js";
 import { fetchOperations, fetchOperation, fetchOperationLog, stopJob, retryOperation, fetchPlan } from "./mirroringApi.js";
+import { JOB_NO_LONGER_AVAILABLE } from "../shared/operationsLink.js";
 import { OPERATIONS_HINT, RETRY_VS_UPDATE_HINT, RECOVERY_CLASS_TEXT, VERIFICATION_STATE_TEXT, RUN_PULL_SECRET_HINT, MIRROR_SECRET_HINT } from "./mirroringCopy.js";
 
 export const STATUS_TEXT = {
@@ -94,8 +95,49 @@ export default function MirroringOperations({ profiles, selectedJobId, onSelect,
     return () => clearInterval(t);
   }, [load, anyActive]);
 
+  // Arrival with a job (v2.4.0 U5c-4: "View job in Operations", Upgrade's stage links, a profile's run link): the job
+  // the view opened with. Once the list has loaded it is selected, scrolled into view and focused. A Mirroring
+  // operation older than the newest 200 is read on its own (F-6); one the server no longer has (or that is not a
+  // Mirroring operation) is said to be no longer available instead of showing nothing selected.
+  const arrivalRef = useRef(selectedJobId || null);
+  const [older, setOlder] = useState(null);
+  const [unavailableJobId, setUnavailableJobId] = useState(null);
+  const unavailableRef = useRef(null);
+  const detailsHeadingRef = useRef(null);
+  const [focusDetails, setFocusDetails] = useState(false);
+  const mountedRef = useRef(true);
+  useEffect(() => { mountedRef.current = true; return () => { mountedRef.current = false; }; }, []);
+  useEffect(() => {
+    const jobId = arrivalRef.current;
+    if (!jobId || status === "loading") return undefined;
+    arrivalRef.current = null;
+    if (ops.some((o) => o.jobId === jobId)) {
+      const el = typeof document !== "undefined" ? document.getElementById(`mirroring-op-${jobId}`) : null;
+      el?.scrollIntoView?.({ block: "nearest" });
+      el?.focus?.({ preventScroll: true });
+      return undefined;
+    }
+    fetchOperation(jobId)
+      .then((d) => { if (mountedRef.current && d?.operation) { setOlder(d.operation); setFocusDetails(true); } })
+      .catch((e) => {
+        if (!mountedRef.current) return;
+        if (e?.status === 404) setUnavailableJobId(jobId);
+        else setError(e?.message || String(e));
+      });
+    return undefined;
+  }, [status]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (unavailableJobId && selectedJobId === unavailableJobId) unavailableRef.current?.focus?.();
+  }, [unavailableJobId, selectedJobId]);
+  useEffect(() => {
+    if (!focusDetails) return;
+    setFocusDetails(false);
+    detailsHeadingRef.current?.scrollIntoView?.({ block: "nearest" });
+    detailsHeadingRef.current?.focus?.({ preventScroll: true });
+  }, [focusDetails]);
+
   const shown = profileFilter ? ops.filter((o) => o.profileId === profileFilter) : ops;
-  const selected = ops.find((o) => o.jobId === selectedJobId) || null;
+  const selected = ops.find((o) => o.jobId === selectedJobId) || (older && older.jobId === selectedJobId ? older : null);
 
   return (
     <div className="mirroring-layout mirroring-ops-layout">
@@ -124,6 +166,7 @@ export default function MirroringOperations({ profiles, selectedJobId, onSelect,
               <li key={o.jobId}>
                 <button
                   type="button"
+                  id={`mirroring-op-${o.jobId}`}
                   className={`select-card mirroring-ops-item ${o.jobId === selectedJobId ? "selected" : ""}`}
                   aria-pressed={o.jobId === selectedJobId}
                   onClick={() => onSelect(o.jobId)}
@@ -140,7 +183,14 @@ export default function MirroringOperations({ profiles, selectedJobId, onSelect,
       </section>
       <div className="mirroring-detail">
         {selected ? (
-          <OperationDetails key={selected.jobId} summary={selected} onSelect={onSelect} onOpenProfile={onOpenProfile} onChanged={load} />
+          <OperationDetails key={selected.jobId} summary={selected} onSelect={onSelect} onOpenProfile={onOpenProfile} onChanged={load} headingRef={detailsHeadingRef} />
+        ) : unavailableJobId && selectedJobId === unavailableJobId ? (
+          <section className="card mirroring-op-unavailable" role="status" tabIndex={-1} ref={unavailableRef} aria-labelledby="mirroring-op-unavailable-heading">
+            <h3 id="mirroring-op-unavailable-heading">{JOB_NO_LONGER_AVAILABLE}</h3>
+            <p className="subtle">
+              The server no longer has this job as a Mirroring operation; it may have been removed. Choose another entry from the list.
+            </p>
+          </section>
         ) : (
           <section className="card">
             <h3>Choose an operation</h3>
@@ -156,7 +206,7 @@ export default function MirroringOperations({ profiles, selectedJobId, onSelect,
   );
 }
 
-function OperationDetails({ summary, onSelect, onOpenProfile, onChanged }) {
+function OperationDetails({ summary, onSelect, onOpenProfile, onChanged, headingRef = null }) {
   const jobId = summary.jobId;
   const [op, setOp] = useState(summary);
   const [actionError, setActionError] = useState("");
@@ -220,7 +270,7 @@ function OperationDetails({ summary, onSelect, onOpenProfile, onChanged }) {
   const headingId = `mirroring-op-${jobId}-heading`;
   return (
     <section ref={sectionRef} className="card mirroring-op" aria-labelledby={headingId}>
-      <h3 id={headingId}>{op.title || op.kind}</h3>
+      <h3 id={headingId} ref={headingRef} tabIndex={-1}>{op.title || op.kind}</h3>
       <p role="status" className="mirroring-run-status">
         <strong>{watch.gone ? "No longer known to the server" : STATUS_TEXT[statusNow] || statusNow}</strong>
         {(job?.message || op.message) ? ` — ${job?.message || op.message}` : ""}

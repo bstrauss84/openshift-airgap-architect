@@ -55,6 +55,7 @@ import { OPERATOR_CATALOG_IDS, OPERATOR_CATALOG_LABELS } from "../shared/operato
 import { useProfileCatalogs, scanFailureReason } from "./useProfileCatalogs.js";
 import { LazyCatalogStatusList } from "../components/LazyCatalogStatus.jsx";
 import { describeMirroringCatalogScan } from "./catalogScanStatus.js";
+import { viewJobAction } from "../shared/operationsLink.js";
 import { updateProfile, reconcileCatalog } from "./mirroringApi.js";
 import { CATALOG_MINOR_HINT, OPERATOR_SCAN_PULL_SECRET_HINT, CATALOGS_FOLLOW_PLATFORM } from "./mirroringCopy.js";
 
@@ -115,7 +116,7 @@ const useNarrow = (query = "(max-width: 900px)") => {
 // routeMode (v2.3.0 Upgrade consolidation, opt-in): this editor is the route-wide "Add operators" picker. The
 // Upgrade route matrix is the one selected list, so this section's own selected panel and its version
 // constraints (stage-specific settings) are not shown. Mirroring passes nothing and is unchanged.
-const OperatorsSection = ({ profile, onProfileChanged, onProfilesChanged = null, onShowOperations = null, onShowOperation = null, credentialKey = null, catalogManagedBy = null, routeMode = false }) => {
+const OperatorsSection = ({ profile, onProfileChanged, onProfilesChanged = null, onShowOperation = null, credentialKey = null, catalogManagedBy = null, routeMode = false }) => {
   // v2.3.0 D-2: an Upgrade plan passes its one credential context; Mirroring keeps the profile's own.
   const credKey = credentialKey || profile.id;
   const followsPlatform = profile.content.platform === true;
@@ -321,9 +322,12 @@ const OperatorsSection = ({ profile, onProfileChanged, onProfilesChanged = null,
   // One shared reason is already in the scan banner; differing reasons are shown per catalog.
   const perCatalogReasons = new Set(OPERATOR_CATALOG_IDS.filter((id) => ["failed", "cancelled"].includes(cat.statuses[id]?.status)).map((id) => scanFailureReason(cat.statuses[id]))).size > 1;
   // Shared status cards (v2.4.0 U5c-1): display only, built from the statuses useProfileCatalogs already holds.
+  // F-6 (v2.4.0 U5c-4): each card links to its own job, and only when Mirroring Operations lists it (a Mirroring-tagged
+  // job); the old section-level "View in Operations" opened the list with nothing selected.
   const scanStatusItems = OPERATOR_CATALOG_IDS.map((id) => ({
     id,
     label: OPERATOR_CATALOG_LABELS[id],
+    action: viewJobAction(cat.statuses[id], "mirroring", OPERATOR_CATALOG_LABELS[id], onShowOperation),
     ...describeMirroringCatalogScan({
       catalogId: id,
       job: cat.statuses[id],
@@ -464,9 +468,6 @@ const OperatorsSection = ({ profile, onProfileChanged, onProfilesChanged = null,
               {cat.stopping ? "Stopping…" : cat.scanning ? "Scanning…" : hasCatalogs ? "Rescan catalogs" : "Scan catalogs"}
             </Button>
             {cat.scanning ? <Button variant="secondary" onClick={() => cat.stopScan()}>Stop scan</Button> : null}
-            {onShowOperations && (cat.scanning || cat.stopping || Object.keys(cat.statuses).length) ? (
-              <Button variant="secondary" onClick={() => onShowOperations()}>View in Operations</Button>
-            ) : null}
           </div>
           {cat.scanning || cat.stopping || Object.keys(cat.statuses).length ? (
             <LazyCatalogStatusList

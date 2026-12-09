@@ -65,7 +65,8 @@ beforeEach(() => {
       const jobs = {};
       for (const k of body.catalogs || ["redhat", "certified", "community"]) {
         const id = `j-${body.catalogMinor}-${k}-${++fake.seq}`;
-        fake.jobs[id] = { minor: body.catalogMinor, kind: k, status: "running", progress: 40 };
+        // Tagged as the server tags it: a scan sent with the stage's profile is a Mirroring job; otherwise untagged.
+        fake.jobs[id] = { minor: body.catalogMinor, kind: k, status: "running", progress: 40, metadata_json: body.profileId && !fake.untagged ? JSON.stringify({ workflow: "mirroring", profileId: body.profileId, catalogMinor: body.catalogMinor }) : null };
         jobs[k] = id;
       }
       return Promise.resolve({ jobs, reused: [] });
@@ -84,7 +85,7 @@ beforeEach(() => {
       return answer();
     }
     m = p.match(/^\/api\/jobs\/([^/]+)$/);
-    if (m) { const j = fake.jobs[m[1]]; return Promise.resolve({ status: j.status, progress: j.progress, message: j.message || "" }); }
+    if (m) { const j = fake.jobs[m[1]]; return Promise.resolve({ id: m[1], status: j.status, progress: j.progress, message: j.message || "", metadata_json: j.metadata_json }); }
     if (/\/runs$/.test(p)) return Promise.resolve({ runs: [], activeVerification: null });
     return Promise.resolve({});
   });
@@ -92,7 +93,7 @@ beforeEach(() => {
 afterEach(() => { cleanup(); scanTiming.pollMs = 2000; scanTiming.stopConfirmMs = 15000; });
 
 const settle = (ms = 150) => act(() => new Promise((r) => setTimeout(r, ms)));
-const mount = () => render(<ContentTab plan={plan} onPlanChanged={() => {}} credentialKey={planCredentialKey(PLAN_ID)} />);
+const mount = (onShowOperation = null) => render(<ContentTab plan={plan} onPlanChanged={() => {}} credentialKey={planCredentialKey(PLAN_ID)} onShowOperation={onShowOperation} />);
 const panel = () => screen.findByRole("region", { name: "Catalog data and pull secret" });
 const scanRow = (p, minor) => within(p).getAllByText(`OpenShift ${minor}`).map((n) => n.closest("li")).find((li) => li?.classList.contains("upgrade-scan-row"));
 /** The minor's own line (name, overall status, scan button); the per-catalog cards below it repeat badge words. */
@@ -135,6 +136,43 @@ describe("per-catalog cards under Catalog images (v2.4.0 U5c-3)", () => {
     const cached = readCatalogCards(scanRow(p, "4.20").querySelector(".upgrade-scan-details"));
     expect(cached["Red Hat"]).toMatchObject({ status: "Scanned", detail: expect.stringMatching(/^1 operator listed, scanned \d+ min ago\.$/) });
     expect(cached.Certified).toMatchObject({ status: "Finished, nothing loaded", detail: expect.stringMatching(/lists no operators for OpenShift 4\.20\.$/) });
+    fireEvent.click(within(p).getByRole("button", { name: "Stop scanning" }));
+    await waitFor(() => expect(within(row(p, "4.21")).getByText(/^Stopped/)).toBeInTheDocument());
+  });
+});
+
+describe("View job in Operations from the route cards (v2.4.0 U5c-4)", () => {
+  it("a prepared stage's scan is a Mirroring operation: each card opens its own job there", async () => {
+    const onShowOperation = vi.fn();
+    mount(onShowOperation);
+    const p = await startAll();
+    const details = scanRow(p, "4.21").querySelector(".upgrade-scan-details");
+    const links = await waitFor(() => { const l = within(details).getAllByRole("button", { name: /^View job in Operations \(/ }); expect(l).toHaveLength(3); return l; });
+    fireEvent.click(links[1]);
+    const certified = Object.keys(fake.jobs).find((id) => id.startsWith("j-4.21-certified-"));
+    expect(onShowOperation).toHaveBeenCalledWith(certified);
+    // 4.22 has not started: no job, no link.
+    expect(within(scanRow(p, "4.22").querySelector(".upgrade-scan-details")).queryAllByRole("button", { name: /View job in Operations/ })).toHaveLength(0);
+    fireEvent.click(within(p).getByRole("button", { name: "Stop scanning" }));
+    await waitFor(() => expect(within(row(p, "4.21")).getByText(/^Stopped/)).toBeInTheDocument());
+  });
+
+  it("an untagged route scan has no link: it is not a Mirroring operation and is never offered as an Install one", async () => {
+    fake.untagged = true;
+    const onShowOperation = vi.fn();
+    mount(onShowOperation);
+    const p = await startAll();
+    await settle(60);
+    expect(within(p).queryAllByRole("button", { name: /View job in Operations/ })).toHaveLength(0);
+    fireEvent.click(within(p).getByRole("button", { name: "Stop scanning" }));
+    await waitFor(() => expect(within(row(p, "4.21")).getByText(/^Stopped/)).toBeInTheDocument());
+  });
+
+  it("without a way to open Mirroring (no onShowOperation) there is no link", async () => {
+    mount(null);
+    const p = await startAll();
+    await settle(60);
+    expect(within(p).queryAllByRole("button", { name: /View job in Operations/ })).toHaveLength(0);
     fireEvent.click(within(p).getByRole("button", { name: "Stop scanning" }));
     await waitFor(() => expect(within(row(p, "4.21")).getByText(/^Stopped/)).toBeInTheDocument());
   });

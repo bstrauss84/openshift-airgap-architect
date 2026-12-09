@@ -28,6 +28,7 @@ import { useSourceCredential } from "../mirroring/sourceCredentialSession.js";
 import { catalogKindLabel, CATALOG_KINDS, isScanBusy } from "./routeCatalogs.js";
 import { LazyCatalogStatusList } from "../components/LazyCatalogStatus.jsx";
 import { describeRouteCatalog, ago } from "./routeCatalogScanStatus.js";
+import { viewJobAction } from "../shared/operationsLink.js";
 import {
   scanTiming, runRouteScans, cancelQueuedRouteScan, cancelAllQueuedRouteScans, stopRouteScans,
   useRouteScanSession, useRouteScanCompleted, _resetRouteScanSessionsForTests
@@ -42,7 +43,7 @@ const autoScanAllowed = new Map();
 const autoTried = new Map();
 export const _resetAutoScanForTests = () => { autoScanAllowed.clear(); autoTried.clear(); _resetRouteScanSessionsForTests(); };
 
-export default function RouteCatalogScan({ plan, scanPlan, credentialKey, onScanned, onCheckChannels = null, checkStatus = null, hasSelections = false, embedded = false }) {
+export default function RouteCatalogScan({ plan, scanPlan, credentialKey, onScanned, onCheckChannels = null, checkStatus = null, hasSelections = false, embedded = false, onShowOperation = null }) {
   const cred = useSourceCredential(credentialKey, "scan");
   const [error, setError] = useState("");
   const [auto, setAuto] = useState(() => autoScanAllowed.get(plan.id) === true);
@@ -157,6 +158,9 @@ export default function RouteCatalogScan({ plan, scanPlan, credentialKey, onScan
                   id: k,
                   label: catalogKindLabel(k),
                   subject: e.catalogs[k],
+                  // Only a Mirroring-tagged job (a prepared stage's scan) is listed in Mirroring Operations; an
+                  // untagged route scan gets no link, and is never presented as an Install operation (U5c-4).
+                  action: viewJobAction(scans[e.minor]?.catalogs?.[k], "mirroring", catalogKindLabel(k), onShowOperation),
                   ...describeRouteCatalog({ minor: e.minor, job: scans[e.minor]?.catalogs?.[k], minorState: scans[e.minor]?.state, cache: e.catalogCache?.[k], checking: e.checking })
                 }))}
               />

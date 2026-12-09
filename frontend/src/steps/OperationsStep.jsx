@@ -12,6 +12,7 @@
 import React, { useEffect, useState, useRef } from "react";
 import { useApp } from "../store.jsx";
 import { apiFetch, API_BASE } from "../api.js";
+import { JOB_NO_LONGER_AVAILABLE } from "../shared/operationsLink.js";
 
 const formatJobTime = (createdAt) => {
   if (!createdAt) return "";
@@ -21,6 +22,8 @@ const formatJobTime = (createdAt) => {
 
 const JOB_TYPE_LABELS = {
   "operator-scan": "Operator scan",
+  // F-7 (v2.4.0 U5c-4): was shown as the raw type.
+  "operator-prefetch": "Operator prefetch",
   "docs-update": "Docs update",
   "oc-mirror-run": "oc-mirror run",
   "cincinnati-refresh": "Cincinnati refresh"
@@ -124,12 +127,50 @@ const OperationsStep = () => {
     return () => clearInterval(interval);
   }, []);
 
+  // Arrival from a link ("View job in Operations", Run oc-mirror, a failed refresh; v2.4.0 U5c-4): once the list has
+  // loaded, the job is selected, scrolled into view and focused. A job the server no longer has is said to be no
+  // longer available instead of selecting nothing. A job not in the list yet (just started) is asked for directly.
+  const [arrivalJobId, setArrivalJobId] = useState(null);
+  const [focusJobId, setFocusJobId] = useState(null);
+  const [unavailableJobId, setUnavailableJobId] = useState(null);
+  const unavailableRef = useRef(null);
   useEffect(() => {
     const jobId = state?.ui?.highlightJobId;
     if (!jobId) return;
-    setSelectedJobId(jobId);
+    setArrivalJobId(jobId);
+    setUnavailableJobId(null);
     updateState({ ui: { ...state.ui, highlightJobId: undefined } });
   }, [state?.ui?.highlightJobId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const mountedRef = useRef(true);
+  useEffect(() => { mountedRef.current = true; return () => { mountedRef.current = false; }; }, []);
+  useEffect(() => {
+    if (!arrivalJobId || loading) return;
+    const jobId = arrivalJobId;
+    setArrivalJobId(null);
+    const select = () => { setSelectedJobId(jobId); setFocusJobId(jobId); };
+    if (jobs.some((j) => j.id === jobId)) { select(); return; }
+    apiFetch(`/api/jobs/${jobId}`)
+      .then(() => { if (mountedRef.current) { select(); loadJobs(); } })
+      .catch((err) => {
+        if (!mountedRef.current) return;
+        if (err?.status === 404) setUnavailableJobId(jobId);
+        else select(); // not proven gone: keep the link's selection, as before
+      });
+  }, [arrivalJobId, loading]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!focusJobId) return;
+    const el = typeof document !== "undefined" ? document.getElementById(`operations-job-${focusJobId}`) : null;
+    if (!el) return;
+    el.scrollIntoView?.({ block: "nearest" });
+    el.focus?.({ preventScroll: true });
+    setFocusJobId(null);
+  }, [focusJobId, jobs]);
+
+  useEffect(() => {
+    if (unavailableJobId) unavailableRef.current?.focus?.();
+  }, [unavailableJobId]);
 
   // When a job is selected, fetch its latest snapshot immediately so logs show without waiting for SSE
   useEffect(() => {
@@ -315,6 +356,11 @@ const OperationsStep = () => {
           ) : null}
         </div>
         <div className="card-body">
+          {unavailableJobId ? (
+            <div className="note operations-job-unavailable" role="status" tabIndex={-1} ref={unavailableRef}>
+              <strong>{JOB_NO_LONGER_AVAILABLE}.</strong> The server no longer has this job; it may have been cleared. The jobs it still has are listed below.
+            </div>
+          ) : null}
           {loading ? (
             <div className="loading">Loading operations…</div>
           ) : jobs.length === 0 ? (
@@ -322,7 +368,15 @@ const OperationsStep = () => {
           ) : (
             <div className="list">
               {jobs.map((job) => (
-                <div key={job.id} className={`card ${selectedJobId === job.id ? "active" : ""}`} style={{ marginBottom: "12px" }}>
+                <div
+                  key={job.id}
+                  id={`operations-job-${job.id}`}
+                  tabIndex={-1}
+                  role="group"
+                  aria-label={`${JOB_TYPE_LABELS[job.type] || job.type}, ${job.status}${job.created_at ? `, ${formatJobTime(job.created_at)}` : ""}`}
+                  className={`card ${selectedJobId === job.id ? "active" : ""}`}
+                  style={{ marginBottom: "12px" }}
+                >
                   <div className="card-header" style={{ flexDirection: "row", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
                     <span className="badge">{JOB_TYPE_LABELS[job.type] || job.type}</span>
                     <span className="badge" style={{ backgroundColor: job.status === "running" ? "#0ea5e9" : job.status === "completed" ? "#22c55e" : job.status === "failed" ? "#dc2626" : "#6b7280", color: "#fff" }}>

@@ -27,6 +27,7 @@ import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 import { fetchJob, stopJob } from "../mirroring/mirroringApi.js";
 import { getSourceCredential } from "../mirroring/sourceCredentialSession.js";
 import { isTerminalJobStatus, stopAndConfirmJobs } from "../shared/jobPolling.js";
+import { jobWorkflowOf } from "../shared/operationsLink.js";
 import { startCatalogScan } from "./upgradeApi.js";
 import { catalogKindLabel, CATALOG_KINDS } from "./routeCatalogs.js";
 import { compareVersions } from "../../../shared/versionUtils.js";
@@ -90,10 +91,11 @@ async function readJobs(jobs, done) {
     try {
       const j = done[id] || await fetchJob(id);
       if (isTerminalJobStatus(j.status)) done[id] = j;
-      catalogs[kind] = { status: j.status, progress: j.progress ?? null, message: j.message || "" };
+      // `id` and `workflow` are carried for display only ("View job in Operations", v2.4.0 U5c-4); nothing here reads them.
+      catalogs[kind] = { status: j.status, progress: j.progress ?? null, message: j.message || "", id, workflow: jobWorkflowOf(j) };
     } catch (err) {
       done[id] = { status: "failed", message: String(err.message || err) };
-      catalogs[kind] = { status: "failed", progress: null, message: String(err.message || err) };
+      catalogs[kind] = { status: "failed", progress: null, message: String(err.message || err), id, workflow: null, ...(err?.status === 404 ? { missing: true } : {}) };
     }
   }
   return catalogs;

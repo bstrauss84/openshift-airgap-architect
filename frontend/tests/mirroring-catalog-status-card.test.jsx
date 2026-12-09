@@ -56,7 +56,9 @@ function api(path, options = {}) {
     const jobs = {};
     for (const c of ["redhat", "certified", "community"]) {
       const id = `job-${body.catalogMinor}-${c}-${++fake.seq}`;
-      fake.jobs[id] = { id, status: "running", progress: 10, minor: body.catalogMinor };
+      // Tagged as the server tags a Mirroring scan (POST /api/operators/scan with a profileId), unless a test says otherwise.
+      const meta = fake.tagAs === null ? null : { workflow: fake.tagAs || "mirroring", ...(body.profileId ? { profileId: body.profileId } : {}), catalogMinor: body.catalogMinor };
+      fake.jobs[id] = { id, status: "running", progress: 10, minor: body.catalogMinor, ...(meta ? { metadata_json: JSON.stringify(meta) } : {}) };
       jobs[c] = id;
     }
     return Promise.resolve({ jobs });
@@ -107,7 +109,7 @@ const makeProfile = (id, over = {}) => ({
 });
 
 /** Host that mimics MirroringShell: holds the profile, keys the section by profile id. */
-function Host({ initial, onShowOperations }) {
+function Host({ initial, onShowOperation }) {
   const [profiles, setProfiles] = useState(initial);
   const [activeId, setActiveId] = useState(initial[0].id);
   const active = profiles.find((p) => p.id === activeId);
@@ -119,7 +121,7 @@ function Host({ initial, onShowOperations }) {
         <OperatorsSection
           key={active.id}
           profile={active}
-          onShowOperations={onShowOperations}
+          onShowOperation={onShowOperation}
           onProfileChanged={(u) => setProfiles((ps) => ps.map((p) => (p.id === u.id ? { ...p, ...u } : p)))}
         />
       ) : <div>away</div>}
@@ -127,9 +129,9 @@ function Host({ initial, onShowOperations }) {
   );
 }
 
-const mount = (profile, onShowOperations) => {
+const mount = (profile, onShowOperation) => {
   fake.profiles[profile.id] = profile;
-  return render(<Host initial={[profile]} onShowOperations={onShowOperations} />);
+  return render(<Host initial={[profile]} onShowOperation={onShowOperation} />);
 };
 import CatalogStatusList, { CatalogStatusCard, CatalogStatusAnnouncer, CATALOG_STATUS_STATES, catalogStatusBadge } from "../src/components/CatalogStatusCard.jsx";
 import { describeMirroringCatalogScan } from "../src/mirroring/catalogScanStatus.js";
@@ -150,8 +152,8 @@ const cards = () => Object.fromEntries([...document.querySelectorAll(".catalog-s
 ]));
 const badges = () => Object.values(cards()).map((c) => c.badge);
 const profile = (id) => makeProfile(id, { operators: { catalogMinor: "4.21", catalogMinorSource: "user" } });
-const startScan = async (id, onShowOperations) => {
-  mount(profile(id), onShowOperations);
+const startScan = async (id, onShowOperation) => {
+  mount(profile(id), onShowOperation);
   await armMounted();
   fireEvent.click(await screen.findByRole("button", { name: "Scan catalogs" }));
   await screen.findByRole("button", { name: "Stop scan" });
@@ -327,12 +329,38 @@ describe("Mirroring OperatorsSection with the shared cards", () => {
     await waitFor(() => expect(badges()).toEqual(["Scanned", "Scanned", "Scanned"]));
   });
 
-  it("the existing View in Operations navigation is unchanged", async () => {
-    const onShowOperations = vi.fn();
-    await startScan("p-c5", onShowOperations);
-    fireEvent.click(screen.getByRole("button", { name: "View in Operations" }));
-    expect(onShowOperations).toHaveBeenCalledTimes(1);
-    expect(onShowOperations).toHaveBeenCalledWith();
+  it("F-6: each card links to its own job in Operations; the section-level link without a job is gone", async () => {
+    const onShowOperation = vi.fn();
+    await startScan("p-c5", onShowOperation);
+    expect(screen.queryByRole("button", { name: "View in Operations" })).toBeNull();
+    const links = await screen.findAllByRole("button", { name: /^View job in Operations \((Red Hat|Certified|Community)\)$/ });
+    expect(links.map((b) => b.textContent)).toEqual(["View job in Operations", "View job in Operations", "View job in Operations"]);
+    fireEvent.click(screen.getByRole("button", { name: "View job in Operations (Certified)" }));
+    const certifiedJob = Object.keys(fake.jobs).find((id) => id.includes("-certified-"));
+    expect(onShowOperation).toHaveBeenCalledWith(certifiedJob);
+  });
+
+  it("no link for a job Mirroring Operations does not list (an Install-tagged or untagged job the scan attached to)", async () => {
+    for (const tag of ["install", null]) {
+      cleanup();
+      fake.tagAs = tag;
+      const onShowOperation = vi.fn();
+      // eslint-disable-next-line no-await-in-loop
+      await startScan(`p-c5-${tag}`, onShowOperation);
+      // eslint-disable-next-line no-await-in-loop
+      await waitFor(() => expect(badges()).toEqual(["Scanning… 10%", "Scanning… 10%", "Scanning… 10%"]));
+      expect(screen.queryAllByRole("button", { name: /View job in Operations/ })).toHaveLength(0);
+    }
+    fake.tagAs = undefined;
+  });
+
+  it("no link for a job the server no longer has", async () => {
+    const onShowOperation = vi.fn();
+    await startScan("p-c5-gone", onShowOperation);
+    await screen.findAllByRole("button", { name: /View job in Operations/ });
+    for (const id of Object.keys(fake.jobs)) delete fake.jobs[id];
+    await waitFor(() => expect(badges()).toEqual(["No longer on the server", "No longer on the server", "No longer on the server"]));
+    expect(screen.queryAllByRole("button", { name: /View job in Operations/ })).toHaveLength(0);
   });
 
   it("keyboard: Stop is reachable and works from the keyboard; the cards add no tab stops", async () => {

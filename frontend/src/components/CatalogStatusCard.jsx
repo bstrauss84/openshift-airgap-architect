@@ -6,7 +6,7 @@
  * workflow's eager bundle carries it. The design is Upgrade's scan row (`.upgrade-scan-row` box, `.upgrade-badge[data-state]`
  * badge), approved by the owner at the U5c inventory. The badge is always words, so colour is never the only signal.
  *
- * This component owns no polling, session, credential or cancellation logic. Each workflow builds the plain
+ * This component owns no polling, session, credential, cancellation or navigation logic. Each workflow builds the plain
  * `{ id, label, state, percent, detail }` items with its own adapter from the job statuses it already has
  * (Install: shared/installCatalogScanStatus.js; Mirroring: mirroring/catalogScanStatus.js; Upgrade:
  * upgrade/routeCatalogScanStatus.js).
@@ -27,6 +27,7 @@
  * Developed with AI assistance from Claude (Anthropic).
  */
 import React, { useEffect, useRef, useState } from "react";
+import Button from "./Button.jsx";
 
 export const CATALOG_STATUS_STATES = Object.freeze({
   queued: { badge: "Waiting to start", tone: "PENDING" },
@@ -49,13 +50,23 @@ export function catalogStatusBadge({ state, percent }) {
   return def.badge;
 }
 
-export function CatalogStatusCard({ label, state, percent, detail, subject }) {
+/**
+ * `action` (optional, v2.4.0 U5c-4): `{ label, ariaLabel, jobId, onClick }` from shared/operationsLink.js
+ * viewJobAction, the "View job in Operations" link. The workflow decides whether its Operations view lists the job;
+ * the card only renders the button.
+ */
+export function CatalogStatusCard({ label, state, percent, detail, subject, action }) {
   const def = CATALOG_STATUS_STATES[state] || CATALOG_STATUS_STATES.notScanned;
   return (
     <li className="catalog-status-card" data-state={def.tone} data-status={state}>
       <div className="catalog-status-main">
         <strong>{label}</strong>
         <span className="upgrade-badge catalog-status-badge" data-state={def.tone}>{catalogStatusBadge({ state, percent })}</span>
+        {action ? (
+          <Button variant="secondary" className="mini catalog-status-action" aria-label={action.ariaLabel || action.label} data-job-id={action.jobId} onClick={action.onClick}>
+            {action.label}
+          </Button>
+        ) : null}
       </div>
       {subject ? <div className="catalog-status-subject"><code>{subject}</code></div> : null}
       {detail ? <div className="subtle catalog-status-detail">{detail}</div> : null}
@@ -100,7 +111,7 @@ export default function CatalogStatusList({ items, intro = null, label = "Catalo
       {intro}
       <ul className="catalog-status-list">
         {items.map((item) => (
-          <CatalogStatusCard key={item.id} label={item.label} state={item.state} percent={item.percent} detail={item.detail} subject={item.subject} />
+          <CatalogStatusCard key={item.id} label={item.label} state={item.state} percent={item.percent} detail={item.detail} subject={item.subject} action={item.action} />
         ))}
       </ul>
       {announce ? <CatalogStatusAnnouncer items={items} /> : null}

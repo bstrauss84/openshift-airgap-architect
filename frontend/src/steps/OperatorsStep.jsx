@@ -27,6 +27,7 @@ import ScenarioQuickPicks from "../components/operators/ScenarioQuickPicks.jsx";
 import { scenarios, resolveScenarioPicks, ensureSources, applyScenarioPicks, removeScenarioPicks } from "../shared/operatorQuickPicks.js";
 import { LazyCatalogStatusList, LazyCatalogStatusAnnouncer } from "../components/LazyCatalogStatus.jsx";
 import { describeInstallCatalogScan, INSTALL_ATTENTION_STATES } from "../shared/installCatalogScanStatus.js";
+import { viewJobAction } from "../shared/operationsLink.js";
 import { resolveInstallScanCredential, INSTALL_SCAN_CREDENTIAL_TEXT, MOUNTED_NOT_USED_FOR_SCANS } from "../shared/installScanCredential.js";
 import SecretInput from "../components/SecretInput.jsx";
 import CollapsibleSection from "../components/CollapsibleSection.jsx";
@@ -55,7 +56,7 @@ const jobCatalogMinor = (job) => {
 const MISSING_JOB_REASON = "Scan job no longer exists.";
 
 
-const OperatorsStep = ({ previewControls, previewEnabled }) => {
+const OperatorsStep = ({ previewControls, previewEnabled, onNavigateToOperations = null }) => {
   const { state, updateState, setState } = useApp();
   const [authAvailable, setAuthAvailable] = useState(false);
   // Whether the server has a mounted Red Hat pull secret. Boolean only; Install scans do not use it (F-2), so it
@@ -187,17 +188,29 @@ const OperatorsStep = ({ previewControls, previewEnabled }) => {
 
   // Scan Status cards (v2.4.0 U5c-2): the shared, display-only cards built by a pure Install adapter from the
   // statuses polled below. Percentages are the server's own, shown only while a job runs (no simulation).
-  const scanStatusItems = ["redhat", "certified", "community"].map((catalogId) => ({
-    id: catalogId,
-    label: catalogId === "redhat" ? "Red Hat" : catalogId === "certified" ? "Certified" : "Community",
-    ...describeInstallCatalogScan({
-      job: jobStatuses[catalogId],
-      tracked: Boolean(jobs[catalogId]),
-      expired: Boolean(state.operators?.expiredScans?.[catalogId]),
-      loaded: catalogs[catalogId]?.length || 0,
-      version
-    })
-  }));
+  // "View job in Operations" (v2.4.0 U5c-4): Install Operations lists every job, so any job this page follows that
+  // the server still has can be opened there, selected and focused. The same navigation Run oc-mirror uses.
+  const openInOperations = (jobId) => {
+    if (onNavigateToOperations) onNavigateToOperations(jobId);
+    else updateState({ ui: { ...state.ui, activeStepId: "operations", highlightJobId: jobId } });
+  };
+  const scanStatusItems = ["redhat", "certified", "community"].map((catalogId) => {
+    const label = catalogId === "redhat" ? "Red Hat" : catalogId === "certified" ? "Certified" : "Community";
+    const job = jobStatuses[catalogId] || (jobs[catalogId] ? { id: jobs[catalogId] } : undefined);
+    return {
+      id: catalogId,
+      label,
+      action: viewJobAction(job, "install", label, openInOperations),
+      ...describeInstallCatalogScan({
+        job: jobStatuses[catalogId],
+        tracked: Boolean(jobs[catalogId]),
+        expired: Boolean(state.operators?.expiredScans?.[catalogId]),
+        loaded: catalogs[catalogId]?.length || 0,
+        version
+      })
+    };
+  });
+
   // Scan Status stays collapsible and starts closed; it opens by itself when a catalog newly needs attention
   // (failed, gone from the server, or finished with nothing loaded). Closing it again is respected.
   const [scanStatusExpanded, setScanStatusExpanded] = useState(false);

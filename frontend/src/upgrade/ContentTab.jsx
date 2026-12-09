@@ -403,7 +403,7 @@ export default function ContentTab({ plan, onPlanChanged, onShowOperation = null
           {!received ? (
             <details id={`upgrade-catalog-panel-${plan.id}`} className="upgrade-content-panel" open={catalogOpen || needsCatalogPanel}>
               <summary onClick={(e) => { e.preventDefault(); setCatalogOpen(!(catalogOpen || needsCatalogPanel)); }}>Catalog data and pull secret{scansDone === scanPlan.length && checkCred.usable ? " — ready" : ""}</summary>
-              <RouteCatalogScan embedded plan={plan} scanPlan={scanPlan} credentialKey={credentialKey} onScanned={loadStatus} />
+              <RouteCatalogScan embedded plan={plan} scanPlan={scanPlan} credentialKey={credentialKey} onScanned={loadStatus} onShowOperation={onShowOperation} />
             </details>
           ) : null}
 

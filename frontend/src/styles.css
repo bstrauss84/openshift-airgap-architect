@@ -8512,6 +8512,7 @@ body[data-theme="dark"] .upgrade-route-strip { background: #0b1120; }
 .upgrade-scan-why, .catalog-status-detail { font-size: 0.82rem; margin-top: 2px; }
 .upgrade-scan-details { font-size: 0.8rem; margin-top: 4px; }
 .upgrade-scan-details code { overflow-wrap: anywhere; }
+.catalog-status-action { margin-left: auto; }
 .catalog-status-subject { font-size: 0.8rem; margin-top: 2px; }
 .catalog-status-subject code { overflow-wrap: anywhere; }
 .catalog-status-region.is-compact .catalog-status-list { margin: 6px 0 2px; gap: 6px; }

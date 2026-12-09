@@ -333,7 +333,7 @@ const ProfileWorkspace = ({ profile, onEditContent, onDelete, onProfileChanged, 
 
   const contentPanel = (id) => {
     if (id === "platform") return <div id={`mirroring-release-${profile.id}`} tabIndex={-1}><PlatformReleaseSection profile={profile} onProfileChanged={onProfileChanged} /></div>;
-    if (id === "operators") return <OperatorsSection profile={profile} onProfileChanged={onProfileChanged} onProfilesChanged={onProfilesChanged} onShowOperations={onShowOperation ? () => onShowOperation(null) : null} onShowOperation={onShowOperation} />;
+    if (id === "operators") return <OperatorsSection profile={profile} onProfileChanged={onProfileChanged} onProfilesChanged={onProfilesChanged} onShowOperation={onShowOperation} />;
     if (id === "additionalImages") return <div id={`mirroring-images-${profile.id}`} tabIndex={-1}><AdditionalImagesEditor profile={profile} onProfileChanged={onProfileChanged} /></div>;
     return null;
   };

@@ -11,7 +11,8 @@
  *  - cached results stay in use until a new scan succeeds, so a refresh that is running, stopped or failed says
  *    which results are in use and how old they are;
  *  - after a stop (or a timeout, which also stops), a job the server still reports as running is "Stop not
- *    confirmed", never "Stopped".
+ *    confirmed", never "Stopped";
+ *  - a job the server no longer has (404) is "No longer on the server", never "Failed".
  *
  * Developed with AI assistance from Claude (Anthropic).
  */
@@ -53,6 +54,7 @@ export function describeRouteCatalog({ minor, job, minorState, cache, checking =
     if ((minorState === "running" || minorState === "stopping") && !usable) return { state: "queued", detail: "Starting…" };
     return cached();
   }
+  if (job.missing) return { state: "missing", detail: `Scan job no longer exists.${kept} Scan again to refresh this catalog.` };
   const status = job.status;
   if (status === "completed" || status === "completed_with_warnings") {
     if (minorState === "running" || minorState === "stopping") {
