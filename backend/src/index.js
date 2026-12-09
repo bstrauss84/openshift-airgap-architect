@@ -2108,7 +2108,9 @@ app.post("/api/operators/scan", validateBody(operatorScanSchema), async (req, re
   // one request share a scanId. Install scans — the only requests that take the
   // minor from Install's own state (no catalogMinor) — are tagged "install" (v2.4.0),
   // so Install's "Clear completed" can identify them. Explicit-minor scans without a
-  // profile (Upgrade route scans) stay untagged: never assumed to be Install's.
+  // profile stay untagged: never assumed to be Install's. Upgrade route scans send the
+  // stage's linked Mirroring profile when the stage is prepared, so those are tagged
+  // "mirroring" under that profile; only scans of unprepared stages are untagged.
   const scanMetadata = requested.explicit && req.body?.profileId
     ? { workflow: "mirroring", profileId: req.body.profileId, scanId: nanoid(), authSource: mirroringAuth || (tempAuthFile ? "inline" : "mounted") }
     : (!requested.explicit ? { workflow: "install" } : null);

@@ -297,9 +297,11 @@ const BlueprintStep = ({ onRequestChangeRelease }) => {
               color: "var(--text-subtle)"
             }}>
               A mounted pull secret was detected on the server. Its contents are
-              never sent to the browser. The mirror steps can authenticate with it
-              directly — choose &ldquo;mounted&rdquo; there. Paste one here only to use a
-              different secret.
+              never sent to the browser. Run oc-mirror can authenticate with it
+              directly — choose &ldquo;mounted&rdquo; there. Operator catalog scans do not use
+              it: they use a pull secret you provide (here with &ldquo;Retain&rdquo;, on the Operators
+              page, or on Identity &amp; Access) or the server&rsquo;s registry auth file
+              (REGISTRY_AUTH_FILE).
             </div>
           )}
           <div className="pull-secret-layout">

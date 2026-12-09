@@ -130,7 +130,7 @@ describe("Install and Mirroring share one scan job", () => {
     if (expandSel) fireEvent.click(expandSel);
     const expandDisc = install().queryByRole("button", { name: "Expand Discovery options" });
     if (expandDisc) fireEvent.click(expandDisc);
-    fireEvent.click(install().getByRole("button", { name: /Scan \/ Update Operators/ }));
+    fireEvent.click(install().getByRole("button", { name: "Scan catalogs" }));
     await flush();
     expect(fake.posts).toHaveLength(2);
     expect(fake.posts[1]).not.toHaveProperty("catalogMinor"); // Install's own request shape and credential choice
@@ -154,7 +154,7 @@ describe("Install and Mirroring share one scan job", () => {
     const statusBtn = install().queryByRole("button", { name: "Expand Scan Status" });
     if (statusBtn) fireEvent.click(statusBtn);
     expect(Object.values(cards(screen.getByTestId("install")))).toEqual(["cancelled", "cancelled", "cancelled"]);
-    expect(install().getByRole("button", { name: /Scan \/ Update Operators/ })).toBeEnabled();
+    expect(install().getByRole("button", { name: "Scan catalogs" })).toBeEnabled();
     const pollsAfterCancel = { ...fake.polls };
     await advance(30000);
     expect(fake.polls).toEqual(pollsAfterCancel); // neither workflow keeps polling a final job

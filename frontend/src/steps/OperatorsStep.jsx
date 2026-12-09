@@ -26,6 +26,7 @@ import {
 import ScenarioQuickPicks from "../components/operators/ScenarioQuickPicks.jsx";
 import { scenarios, resolveScenarioPicks, ensureSources, applyScenarioPicks, removeScenarioPicks } from "../shared/operatorQuickPicks.js";
 import { useCatalogScanProgress } from "../useCatalogScanProgress.js";
+import { resolveInstallScanCredential, INSTALL_SCAN_CREDENTIAL_TEXT, MOUNTED_NOT_USED_FOR_SCANS } from "../shared/installScanCredential.js";
 import SecretInput from "../components/SecretInput.jsx";
 import CollapsibleSection from "../components/CollapsibleSection.jsx";
 import Banner from "../components/Banner.jsx";
@@ -40,10 +41,25 @@ import OperatorVersionConstraints from "../components/operators/OperatorVersionC
 
 const catalogImages = catalogImagesForMinor;
 
+/** The catalog minor the server recorded for a scan job (job metadata), or null when it is not recorded. */
+const jobCatalogMinor = (job) => {
+  try {
+    return JSON.parse(job?.metadata_json || "{}")?.catalogMinor || null;
+  } catch {
+    return null;
+  }
+};
+
+/** Shown on a catalog row whose scan job the server no longer has (404). */
+const MISSING_JOB_REASON = "Scan job no longer exists.";
+
 
 const OperatorsStep = ({ previewControls, previewEnabled }) => {
   const { state, updateState, setState } = useApp();
   const [authAvailable, setAuthAvailable] = useState(false);
+  // Whether the server has a mounted Red Hat pull secret. Boolean only; Install scans do not use it (F-2), so it
+  // is read solely to explain that when no scan credential is available.
+  const [mountedSecretAvailable, setMountedSecretAvailable] = useState(false);
   const [jobs, setJobs] = useState({});
   const [jobStatuses, setJobStatuses] = useState({});
   const { displayProgress, start, complete, fail } = useCatalogScanProgress();
@@ -91,6 +107,13 @@ const OperatorsStep = ({ previewControls, previewEnabled }) => {
     state.credentials.pullSecretPlaceholder !== "{\"auths\":{}}"
   );
   const hasCredentialSource = authAvailable || pullSecretInput || hasRetainedPullSecret || hasBlueprintRetainedSecret;
+  // The credential the next scan sends, from the same precedence as the request (v2.4.0 U5c-0). Never displayed.
+  const scanCredential = resolveInstallScanCredential({
+    pastedSecret: pullSecretInput,
+    blueprint: state.blueprint,
+    credentials: state.credentials,
+    registryAuthAvailable: authAvailable
+  });
   const anyScanFailed = ["redhat", "certified", "community"].some((id) => jobStatuses[id]?.status === "failed");
   // v2.4.0: while any catalog job is still running, the scan buttons say so and cannot start another scan (as in
   // Mirroring and Upgrade). A second request would only have re-attached to the same server jobs.
@@ -203,6 +226,9 @@ const OperatorsStep = ({ previewControls, previewEnabled }) => {
     apiFetch("/api/operators/credentials")
       .then((data) => setAuthAvailable(data.available))
       .catch(() => setAuthAvailable(false));
+    apiFetch("/api/secrets/rh-pull-secret")
+      .then((data) => setMountedSecretAvailable(Boolean(data?.available)))
+      .catch(() => setMountedSecretAvailable(false));
   }, []);
 
   useEffect(() => {
@@ -387,17 +413,38 @@ const OperatorsStep = ({ previewControls, previewEnabled }) => {
     }
   };
 
+  /**
+   * Record the job ids of a scan this page started, so that leaving Operators and coming back resumes monitoring
+   * them (F-3, v2.4.0 U5c-0). The lock-time scan in App.jsx has always written `operators.scanJobs`; the page's own
+   * Scan and Prefetch buttons kept the ids only in component state, which an unmount discards. Job ids only: the
+   * credential is never written. A new job also replaces that catalog's "no longer on the server" record.
+   */
+  const rememberScanJobs = (newJobs) => {
+    const catalogIds = Object.keys(newJobs || {});
+    if (!catalogIds.length) return;
+    setState((prev) => {
+      const prevOperators = prev.operators || {};
+      const expiredScans = { ...(prevOperators.expiredScans || {}) };
+      for (const catalogId of catalogIds) delete expiredScans[catalogId];
+      return {
+        ...prev,
+        operators: { ...prevOperators, scanJobs: { ...newJobs }, expiredScans }
+      };
+    });
+  };
+
   const startScan = async () => {
     setLoadingCatalogs(true);
     setScanError("");
     updateState({ operators: { ...state.operators, stale: false } });
-    const secretToUse = pullSecretInput ||
-      (hasBlueprintRetainedSecret ? state.blueprint?.blueprintPullSecretEphemeral : "") ||
-      (hasRetainedPullSecret ? state.credentials?.pullSecretPlaceholder : "");
+    // Same precedence as always (shared/installScanCredential.js): paste, Blueprint (Retain), Identity & Access,
+    // else no secret and the server's REGISTRY_AUTH_FILE.
+    const secretToUse = scanCredential.secret;
     const payload = secretToUse ? { pullSecret: secretToUse } : {};
     try {
       const data = await apiFetch("/api/operators/scan", { method: "POST", body: JSON.stringify(payload) });
       setJobs(data.jobs || {});
+      rememberScanJobs(data.jobs);
       setLoadingCatalogs(false);
     } catch (err) {
       setScanError("Operator scan failed. Check pull secret and try again.");
@@ -411,6 +458,7 @@ const OperatorsStep = ({ previewControls, previewEnabled }) => {
     try {
       const data = await apiFetch("/api/operators/prefetch", { method: "POST" });
       setJobs(data.jobs || {});
+      rememberScanJobs(data.jobs);
     } catch (err) {
       setScanError("Operator prefetch failed. Check registry auth and try again.");
     } finally {
@@ -456,6 +504,28 @@ const OperatorsStep = ({ previewControls, previewEnabled }) => {
     });
   };
 
+  /**
+   * Scan jobs the server recorded for a different catalog minor than the one now selected (v2.4.0 U5c-0). They
+   * are not this minor's scan, so they are dropped from the polled and the persisted ids without being shown or
+   * applied, and without an "expired" record: the job may well still exist, it is simply not relevant here.
+   * A change of minor through the UI already clears `scanJobs` (buildInvalidatedOperatorState); this covers ids
+   * that reach the step any other way.
+   */
+  const forgetOtherMinorScanJobs = (catalogIds) => {
+    if (!catalogIds.length) return;
+    setJobs((prev) => {
+      const next = { ...prev };
+      for (const catalogId of catalogIds) delete next[catalogId];
+      return next;
+    });
+    setState((prev) => {
+      const prevOperators = prev.operators || {};
+      const nextScanJobs = { ...(prevOperators.scanJobs || {}) };
+      for (const catalogId of catalogIds) delete nextScanJobs[catalogId];
+      return { ...prev, operators: { ...prevOperators, scanJobs: nextScanJobs } };
+    });
+  };
+
   useEffect(() => {
     // A job id already proved terminal in this mount is never requested again,
     // even if `jobs` has not re-rendered yet. The clear below is applied once
@@ -498,10 +568,19 @@ const OperatorsStep = ({ previewControls, previewEnabled }) => {
       const nextStatuses = {};
       /** Catalogs whose job answered 404 during THIS round. */
       const goneCatalogIds = [];
+      /** Catalogs whose job belongs to another catalog minor (see forgetOtherMinorScanJobs). */
+      const otherMinorCatalogIds = [];
       for (const id of ids) {
         try {
           const job = await apiFetch(`/api/jobs/${id}`);
           const catalogId = Object.entries(jobs).find(([, jobId]) => jobId === id)?.[0];
+          const recordedMinor = jobCatalogMinor(job);
+          if (recordedMinor && version && recordedMinor !== version) {
+            goneIds.add(id); // settled as far as this page is concerned
+            clearedJobIdsRef.current.add(id);
+            if (catalogId) otherMinorCatalogIds.push(catalogId);
+            continue;
+          }
           if (catalogId) {
             nextStatuses[catalogId] = job;
 
@@ -562,7 +641,10 @@ const OperatorsStep = ({ previewControls, previewEnabled }) => {
             clearedJobIdsRef.current.add(id);
             const catalogId = Object.entries(jobs).find(([, jobId]) => jobId === id)?.[0];
             if (catalogId) {
-              nextStatuses[catalogId] = { id, status: "failed", error: "Scan job no longer exists." };
+              // `missing` distinguishes this from a scan that ran and failed: the row says the job is gone and
+              // why, instead of "failed • 0%" with no reason (F-1). Status stays "failed" for everything else
+              // that already treats a gone job as final and as needing attention.
+              nextStatuses[catalogId] = { id, status: "failed", missing: true, error: MISSING_JOB_REASON };
               goneCatalogIds.push(catalogId);
             }
           }
@@ -572,6 +654,7 @@ const OperatorsStep = ({ previewControls, previewEnabled }) => {
 
       // One clear for the whole round: see the note on `ids` above.
       forgetGoneScanJobs(goneCatalogIds);
+      forgetOtherMinorScanJobs(otherMinorCatalogIds);
 
       // Update previous statuses for next poll
       prevPolledStatuses = { ...nextStatuses };
@@ -584,7 +667,8 @@ const OperatorsStep = ({ previewControls, previewEnabled }) => {
         goneIds
       );
       const anyFailed = Object.values(nextStatuses).some((item) => item?.status === "failed");
-      if (allDone && !anyFailed) {
+      // A round with no status of this minor's own (every job belonged to another minor) proves nothing.
+      if (allDone && !anyFailed && Object.keys(nextStatuses).length > 0) {
         setState((prev) => ({
           ...prev,
           credentials: { ...prev.credentials, redHatPullSecretConfigured: true }
@@ -783,11 +867,6 @@ const OperatorsStep = ({ previewControls, previewEnabled }) => {
               <Banner variant="info">Operator discovery is disabled. Enable it above to scan and select operators.</Banner>
             ) : (
               <CollapsibleSection title="Discovery options" defaultCollapsed={discoveryAlreadyRunningOrDone && (hasCredentialSource || hasResults)} wrapInCard={false}>
-                    {hasRetainedPullSecret && discoveryAlreadyRunningOrDone ? (
-                      <p className="note subtle" style={{ marginTop: 0, marginBottom: 12 }}>
-                        Using pull secret from Blueprint. You can scan or re-scan below.
-                      </p>
-                    ) : null}
                     <div className="credentials-field-constrained">
                       <SecretInput
                         value={pullSecretInput}
@@ -801,26 +880,33 @@ Authentication credentials for pulling Operator catalog metadata from Red Hat re
 
 **When needed:**
 **Optional** - only required if you want to populate Operator catalogs by scanning Red Hat registries:
-• You don't have a pull secret already configured (mounted or retained from Blueprint)
+• No other scan credential is available (see "Pull secret sources" below)
 • You want fresh operator catalog metadata from Red Hat
 • You're using the "Scan" feature to discover available operators
 
 **When NOT needed:**
-• Pull secret is already mounted in the container
-• You retained a pull secret from the Blueprint tab
+• The backend has a registry auth file (\`REGISTRY_AUTH_FILE\`) configured
+• You retained a pull secret from the Blueprint tab, or entered one on Identity & Access
 • You're manually uploading catalog files
 • You're not using operators in your installation
 
 **Pull secret sources:**
 
-**1. Mounted registry auth file:**
-If the backend has \`REGISTRY_AUTH_FILE\` mounted, the scan uses it automatically. No need to paste one here. (A mounted \`PULL_SECRET_FILE\` is a different mechanism and is used for oc-mirror runs, not for scans.)
+The scan uses the first of these that is available. The line above the Scan button names the one the next scan will use.
+
+**1. Paste for this scan only:**
+Paste a fresh pull secret just for this operator scan. It's not stored or exported.
 
 **2. Retained from Blueprint:**
 If you provided a pull secret on the Blueprint tab and ticked "Retain pull secret for use on subsequent pages", it's carried forward here.
 
-**3. Paste for this scan only:**
-Paste a fresh pull secret just for this operator scan. It's not stored or exported.
+**3. Identity & Access:**
+The installation pull secret entered on the Identity & Access tab.
+
+**4. Server registry auth file:**
+If none of the above is set and the backend has \`REGISTRY_AUTH_FILE\` configured, the scan sends no pull secret and the server uses that file.
+
+A pull secret mounted on the server (\`PULL_SECRET_FILE\`, the "mounted pull secret" Blueprint mentions) is a different file: Run oc-mirror can use it, but catalog scans do not.
 
 **Where to get it:**
 Download from OpenShift Cluster Manager at console.redhat.com:
@@ -872,9 +958,16 @@ Enable "Fast mode" below to use cached catalog data from previous scans instead 
                       />
                     </OptionRow>
                     {scanError ? <Banner variant="warning">{scanError}</Banner> : null}
+                    <p className="note subtle" data-testid="install-scan-credential-source" style={{ marginBottom: 4 }}>
+                      {INSTALL_SCAN_CREDENTIAL_TEXT[scanCredential.source]}
+                      {scanCredential.source === "none" && mountedSecretAvailable ? ` ${MOUNTED_NOT_USED_FOR_SCANS}` : ""}
+                    </p>
+                    <p className="note subtle" style={{ marginTop: 0 }}>
+                      Scanning reads the Red Hat, Certified and Community catalogs{version ? ` for OpenShift ${version}` : ""} and usually takes 5–10 minutes.
+                    </p>
                     <div className="actions">
                       <Button variant="primary" onClick={startScan} disabled={!scanEnabled || scanRunning}>
-                        {loadingCatalogs || scanRunning ? "Scanning…" : "Scan / Update Operators (5-10 min)"}
+                        {loadingCatalogs || scanRunning ? "Scanning…" : hasResults ? "Rescan catalogs" : "Scan catalogs"}
                       </Button>
                       <Button variant="secondary" onClick={prefetchCatalogs} disabled={!authAvailable || prefetching || scanRunning}>
                         {prefetching ? "Prefetching…" : "Prefetch catalogs"}
@@ -888,10 +981,16 @@ Enable "Fast mode" below to use cached catalog data from previous scans instead 
               <div className="scan-status-list">
                 {["redhat", "certified", "community"].map((catalogId) => {
                   const status = jobStatuses[catalogId];
-                  const isFailed = status?.status === "failed";
+                  // The job is gone from the server: reported now (404 this visit) or recorded earlier (expiredScans,
+                  // which carries no job id), unless a newer job for this catalog is being tracked (F-1).
+                  const isMissing = Boolean(status?.missing) ||
+                    (!status && !jobs[catalogId] && Boolean(state.operators?.expiredScans?.[catalogId]));
+                  const isFailed = status?.status === "failed" && !isMissing;
                   const isStale = isFailed && status?.message?.includes("Server restarted");
                   const failedOutput = isFailed && !isStale ? status?.output : "";
-                  const failedLine = isStale
+                  const failedLine = isMissing
+                    ? `${status?.error || MISSING_JOB_REASON} Scan again to refresh this catalog.`
+                    : isStale
                     ? "Scan was interrupted by a server or page reload. Use Prefetch catalogs to run again."
                     : isFailed
                       ? (status?.message || "") + (failedOutput ? ` — ${failedOutput}` : "")
@@ -899,9 +998,7 @@ Enable "Fast mode" below to use cached catalog data from previous scans instead 
                   const progressPercent =
                     status?.status === "completed"
                       ? 100
-                      : status?.status === "failed"
-                        ? (status?.progress ?? 0)
-                        : (displayProgress[catalogId] ?? status?.progress ?? 0);
+                      : (displayProgress[catalogId] ?? status?.progress ?? 0);
                   const createdAt = status?.created_at ?? status?.createdAt;
                   const elapsedMin = typeof createdAt === "number" && (status?.status === "running" || status?.status === "queued")
                     ? Math.floor((Date.now() - createdAt) / 60_000)
@@ -914,7 +1011,14 @@ Enable "Fast mode" below to use cached catalog data from previous scans instead 
                       <div className="scan-status-card-main">
                         <strong>{catalogId === "redhat" ? "Red Hat" : catalogId === "certified" ? "Certified" : "Community"}</strong>
                         <span className="subtle scan-status-progress">
-                          {status ? (status.status === "cancelled" ? "cancelled" : `${status.status} • ${progressPercent}%${elapsedLabel}`) : "Waiting to scan"}
+                          {/* A percentage only where it means something: no "failed • 0%" (F-1). */}
+                          {isMissing
+                            ? "no longer on the server"
+                            : !status
+                              ? "Waiting to scan"
+                              : status.status === "cancelled" || status.status === "failed"
+                                ? status.status
+                                : `${status.status} • ${progressPercent}%${elapsedLabel}`}
                         </span>
                       </div>
                       {failedLine ? <div className="subtle scan-status-card-detail">{failedLine}</div> : null}

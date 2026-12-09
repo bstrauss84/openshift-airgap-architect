@@ -32,7 +32,7 @@
   - When the user clicks "Yes, lock selections" in the core lock modal, if there is a valid pull secret in `state.blueprint.blueprintPullSecretEphemeral`, the app calls `POST /api/operators/scan` with `{ pullSecret: "<value>" }` (same as the Operators tab scan). The secret is then cleared from state (and the field is disabled because the blueprint is locked). Scan runs in the background; Operators tab shows in-progress/completed state as today.
   - "Yes, lock selections" is disabled when blueprint step validation fails (e.g. invalid pull secret) via `errorFlags.blueprint`.
   - **Backend:** Temp auth file written for scan is deleted in `child.on("close")` in `runScanJob` via `safeUnlink(authFile)`. Comment added: do not log `req.body` in the scan route.
-- **Manual check:** Enter a valid pull secret on Blueprint, click Proceed to open the lock modal, click "Yes, lock selections". Confirm the Blueprint pull secret field is cleared and disabled. Open the Operators tab and confirm scan status shows running or completed. Manually trigger "Scan / Update Operators" on the Operators tab and confirm it still works.
+- **Manual check:** Enter a valid pull secret on Blueprint, click Proceed to open the lock modal, click "Yes, lock selections". Confirm the Blueprint pull secret field is cleared and disabled. Open the Operators tab and confirm scan status shows running or completed. Manually trigger "Rescan catalogs" (or "Scan catalogs" when nothing is cached yet) on the Operators tab and confirm it still works.
 
 ### 5) Tests
 - **Files:**  
