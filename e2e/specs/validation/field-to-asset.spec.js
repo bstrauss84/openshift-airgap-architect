@@ -352,7 +352,9 @@ test.describe('Field-to-Asset Validation — imageset-config.yaml', () => {
 
   test('patchVersion → mirror.platform.channels version', async ({ request }) => {
     const fixture = scenarios.bareMetalAgent();
+    // Every release field moves together, as the app writes them; an import naming two patches is refused (item 16).
     fixture.release.patchVersion = '4.20.5';
+    fixture.version.selectedVersion = '4.20.5';
     await importState(request, fixture);
 
     const { files } = await generate(request);
