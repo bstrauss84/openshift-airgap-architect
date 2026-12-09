@@ -108,8 +108,8 @@ function Both() {
 }
 const install = () => within(screen.getByTestId("install"));
 const mirroring = () => within(screen.getByTestId("mirroring"));
-const cards = (scope) => Object.fromEntries([...scope.querySelectorAll(".scan-status-card")].map((c) => [c.querySelector("strong").textContent, c.querySelector(".scan-status-progress").textContent]));
 /** Mirroring's shared status cards (v2.4.0 U5c-1): the badge text per catalog. Install keeps its own rows. */
+/** Badge text per catalog card; Install and Mirroring share the same cards since v2.4.0 U5c-2. */
 const mirroringCards = (scope) => Object.fromEntries([...scope.querySelectorAll(".catalog-status-card")].map((c) => [c.querySelector("strong").textContent, c.querySelector(".catalog-status-badge").textContent]));
 
 describe("Install and Mirroring share one scan job", () => {
@@ -151,11 +151,12 @@ describe("Install and Mirroring share one scan job", () => {
     expect(Object.values(mirroringCards(screen.getByTestId("mirroring")))).toEqual(["Stopped", "Stopped", "Stopped"]);
     expect(mirroring().getByText(/was stopped\. Nothing from it will be applied/)).toBeTruthy();
 
-    // Install's next poll reads the job's own status: cancelled rows, no percentage, buttons available, polling over.
+    // Install's next poll reads the job's own status: Stopped cards, no percentage, buttons available, polling over.
     await advance(4001);
     const statusBtn = install().queryByRole("button", { name: "Expand Scan Status" });
     if (statusBtn) fireEvent.click(statusBtn);
-    expect(Object.values(cards(screen.getByTestId("install")))).toEqual(["cancelled", "cancelled", "cancelled"]);
+    await flush(); // the shared cards are a lazy chunk (v2.4.0 U5c-2)
+    expect(Object.values(mirroringCards(screen.getByTestId("install")))).toEqual(["Stopped", "Stopped", "Stopped"]);
     expect(install().getByRole("button", { name: "Scan catalogs" })).toBeEnabled();
     const pollsAfterCancel = { ...fake.polls };
     await advance(30000);

@@ -2934,41 +2934,6 @@ body[data-theme="dark"] .selected-card .subtle {
   opacity: 0.8;
 }
 
-/* Operators: Scan Status — card style (not input-like) */
-.scan-status-list {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.scan-status-card {
-  background: #fff;
-  border: 1px solid #e5e7eb;
-  border-radius: 10px;
-  padding: 12px 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.scan-status-card-main {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-.scan-status-card-detail {
-  font-size: 12px;
-  margin-top: 2px;
-}
-
-body[data-theme="dark"] .scan-status-card {
-  background: #1f2937;
-  border-color: #374151;
-}
-
 /* Scenario Quick Picks: neutral premium chip, selection = border + glow + check */
 .scenario-picks {
   display: flex;

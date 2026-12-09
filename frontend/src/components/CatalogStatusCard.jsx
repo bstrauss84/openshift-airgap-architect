@@ -2,13 +2,13 @@
  * Shared catalog scan status cards (v2.4.0 U5c-1). Display only.
  *
  * One card per operator catalog: the catalog name, a text badge that states what is known about its scan, and an
- * optional detail line. The design is Upgrade's scan row (`.upgrade-scan-row` box, `.upgrade-badge[data-state]`
+ * optional detail line. Loaded on demand through components/LazyCatalogStatus.jsx (its own small chunk), so no
+ * workflow's eager bundle carries it. The design is Upgrade's scan row (`.upgrade-scan-row` box, `.upgrade-badge[data-state]`
  * badge), approved by the owner at the U5c inventory. The badge is always words, so colour is never the only signal.
  *
  * This component owns no polling, session, credential or cancellation logic. Each workflow builds the plain
- * `{ id, label, state, percent, detail }` items with its own adapter (Mirroring: mirroring/catalogScanStatus.js)
- * from the job statuses it already has. Only Mirroring uses it so far; Install and Upgrade keep their own rows
- * until they are migrated.
+ * `{ id, label, state, percent, detail }` items with its own adapter from the job statuses it already has
+ * (Install: shared/installCatalogScanStatus.js; Mirroring: mirroring/catalogScanStatus.js).
  *
  * States (the badge text and its data-state token):
  *   queued       "Waiting to start"         PENDING      the job exists but has not started, or is not known yet
@@ -25,7 +25,7 @@
  *
  * Developed with AI assistance from Claude (Anthropic).
  */
-import React from "react";
+import React, { useEffect, useRef, useState } from "react";
 
 export const CATALOG_STATUS_STATES = Object.freeze({
   queued: { badge: "Waiting to start", tone: "PENDING" },
@@ -61,19 +61,45 @@ export function CatalogStatusCard({ label, state, percent, detail }) {
   );
 }
 
+/** What a transition announces: the state in words, never a percentage. */
+const spoken = (item) => `${item.label}: ${(CATALOG_STATUS_STATES[item.state] || CATALOG_STATUS_STATES.notScanned).badge}`;
+
 /**
- * The list, inside one polite live region so status changes are announced without moving focus.
- * @param {{ items: Array<{id: string, label: string, state: string, percent?: number, detail?: string}>, intro?: React.ReactNode, label?: string }} props
+ * Announces state TRANSITIONS only (v2.4.0 U5c-2, owner decision): "Red Hat: Scanned", "Certified: Failed". A
+ * percentage moving, or a detail line changing, is not announced. Nothing is announced for the states present when
+ * it first renders. Visually hidden; keep it mounted where a collapsed section would otherwise remove it.
+ * @param {{ items: Array<{id: string, label: string, state: string}> }} props
  */
-export default function CatalogStatusList({ items, intro = null, label = "Catalog scan status" }) {
+export function CatalogStatusAnnouncer({ items }) {
+  const previous = useRef(null);
+  const [message, setMessage] = useState("");
+  const key = items.map((i) => `${i.id}:${i.state}`).join("|");
+  useEffect(() => {
+    const before = previous.current;
+    previous.current = Object.fromEntries(items.map((i) => [i.id, i.state]));
+    if (!before) return;
+    const changed = items.filter((i) => before[i.id] !== i.state);
+    if (changed.length) setMessage(changed.map(spoken).join(". ") + ".");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  return <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">{message}</div>;
+}
+
+/**
+ * The list: a labelled group of cards, plus (unless `announce` is false) the transition announcer. The cards
+ * themselves are not a live region, so a percentage update is never read out.
+ * @param {{ items: Array<{id: string, label: string, state: string, percent?: number, detail?: string}>, intro?: React.ReactNode, label?: string, announce?: boolean }} props
+ */
+export default function CatalogStatusList({ items, intro = null, label = "Catalog scan status", announce = true }) {
   return (
-    <div className="catalog-status-region" role="status" aria-live="polite" aria-label={label}>
+    <div className="catalog-status-region" role="group" aria-label={label}>
       {intro}
       <ul className="catalog-status-list">
         {items.map((item) => (
           <CatalogStatusCard key={item.id} label={item.label} state={item.state} percent={item.percent} detail={item.detail} />
         ))}
       </ul>
+      {announce ? <CatalogStatusAnnouncer items={items} /> : null}
     </div>
   );
 }

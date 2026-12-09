@@ -18,6 +18,7 @@ import { render, act, cleanup, screen, fireEvent } from "@testing-library/react"
 import React, { useState } from "react";
 
 import { makeStoreMock } from "./helpers/store-harness.jsx";
+import { readCatalogCards, INSTALL_CATALOG_LABELS } from "./helpers/catalog-status-cards.js";
 
 const handle = vi.hoisted(() => ({ initialState: null, setShow: null }));
 
@@ -29,6 +30,8 @@ vi.mock("../src/api.js", () => ({ apiFetch: vi.fn(), API_BASE: "" }));
 
 const { AppProvider, useApp } = await import("../src/store.jsx");
 const { default: OperatorsStep } = await import("../src/steps/OperatorsStep.jsx");
+// The cards are a lazy chunk (components/LazyCatalogStatus.jsx); load it once so fake timers do not hold it back.
+await import("../src/components/CatalogStatusCard.jsx");
 const { apiFetch } = await import("../src/api.js");
 const { buildInvalidatedOperatorState } = await import("../src/shared/operatorMinorReconciliation.js");
 
@@ -72,7 +75,7 @@ function Host() {
 }
 
 let fake;
-function wireApi({ job = (id) => ({ id, status: "running", progress: 20 }), registryAuth = false } = {}) {
+function wireApi({ job = (id) => ({ id, status: "running", progress: 20 }), registryAuth = false, status = () => ({ redhat: [], certified: [], community: [] }) } = {}) {
   fake = { posts: [], polls: {} };
   apiFetch.mockImplementation((path, opts = {}) => {
     const m = /^\/api\/jobs\/([^/?]+)$/.exec(path);
@@ -86,7 +89,7 @@ function wireApi({ job = (id) => ({ id, status: "running", progress: 20 }), regi
       return Promise.resolve({ jobs: { ...NEW_JOBS }, reused: [] });
     }
     if (path.startsWith("/api/operators/credentials")) return Promise.resolve({ available: registryAuth });
-    if (path.startsWith("/api/operators/status")) return Promise.resolve({ redhat: [], certified: [], community: [] });
+    if (path.startsWith("/api/operators/status")) return Promise.resolve(status());
     return Promise.resolve({});
   });
 }
@@ -112,13 +115,15 @@ const expand = (...names) => {
   }
 };
 const openDiscovery = () => expand("Expand Operator Catalog Selection", "Expand Discovery options");
-const openScanStatus = () => expand("Expand Scan Status");
+/** Opening Scan Status loads the lazy card chunk on first use (v2.4.0 U5c-2), so let it settle. */
+const openScanStatus = async () => { expand("Expand Scan Status"); await flush(); };
 const scanButton = () => screen.getByRole("button", { name: /^(Scan \/ Update Operators \(5-10 min\)|Scan catalogs|Rescan catalogs)$/ });
-const cards = () => Object.fromEntries([...document.querySelectorAll(".scan-status-card")].map((c) => [
-  c.querySelector("strong").textContent,
-  { status: c.querySelector(".scan-status-progress").textContent, detail: c.querySelector(".scan-status-card-detail")?.textContent || "" },
-]));
-const pollsFor = (ids) => Object.fromEntries(Object.values(ids).map((id) => [id, fake.polls[id] || 0]));
+/** The three shared cards (v2.4.0 U5c-2); always all three, so a loop over them can never pass vacuously. */
+const cards = () => {
+  const rows = readCatalogCards();
+  expect(Object.keys(rows).sort()).toEqual(INSTALL_CATALOG_LABELS);
+  return rows;
+};const pollsFor = (ids) => Object.fromEntries(Object.values(ids).map((id) => [id, fake.polls[id] || 0]));
 
 /** SecretInput hands its value to the step on blur (its paste handler does the same immediately). */
 function pasteSecret() {
@@ -154,8 +159,8 @@ describe("F-3: a scan started from the Operators button is reattached after navi
     await comeBack();
     expect(pollsFor(NEW_JOBS)).toEqual({ "job-new-redhat": 2, "job-new-certified": 2, "job-new-community": 2 });
     expect(fake.posts).toHaveLength(1);
-    openScanStatus();
-    for (const row of Object.values(cards())) expect(row.status).toMatch(/^running • \d+%/);
+    await openScanStatus();
+    for (const row of Object.values(cards())) expect(row.status).toMatch(/^Scanning… \d+%$/);
     openDiscovery();
     expect(screen.getByRole("button", { name: "Scanning…" })).toBeDisabled();
     await advance(4001);
@@ -175,7 +180,12 @@ describe("F-3: a scan started from the Operators button is reattached after navi
   for (const terminal of ["completed", "cancelled"]) {
     it(`a job that ${terminal} while away is shown as ${terminal} and is not restarted`, async () => {
       let away = false;
-      wireApi({ job: (id) => (away ? { id, status: terminal, progress: terminal === "completed" ? 100 : 0, message: terminal === "cancelled" ? "Stopped by user." : "" } : { id, status: "running", progress: 20 }) });
+      // A completed scan has operators to load; "Scanned" is only claimed when they are (v2.4.0 U5c-2).
+      const op = (c) => [{ id: `${c}:a`, name: `${c}-a`, defaultChannel: "stable" }];
+      wireApi({
+        job: (id) => (away ? { id, status: terminal, progress: terminal === "completed" ? 100 : 0, message: terminal === "cancelled" ? "Stopped by user." : "" } : { id, status: "running", progress: 20 }),
+        status: () => (away && terminal === "completed" ? { redhat: op("redhat"), certified: op("certified"), community: op("community") } : { redhat: [], certified: [], community: [] }),
+      });
       handle.initialState = baseState();
       await startScanWithPastedSecret();
       await leave();
@@ -184,8 +194,8 @@ describe("F-3: a scan started from the Operators button is reattached after navi
       await advance(30000);
       expect(fake.posts).toHaveLength(1);
       expect(pollsFor(NEW_JOBS)).toEqual({ "job-new-redhat": 2, "job-new-certified": 2, "job-new-community": 2 });
-      openScanStatus();
-      for (const row of Object.values(cards())) expect(row.status).toBe(terminal === "completed" ? "completed • 100%" : "cancelled");
+      await openScanStatus();
+      for (const row of Object.values(cards())) expect(row.status).toBe(terminal === "completed" ? "Scanned" : "Stopped");
     });
   }
 
@@ -201,9 +211,9 @@ describe("F-3: a scan started from the Operators button is reattached after navi
     expect(fake.posts).toHaveLength(1);
     expect(pollsFor(NEW_JOBS)).toEqual({ "job-new-redhat": 2, "job-new-certified": 2, "job-new-community": 2 });
     expect(latestState.operators.scanJobs).toEqual({});
-    openScanStatus();
+    await openScanStatus();
     for (const row of Object.values(cards())) {
-      expect(row.status).toBe("no longer on the server");
+      expect(row.status).toBe("No longer on the server");
       expect(row.detail).toContain("Scan job no longer exists.");
     }
   });
@@ -235,7 +245,7 @@ describe("F-3: a scan started from the Operators button is reattached after navi
     await advance(20000);
     expect(pollsFor(OLD)).toEqual({ "job-old-redhat": 1, "job-old-certified": 1, "job-old-community": 1 });
     expect(latestState.operators.scanJobs).toEqual({});
-    openScanStatus();
+    await openScanStatus();
     for (const row of Object.values(cards())) expect(row.status).not.toMatch(/running/);
     expect(fake.posts).toHaveLength(0);
   });
@@ -252,11 +262,11 @@ describe("F-1: a missing scan job reads as missing, with its reason", () => {
     handle.initialState = baseState({ catalogs: withResults, scanJobs: { ...PERSISTED } });
     render(<AppProvider><Host /></AppProvider>);
     await flush();
-    openScanStatus();
+    await openScanStatus();
     const rows = cards();
     expect(Object.keys(rows).sort()).toEqual(["Certified", "Community", "Red Hat"]);
     for (const row of Object.values(rows)) {
-      expect(row.status).toBe("no longer on the server");
+      expect(row.status).toBe("No longer on the server");
       expect(row.status).not.toMatch(/failed|%/);
       expect(row.detail).toContain("Scan job no longer exists.");
     }
@@ -269,8 +279,8 @@ describe("F-1: a missing scan job reads as missing, with its reason", () => {
     await flush();
     await leave();
     await comeBack();
-    openScanStatus();
-    for (const row of Object.values(cards())) expect(row.status).toBe("no longer on the server");
+    await openScanStatus();
+    for (const row of Object.values(cards())) expect(row.status).toBe("No longer on the server");
     expect(Object.values(fake.polls)).toEqual([1, 1, 1]);
   });
 
@@ -284,8 +294,8 @@ describe("F-1: a missing scan job reads as missing, with its reason", () => {
     fireEvent.click(scanButton());
     await flush();
     expect(latestState.operators.expiredScans || {}).toEqual({});
-    openScanStatus();
-    for (const row of Object.values(cards())) expect(row.status).toMatch(/^running • \d+%/);
+    await openScanStatus();
+    for (const row of Object.values(cards())) expect(row.status).toMatch(/^Scanning… \d+%$/);
   });
 
   it("a failed job shows its reason and no percentage", async () => {
@@ -293,9 +303,9 @@ describe("F-1: a missing scan job reads as missing, with its reason", () => {
     handle.initialState = baseState({ catalogs: withResults, scanJobs: { ...PERSISTED } });
     render(<AppProvider><Host /></AppProvider>);
     await flush();
-    openScanStatus();
+    await openScanStatus();
     for (const row of Object.values(cards())) {
-      expect(row.status).toBe("failed");
+      expect(row.status).toBe("Failed");
       expect(row.detail).toContain("Catalog image could not be pulled.");
     }
   });

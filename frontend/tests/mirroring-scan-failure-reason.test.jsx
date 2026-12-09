@@ -55,6 +55,8 @@ function Host() {
   return <OperatorsSection profile={p} onProfileChanged={setP} />;
 }
 const card = (label) => screen.getByText(label, { selector: "strong" }).closest(".catalog-status-card");
+/** The cards load on demand (components/LazyCatalogStatus.jsx, v2.4.0 U5c-2): wait for the first one. */
+const cardsLoaded = () => screen.findByText("Red Hat", { selector: "strong" });
 
 beforeEach(() => {
   fake = { cache: {}, jobs: {}, outcome: (c) => failedJob(`job-${c}`, c) };
@@ -74,6 +76,7 @@ describe("Mirroring scan failure is explained", () => {
     expect(banner.textContent).toBe(`No catalog could be scanned. ${PROXY_REASON}`);
     expect(screen.queryByText(/Results shown are from the catalogs that did/)).toBeNull();
     expect(screen.getAllByText(PROXY_REASON, { exact: false })).toHaveLength(1); // said once, not four times
+    await cardsLoaded();
     expect(within(card("Red Hat")).getByText("Failed")).toBeTruthy(); // the shared card's badge (v2.4.0 U5c-1)
   });
 
@@ -89,6 +92,7 @@ describe("Mirroring scan failure is explained", () => {
     const banner = await screen.findByText(/^The scan did not complete for: Certified\./);
     expect(banner.textContent).toContain("Results shown are from the catalogs that did.");
     expect(banner.textContent).toContain("denied access to redhat/certified-operator-index (403)");
+    await cardsLoaded();
     expect(within(card("Red Hat")).queryByText(/denied access/)).toBeNull();
     // v2.4.0 U5c-1: the catalog whose results were loaded says so; the failed one is not called scanned.
     expect(within(card("Red Hat")).getByText("Scanned")).toBeTruthy();
@@ -102,6 +106,7 @@ describe("Mirroring scan failure is explained", () => {
     await armMounted();
     fireEvent.click(await screen.findByRole("button", { name: /Scan catalogs/ }));
     await screen.findByText("No catalog could be scanned. The reason for each catalog is shown below.");
+    await cardsLoaded();
     expect(within(card("Community")).getByText(/refused the credentials \(401\)/)).toBeTruthy();
     expect(within(card("Red Hat")).getByText(PROXY_REASON)).toBeTruthy();
   });

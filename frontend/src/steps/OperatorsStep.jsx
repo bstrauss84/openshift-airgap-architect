@@ -25,7 +25,8 @@ import {
 // See shared/operatorQuickPicks.js for why.
 import ScenarioQuickPicks from "../components/operators/ScenarioQuickPicks.jsx";
 import { scenarios, resolveScenarioPicks, ensureSources, applyScenarioPicks, removeScenarioPicks } from "../shared/operatorQuickPicks.js";
-import { useCatalogScanProgress } from "../useCatalogScanProgress.js";
+import { LazyCatalogStatusList, LazyCatalogStatusAnnouncer } from "../components/LazyCatalogStatus.jsx";
+import { describeInstallCatalogScan, INSTALL_ATTENTION_STATES } from "../shared/installCatalogScanStatus.js";
 import { resolveInstallScanCredential, INSTALL_SCAN_CREDENTIAL_TEXT, MOUNTED_NOT_USED_FOR_SCANS } from "../shared/installScanCredential.js";
 import SecretInput from "../components/SecretInput.jsx";
 import CollapsibleSection from "../components/CollapsibleSection.jsx";
@@ -62,8 +63,6 @@ const OperatorsStep = ({ previewControls, previewEnabled }) => {
   const [mountedSecretAvailable, setMountedSecretAvailable] = useState(false);
   const [jobs, setJobs] = useState({});
   const [jobStatuses, setJobStatuses] = useState({});
-  const { displayProgress, start, complete, fail } = useCatalogScanProgress();
-  const prevStatusesRef = useRef({});
   // Job ids this mount has proved terminal (404). Survives re-renders, so a
   // late re-seed from persisted state cannot resurrect them inside one mount.
   const clearedJobIdsRef = useRef(new Set());
@@ -186,19 +185,29 @@ const OperatorsStep = ({ previewControls, previewEnabled }) => {
   const maxExpandableRows = Math.max(2, actualRowCount);
   const showScrollbar = actualRowCount > selectedGridRows;
 
-  // Auto-expand Scan Status if any scan needs attention
-  const shouldExpandScanStatus = useMemo(() => {
-    const catalogIds = ["redhat", "certified", "community"];
-    const hasJobs = Object.keys(jobs).length > 0;
-
-    if (!hasJobs) return false; // No jobs, stay collapsed
-
-    return catalogIds.some((catalogId) => {
-      const status = jobStatuses[catalogId]?.status;
-      // Expand if status is not "completed" or if job exists but status not loaded
-      return !status || status !== "completed";
-    });
-  }, [jobStatuses, jobs]);
+  // Scan Status cards (v2.4.0 U5c-2): the shared, display-only cards built by a pure Install adapter from the
+  // statuses polled below. Percentages are the server's own, shown only while a job runs (no simulation).
+  const scanStatusItems = ["redhat", "certified", "community"].map((catalogId) => ({
+    id: catalogId,
+    label: catalogId === "redhat" ? "Red Hat" : catalogId === "certified" ? "Certified" : "Community",
+    ...describeInstallCatalogScan({
+      job: jobStatuses[catalogId],
+      tracked: Boolean(jobs[catalogId]),
+      expired: Boolean(state.operators?.expiredScans?.[catalogId]),
+      loaded: catalogs[catalogId]?.length || 0,
+      version
+    })
+  }));
+  // Scan Status stays collapsible and starts closed; it opens by itself when a catalog newly needs attention
+  // (failed, gone from the server, or finished with nothing loaded). Closing it again is respected.
+  const [scanStatusExpanded, setScanStatusExpanded] = useState(false);
+  const scanStatusAttention = scanStatusItems
+    .filter((item) => INSTALL_ATTENTION_STATES.includes(item.state))
+    .map((item) => `${item.id}:${item.state}`)
+    .join("|");
+  useEffect(() => {
+    if (scanStatusAttention) setScanStatusExpanded(true);
+  }, [scanStatusAttention]);
 
   // Resize handle drag handler
   const startResize = (e) => {
@@ -245,27 +254,6 @@ const OperatorsStep = ({ previewControls, previewEnabled }) => {
     }
   }, [state.operators?.scanJobs]);
 
-  useEffect(() => {
-    const catalogIds = ["redhat", "certified", "community"];
-    for (const id of catalogIds) {
-      const job = jobStatuses[id];
-      const status = job?.status;
-      const prev = prevStatusesRef.current[id];
-      if (status === "running" || status === "queued") {
-        if (prev !== "running" && prev !== "queued") {
-          const createdAt = job?.created_at ?? job?.createdAt;
-          start(id, typeof createdAt === "number" ? createdAt : null);
-        }
-      } else if (status === "completed") {
-        complete(id);
-      } else if (status === "failed" || status === "cancelled") {
-        // A cancelled job (stopped from another workflow or from Operations: scan jobs are shared) ends the
-        // simulated progress too, so its row never shows a growing percentage (v2.4.0).
-        fail(id);
-      }
-      prevStatusesRef.current[id] = status;
-    }
-  }, [jobStatuses, start, complete, fail]);
 
   useEffect(() => {
     if (!confirmed || !version) return;
@@ -977,55 +965,14 @@ Enable "Fast mode" below to use cached catalog data from previous scans instead 
             )}
           </CollapsibleSection>
 
-          <CollapsibleSection title="Scan Status" defaultCollapsed={!shouldExpandScanStatus}>
-              <div className="scan-status-list">
-                {["redhat", "certified", "community"].map((catalogId) => {
-                  const status = jobStatuses[catalogId];
-                  // The job is gone from the server: reported now (404 this visit) or recorded earlier (expiredScans,
-                  // which carries no job id), unless a newer job for this catalog is being tracked (F-1).
-                  const isMissing = Boolean(status?.missing) ||
-                    (!status && !jobs[catalogId] && Boolean(state.operators?.expiredScans?.[catalogId]));
-                  const isFailed = status?.status === "failed" && !isMissing;
-                  const isStale = isFailed && status?.message?.includes("Server restarted");
-                  const failedOutput = isFailed && !isStale ? status?.output : "";
-                  const failedLine = isMissing
-                    ? `${status?.error || MISSING_JOB_REASON} Scan again to refresh this catalog.`
-                    : isStale
-                    ? "Scan was interrupted by a server or page reload. Use Prefetch catalogs to run again."
-                    : isFailed
-                      ? (status?.message || "") + (failedOutput ? ` — ${failedOutput}` : "")
-                      : (status?.message || "");
-                  const progressPercent =
-                    status?.status === "completed"
-                      ? 100
-                      : (displayProgress[catalogId] ?? status?.progress ?? 0);
-                  const createdAt = status?.created_at ?? status?.createdAt;
-                  const elapsedMin = typeof createdAt === "number" && (status?.status === "running" || status?.status === "queued")
-                    ? Math.floor((Date.now() - createdAt) / 60_000)
-                    : null;
-                  const elapsedLabel = elapsedMin != null && elapsedMin >= 1
-                    ? ` (started ${elapsedMin} min ago)`
-                    : "";
-                  return (
-                    <div key={catalogId} className="scan-status-card">
-                      <div className="scan-status-card-main">
-                        <strong>{catalogId === "redhat" ? "Red Hat" : catalogId === "certified" ? "Certified" : "Community"}</strong>
-                        <span className="subtle scan-status-progress">
-                          {/* A percentage only where it means something: no "failed • 0%" (F-1). */}
-                          {isMissing
-                            ? "no longer on the server"
-                            : !status
-                              ? "Waiting to scan"
-                              : status.status === "cancelled" || status.status === "failed"
-                                ? status.status
-                                : `${status.status} • ${progressPercent}%${elapsedLabel}`}
-                        </span>
-                      </div>
-                      {failedLine ? <div className="subtle scan-status-card-detail">{failedLine}</div> : null}
-                    </div>
-                  );
-                })}
-              </div>
+          {/* Outside the collapsible section, so state transitions are announced even while it is closed. */}
+          <LazyCatalogStatusAnnouncer items={scanStatusItems} />
+          <CollapsibleSection title="Scan Status" expanded={scanStatusExpanded} onToggle={setScanStatusExpanded}>
+            <LazyCatalogStatusList
+              label={`Catalog scan status${version ? ` for OpenShift ${version}` : ""}`}
+              items={scanStatusItems}
+              announce={false}
+            />
           </CollapsibleSection>
         </div>
 

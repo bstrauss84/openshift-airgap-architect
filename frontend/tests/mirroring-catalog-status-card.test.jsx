@@ -131,7 +131,7 @@ const mount = (profile, onShowOperations) => {
   fake.profiles[profile.id] = profile;
   return render(<Host initial={[profile]} onShowOperations={onShowOperations} />);
 };
-import CatalogStatusList, { CatalogStatusCard, CATALOG_STATUS_STATES, catalogStatusBadge } from "../src/components/CatalogStatusCard.jsx";
+import CatalogStatusList, { CatalogStatusCard, CatalogStatusAnnouncer, CATALOG_STATUS_STATES, catalogStatusBadge } from "../src/components/CatalogStatusCard.jsx";
 import { describeMirroringCatalogScan } from "../src/mirroring/catalogScanStatus.js";
 
 beforeEach(() => {
@@ -197,17 +197,44 @@ describe("CatalogStatusCard (display only)", () => {
     expect(catalogStatusBadge({ state: "unknown-state" })).toBe("Not scanned");
   });
 
-  it("the list is one polite live region with a name, holding a real list; updates happen inside it", () => {
-    const items = (state) => [{ id: "redhat", label: "Red Hat", state, percent: 10 }, { id: "certified", label: "Certified", state: "queued" }];
+  it("the list is a named group holding a real list; the cards themselves are not a live region", () => {
+    const items = (state, percent = 10) => [{ id: "redhat", label: "Red Hat", state, percent }, { id: "certified", label: "Certified", state: "queued" }];
     const view = render(<CatalogStatusList label="Catalog scan status for OpenShift 4.21" items={items("running")} intro={<p>Reconnected.</p>} />);
-    const region = screen.getByRole("status", { name: "Catalog scan status for OpenShift 4.21" });
-    expect(region.getAttribute("aria-live")).toBe("polite");
+    const region = screen.getByRole("group", { name: "Catalog scan status for OpenShift 4.21" });
+    expect(region.getAttribute("aria-live")).toBeNull(); // v2.4.0 U5c-2: a percentage moving is never read out
+    expect(region.querySelector("ul[aria-live], li[aria-live]")).toBeNull();
     expect(within(region).getByText("Reconnected.")).toBeTruthy();
     expect(within(region).getAllByRole("listitem")).toHaveLength(2);
     expect(within(region).getByText("Scanning… 10%")).toBeTruthy();
     view.rerender(<CatalogStatusList label="Catalog scan status for OpenShift 4.21" items={items("completed")} />);
-    expect(screen.getByRole("status", { name: "Catalog scan status for OpenShift 4.21" })).toBe(region); // same region: the change is announced
+    expect(screen.getByRole("group", { name: "Catalog scan status for OpenShift 4.21" })).toBe(region);
     expect(within(region).getByText("Scanned")).toBeTruthy();
+  });
+
+  it("announces state transitions only: not the first render, not a percentage, not a detail change", () => {
+    const items = (redhat, percent, detail) => [{ id: "redhat", label: "Red Hat", state: redhat, percent, detail }, { id: "certified", label: "Certified", state: "running", percent: 5 }];
+    const view = render(<CatalogStatusList items={items("queued")} />);
+    const live = screen.getByRole("status");
+    expect(live.getAttribute("aria-live")).toBe("polite");
+    expect(live.getAttribute("aria-atomic")).toBe("true");
+    expect(live.className).toContain("sr-only");
+    expect(live.textContent).toBe(""); // what was already there when it appeared is not read out
+    view.rerender(<CatalogStatusList items={items("running", 10)} />);
+    expect(live.textContent).toBe("Red Hat: Scanning….");
+    view.rerender(<CatalogStatusList items={items("running", 55, "Listing operators.")} />);
+    view.rerender(<CatalogStatusList items={items("running", 60, "Still listing.")} />);
+    expect(live.textContent).toBe("Red Hat: Scanning…."); // unchanged: progress and detail are not announced
+    expect(live.textContent).not.toMatch(/%/);
+    view.rerender(<CatalogStatusList items={[{ id: "redhat", label: "Red Hat", state: "completed" }, { id: "certified", label: "Certified", state: "failed" }]} />);
+    expect(live.textContent).toBe("Red Hat: Scanned. Certified: Failed.");
+  });
+
+  it("announce={false} leaves the announcing to a CatalogStatusAnnouncer placed elsewhere", () => {
+    const items = [{ id: "redhat", label: "Red Hat", state: "queued" }];
+    const view = render(<><CatalogStatusAnnouncer items={items} /><CatalogStatusList items={items} announce={false} /></>);
+    expect(screen.getAllByRole("status")).toHaveLength(1);
+    view.rerender(<><CatalogStatusAnnouncer items={[{ ...items[0], state: "missing" }]} /><CatalogStatusList items={items} announce={false} /></>);
+    expect(screen.getByRole("status").textContent).toBe("Red Hat: No longer on the server.");
   });
 });
 
@@ -262,10 +289,11 @@ describe("describeMirroringCatalogScan (Mirroring adapter)", () => {
 });
 
 describe("Mirroring OperatorsSection with the shared cards", () => {
-  it("a running scan: polite live region, percentages from the server, the Scanning… label and Stop", async () => {
+  it("a running scan: a named group, a polite transition announcer, the Scanning… label and Stop", async () => {
     await startScan("p-c1");
-    const region = screen.getByRole("status", { name: "Catalog scan status for OpenShift 4.21" });
-    expect(region.getAttribute("aria-live")).toBe("polite");
+    expect(await screen.findByRole("group", { name: "Catalog scan status for OpenShift 4.21" })).toBeTruthy();
+    const announcer = document.querySelector(".catalog-status-region > .sr-only[role='status']");
+    expect(announcer.getAttribute("aria-live")).toBe("polite"); // the transition announcer
     expect(screen.getByRole("button", { name: "Scanning…" })).toBeDisabled();
     expect(Object.values(cards()).every((c) => c.tone === "PENDING")).toBe(true);
   });

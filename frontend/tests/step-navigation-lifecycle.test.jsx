@@ -66,8 +66,8 @@
  *   - src/App.jsx:855      `document` click dropdown-close listener
  *   - src/App.jsx:896      AppShell `AbortController`
  *   - src/store.jsx:82     per-state-change persistence `AbortController`
- *   - src/useCatalogScanProgress.js:50   250 ms progress `setInterval`
- *                          (mounted unconditionally by OperatorsStep)
+ *   - (src/useCatalogScanProgress.js, a 250 ms progress `setInterval`, was
+ *     removed in v2.4.0 U5c-2 with Install's simulated scan progress)
  *   - src/steps/OperatorsStep.jsx:135    `window` resize fallback listener
  *   - src/steps/ReviewStep.jsx:310       generate `AbortController`, driven
  *                          past its 100 ms settle timer so the controller is

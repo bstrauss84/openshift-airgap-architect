@@ -53,7 +53,7 @@ import {
 } from "../shared/operatorMinorReconciliation.js";
 import { OPERATOR_CATALOG_IDS, OPERATOR_CATALOG_LABELS } from "../shared/operatorSearch.js";
 import { useProfileCatalogs, scanFailureReason } from "./useProfileCatalogs.js";
-import CatalogStatusList from "../components/CatalogStatusCard.jsx";
+import { LazyCatalogStatusList } from "../components/LazyCatalogStatus.jsx";
 import { describeMirroringCatalogScan } from "./catalogScanStatus.js";
 import { updateProfile, reconcileCatalog } from "./mirroringApi.js";
 import { CATALOG_MINOR_HINT, OPERATOR_SCAN_PULL_SECRET_HINT, CATALOGS_FOLLOW_PLATFORM } from "./mirroringCopy.js";
@@ -469,7 +469,7 @@ const OperatorsSection = ({ profile, onProfileChanged, onProfilesChanged = null,
             ) : null}
           </div>
           {cat.scanning || cat.stopping || Object.keys(cat.statuses).length ? (
-            <CatalogStatusList
+            <LazyCatalogStatusList
               label={`Catalog scan status for OpenShift ${cat.scan?.minor || catalogMinor}`}
               items={scanStatusItems}
               intro={cat.reattached ? <p className="subtle" style={{ margin: 0 }}>Reconnected to the scan that was running before the page reloaded.</p> : null}

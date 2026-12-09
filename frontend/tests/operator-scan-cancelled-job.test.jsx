@@ -14,6 +14,7 @@ import { render, act, cleanup, screen, fireEvent } from "@testing-library/react"
 import React from "react";
 
 import { makeStoreMock } from "./helpers/store-harness.jsx";
+import { readCatalogCards, INSTALL_CATALOG_LABELS } from "./helpers/catalog-status-cards.js";
 
 const handle = vi.hoisted(() => ({ initialState: null }));
 
@@ -25,6 +26,8 @@ vi.mock("../src/api.js", () => ({ apiFetch: vi.fn(), API_BASE: "" }));
 
 const { AppProvider, useApp } = await import("../src/store.jsx");
 const { default: OperatorsStep } = await import("../src/steps/OperatorsStep.jsx");
+// The cards are a lazy chunk (components/LazyCatalogStatus.jsx); load it once so fake timers do not hold it back.
+await import("../src/components/CatalogStatusCard.jsx");
 const { apiFetch } = await import("../src/api.js");
 
 const MINOR = "4.22";
@@ -93,7 +96,8 @@ function wireApi(jobRespond) {
     // not measuring.
     if (path.startsWith("/api/operators/credentials")) return Promise.resolve({ available: false });
     if (path.startsWith("/api/operators/status")) {
-      return Promise.resolve({ redhat: [], certified: [], community: [] });
+      // What the fixture already holds: the server's cache has the Red Hat operator.
+      return Promise.resolve({ redhat: [{ id: "op-1", name: "cluster-logging", defaultChannel: "stable" }], certified: [], community: [] });
     }
     return Promise.resolve({});
   });
@@ -131,8 +135,13 @@ function mount() {
 
 
 /** The Scan Status section starts collapsed when nothing failed; open it to read the rows. */
-const openScanStatus = () => { const b = screen.queryByRole("button", { name: "Expand Scan Status" }); if (b) fireEvent.click(b); };
-const scanCards = () => Object.fromEntries([...document.querySelectorAll(".scan-status-card")].map((c) => [c.querySelector("strong").textContent, c.querySelector(".scan-status-progress").textContent]));
+const openScanStatus = async () => { const b = screen.queryByRole("button", { name: "Expand Scan Status" }); if (b) fireEvent.click(b); await flush(); };
+/** Badge text per catalog from the shared cards (v2.4.0 U5c-2); all three are always present. */
+const scanCards = () => {
+  const rows = readCatalogCards();
+  expect(Object.keys(rows).sort()).toEqual(INSTALL_CATALOG_LABELS);
+  return Object.fromEntries(Object.entries(rows).map(([label, row]) => [label, row.status]));
+};
 
 describe("Install: a scan job cancelled elsewhere", () => {
   beforeEach(() => {
@@ -165,21 +174,20 @@ describe("Install: a scan job cancelled elsewhere", () => {
     await flush();
     await advance(60000); // the progress simulation would have moved on by now
     await advance(4001);
-    openScanStatus();
+    await openScanStatus();
     const cards = scanCards();
-    expect(Object.keys(cards).sort()).toEqual(["Certified", "Community", "Red Hat"]);
-    for (const text of Object.values(cards)) expect(text).toBe("cancelled");
+    for (const text of Object.values(cards)) expect(text).toBe("Stopped");
   });
 
-  it("keeps: a completed job still shows 100% and a running one its progress", async () => {
+  it("keeps: a completed job whose operators are loaded reads Scanned; a running one shows the server's progress", async () => {
     wireApi((id) => Promise.resolve(id.includes("redhat") ? { id, status: "completed", progress: 100 } : { id, status: "running", progress: 30 }));
     handle.initialState = stateWithPersistedScanJobs();
     mount();
     await flush();
-    openScanStatus();
+    await openScanStatus();
     const cards = scanCards();
-    expect(cards["Red Hat"]).toBe("completed • 100%");
-    expect(cards.Certified).toMatch(/^running • \d+%/);
+    expect(cards["Red Hat"]).toBe("Scanned"); // the fixture has Red Hat operators loaded
+    expect(cards.Certified).toBe("Scanning… 30%"); // exactly the server's progress, never a simulated number
   });
 
   it("defect: while scan jobs are running the scan buttons say so and cannot start another scan", async () => {
