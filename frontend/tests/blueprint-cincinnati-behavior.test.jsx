@@ -89,8 +89,8 @@ describe("BlueprintStep Cincinnati", () => {
     return render(<Wrapper />);
   }
 
-  function assertNo423InUpdates(updates) {
-    expect(updates.length).toBeGreaterThan(0);
+  function assertNo423InUpdates(updates, { allowNone = false } = {}) {
+    if (!allowNone) expect(updates.length).toBeGreaterThan(0);
     const allValues = updates.flatMap(({ patch, state }) => {
       const fromPatch = [
         patch?.version?.selectedMinor,
@@ -174,7 +174,8 @@ describe("BlueprintStep Cincinnati", () => {
     const patchSelect = screen.getByLabelText(/Patch version/i);
     await waitFor(() => expect(patchSelect.value).toBe("4.20.1"));
 
-    assertNo423InUpdates(updates);
+    // The user's 4.20.1 is pinned (followLatestMinor false), so mount and Update need not write at all.
+    assertNo423InUpdates(updates, { allowNone: true });
   });
 
   it("Update advances to newest minor when followLatestMinor is true", async () => {
@@ -323,12 +324,13 @@ describe("BlueprintStep Cincinnati", () => {
   });
 
   it("manual release Apply updates minor, patch, and patch list", async () => {
-    const channelList = { channels: ["4.17"] };
+    // Supported minors only: an unsupported fixture minor (it was 4.17) is cleared by the channel load.
+    const channelList = { channels: ["4.21", "4.20"] };
     mockCincinnatiApis(channelList);
 
     const initial = {
       blueprint: { platform: "Bare Metal", arch: "x86_64", confirmed: false },
-      release: { channel: "4.17", patchVersion: "4.17.1", confirmed: false, followLatestMinor: false },
+      release: { channel: "4.21", patchVersion: "4.21.1", confirmed: false, followLatestMinor: false },
       version: {},
       operators: { stale: false, selected: [], catalogs: {} }
     };
@@ -338,7 +340,7 @@ describe("BlueprintStep Cincinnati", () => {
 
     fireEvent.click(screen.getByText(/Advanced: set release manually/i));
     await screen.findByTestId("blueprint-manual-minor");
-    await waitFor(() => expect(screen.getByTestId("blueprint-manual-minor")).toHaveValue("4.17"));
+    await waitFor(() => expect(screen.getByTestId("blueprint-manual-minor")).toHaveValue("4.21"));
     await act(async () => {
       fireEvent.change(screen.getByTestId("blueprint-manual-minor"), { target: { value: "4.20" } });
       fireEvent.change(screen.getByTestId("blueprint-manual-patch"), { target: { value: "4.20.3" } });

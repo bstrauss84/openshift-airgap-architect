@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { resetState } from '../../helpers/api.js';
+import { resetState, getState } from '../../helpers/api.js';
 import { startFromLanding, selectCard, lockBlueprint } from '../../helpers/navigation.js';
 
 test.describe('Blueprint Step', () => {
@@ -57,7 +57,7 @@ test.describe('Blueprint Step', () => {
   });
 
   // Version selection and lock flow - needs the manual version entry since Cincinnati may not be available
-  test('can set version manually and lock blueprint', async ({ page }) => {
+  test('can set version manually and lock blueprint', async ({ page, request }) => {
     await selectCard(page, 'Bare Metal');
     // x86_64 should already be selected
 
@@ -92,10 +92,21 @@ test.describe('Blueprint Step', () => {
       }
     }
 
+    const manual = await page.locator('[data-testid="blueprint-manual-apply"]').isVisible().catch(() => false);
+
     // Lock blueprint
     await lockBlueprint(page);
 
     // After lock, should be on Methodology step or next step
     await page.waitForTimeout(500);
+
+    // v2.4.0: the manually entered patch is the one locked (it used to become the channel's latest, e.g. 4.20.49).
+    if (manual) {
+      const s = await getState(request);
+      expect(s.version.locked).toBe(true);
+      expect(s.version.selectedMinor).toBe('4.20');
+      expect(s.version.selectedPatch).toBe('4.20.0');
+      expect(s.release.patchVersion).toBe('4.20.0');
+    }
   });
 });

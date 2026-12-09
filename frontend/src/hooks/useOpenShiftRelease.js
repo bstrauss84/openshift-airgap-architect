@@ -35,6 +35,7 @@ import { apiFetch } from "../api.js";
 import { validateManualOpenShiftRelease } from "../validation.js";
 import { sortChannelsBySemverDescending, getNewestSupportedChannel, classifyChannels } from "../shared/cincinnatiChannels.js";
 import { parseMinorVersionCore } from "../shared/openShiftMinor.js";
+import { isSupportedMinor } from "../shared/versionPolicy.js";
 
 const JOB_TERMINAL = new Set(["completed", "failed", "cancelled"]);
 
@@ -158,7 +159,11 @@ export function useOpenShiftRelease({ release, version: versionInput, locked: re
         setChannels(sortChannelsBySemverDescending(supported));
         setNewerUnsupportedChannels(sortChannelsBySemverDescending(newerUnsupported));
 
-        if (!supported.length && !releaseLocked) {
+        // No supported channel known (disconnected, nothing cached). A release that is already a supported minor is
+        // kept: it is how a disconnected user enters a release (Advanced → manual), and changing the minor remounts
+        // this hook (VersionSupportGate reloads that minor's data), so clearing here wiped a manual 4.20 / 4.20.0
+        // before it was saved. Only a release that is not a supported minor is cleared, as before.
+        if (!supported.length && !releaseLocked && !isSupportedMinor(release?.channel)) {
           writeRelease({ ...release, channel: null, patchVersion: null, confirmed: false, followLatestMinor: true });
           updateVersionSelection({ selectedChannel: null, selectedVersion: null, selectionTimestamp: Date.now() });
         }
@@ -211,10 +216,23 @@ export function useOpenShiftRelease({ release, version: versionInput, locked: re
         : await apiFetch(`${endpoint}?channel=${encodeURIComponent(channel)}`, { signal });
       if (!mountedRef.current) return;
       if (gen !== patchFetchGenerationRef.current) return;
-      setPatches(data.versions || []);
+      const versions = data.versions || [];
       if (releaseLocked) {
+        setPatches(versions);
         return;
       }
+      // A patch already selected for this channel is the user's choice: keep it (and offer it) unless they follow the
+      // latest release. This fetch runs on every mount, and changing the minor remounts the step (VersionSupportGate
+      // reloads that minor's data), so writing versions[0] here replaced a manual 4.20.0 with 4.20.49. An empty list
+      // (disconnected, nothing cached) is "no data", never a reason to clear a selection.
+      const selectedPatch = release?.patchVersion || version.selectedPatch || null;
+      const selectedForChannel = selectedPatch && parseMinorVersionCore(selectedPatch) === channel ? selectedPatch : null;
+      const followsLatest = release?.followLatestMinor === true;
+      if (selectedForChannel && (!followsLatest || !versions.length)) {
+        setPatches(versions.includes(selectedForChannel) ? versions : [...versions, selectedForChannel]);
+        return;
+      }
+      setPatches(versions);
       if (data.versions?.length) {
         const patchVersion = data.versions[0];
         writeRelease({ ...release, channel, patchVersion, confirmed: false });
@@ -271,7 +289,8 @@ export function useOpenShiftRelease({ release, version: versionInput, locked: re
 
   const updatePatch = (patchVersion) => {
     if (releaseLocked) return;
-    writeRelease({ ...release, patchVersion, confirmed: false });
+    // Picking a patch pins it: later mounts and refreshes keep it (v2.4.0 manual-release fix).
+    writeRelease({ ...release, patchVersion, confirmed: false, followLatestMinor: false });
     updateVersionSelection({ selectedChannel: `stable-${release.channel}`, selectedVersion: patchVersion, selectionTimestamp: Date.now() });
   };
 
