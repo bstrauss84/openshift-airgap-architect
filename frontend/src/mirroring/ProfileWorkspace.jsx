@@ -394,7 +394,8 @@ const ProfileWorkspace = ({ profile, onEditContent, onDelete, onProfileChanged, 
           <LatestActivity latest={latest} onShowOperation={onShowOperation} />
           <div className="actions">
             {!received ? <Button variant="secondary" onClick={onEditContent}>Change name or content</Button> : null}
-            <Button variant="destructive" onClick={onDelete}>Delete profile</Button>
+            {/* v2.4.0 U5d-1 (D-U5d-4): outlined entry with an ellipsis, as Upgrade's "Delete plan…"; the filled red button stays in the confirmation. */}
+            <Button variant="secondary" className="destructive" onClick={onDelete}>Delete profile…</Button>
           </div>
         </CollapsibleSection>
       </section>

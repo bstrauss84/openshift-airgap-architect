@@ -63,7 +63,7 @@ describe("compact profile summary", () => {
     expect(await s.findByText("Mirror to disk · Running")).toBeTruthy();
     expect(details()).toHaveAttribute("aria-expanded", "false");
     expect(screen.queryByText(/Before this profile/)).toBeNull();
-    expect(screen.queryByRole("button", { name: "Delete profile" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Delete profile…" })).toBeNull();
     // The tabs and their badges are unchanged.
     expect(screen.getByRole("tab", { name: "Platform · 1 to fix" })).toBeTruthy();
   });
@@ -96,9 +96,13 @@ describe("compact profile summary", () => {
     fireEvent.click(details());
     expect(screen.getByText(/^Status: Structure valid — ready to mirror to disk\./)).toBeTruthy();
     expect(screen.getByLabelText("Generated content")).toHaveTextContent(/Catalog 4\.22: 1 included/);
-    const actions = screen.getByRole("button", { name: "Delete profile" }).closest(".actions");
-    expect(within(actions).getAllByRole("button").map((b) => b.textContent)).toEqual(["Change name or content", "Delete profile"]);
-    fireEvent.click(screen.getByRole("button", { name: "Delete profile" }));
+    const actions = screen.getByRole("button", { name: "Delete profile…" }).closest(".actions");
+    expect(within(actions).getAllByRole("button").map((b) => b.textContent)).toEqual(["Change name or content", "Delete profile…"]);
+    // v2.4.0 U5d-1 (D-U5d-4): an outlined destructive entry, as Upgrade's "Delete plan…" — not the filled red button.
+    const entry = screen.getByRole("button", { name: "Delete profile…" });
+    expect(entry.className.split(" ")).toEqual(expect.arrayContaining(["ghost", "destructive"]));
+    expect(entry.className).not.toMatch(/\bdanger\b/);
+    fireEvent.click(screen.getByRole("button", { name: "Delete profile…" }));
     expect(onDelete).toHaveBeenCalledTimes(1); // the shell's existing confirmation dialog handles it
     first.unmount();
     mount(p);
@@ -140,8 +144,8 @@ describe("compact profile summary", () => {
     expect(s.getByText("OpenShift 4.21.42 (locked) · release set by its Upgrade plan · Operators 1")).toBeTruthy();
     expect(s.getByText("Upgrade stage 1")).toBeTruthy();
     fireEvent.click(details());
-    const actions = screen.getByRole("button", { name: "Delete profile" }).closest(".actions");
-    expect(within(actions).getAllByRole("button").map((b) => b.textContent)).toEqual(["Change name or content", "Delete profile"]);
+    const actions = screen.getByRole("button", { name: "Delete profile…" }).closest(".actions");
+    expect(within(actions).getAllByRole("button").map((b) => b.textContent)).toEqual(["Change name or content", "Delete profile…"]);
   });
 
   it("received profile: where it came from, read-only content, no content editing", () => {
@@ -154,8 +158,8 @@ describe("compact profile summary", () => {
     expect(s.getByText("✓ Received — ready")).toBeTruthy();
     fireEvent.click(details());
     expect(screen.getByText(/Site A \(p-low0000001\)/)).toBeTruthy();
-    const actions = screen.getByRole("button", { name: "Delete profile" }).closest(".actions");
-    expect(within(actions).getAllByRole("button").map((b) => b.textContent)).toEqual(["Delete profile"]);
+    const actions = screen.getByRole("button", { name: "Delete profile…" }).closest(".actions");
+    expect(within(actions).getAllByRole("button").map((b) => b.textContent)).toEqual(["Delete profile…"]);
   });
 });
 

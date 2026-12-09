@@ -296,9 +296,11 @@ describe("profiles", () => {
     fireEvent.click(card("Operators"));
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     await openProfileDetails();
-    fireEvent.click(await screen.findByRole("button", { name: "Delete profile" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Delete profile…" }));
     const dialog = screen.getByRole("dialog");
     expect(dialog.textContent).toMatch(/is not deleted/);
+    // The confirmation keeps the filled destructive button (U5d-1 changed only the entry point).
+    expect(within(dialog).getByRole("button", { name: "Delete profile" }).className).toMatch(/\bdanger\b/);
     fireEvent.click(within(dialog).getByRole("button", { name: "Delete profile" }));
     expect(await screen.findByRole("heading", { name: "No mirroring profiles yet" })).toBeTruthy();
   });
