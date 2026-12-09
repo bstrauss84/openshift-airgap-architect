@@ -160,6 +160,13 @@ local commit and stay `done_pending_verification` until integration and CI.
     `CatalogNotLoadedError: Catalogs for OpenShift 4.20 have not been loaded` into the error boundary ("Something went
     wrong"). Reached only through a hand-written state patch, not through the UI; whether any real migration or import
     path can produce the mismatch is unverified. Needs triage before any change.
+18. **Finding (not changed): three full-suite e2e specs fail on the v2.4.0 feature branch, already at `d043268`.**
+    Found 2026-12-09, the first full Playwright run on this branch (546 tests; 543 pass). Same 3 failures on a disposable
+    instance built from `d043268`, so not caused by U5c-2..4: `full-flows/aws-govcloud-ipi.e2e.spec.js` and
+    `per-step/platform-specifics.spec.js` (aws-govcloud-ipi) find the AMI input disabled;
+    `validation/version-awareness.spec.js:220` (locked 4.23 recovery boundary) finds no "Start Over" button. Whether
+    the product or the specs are out of date is unverified. Needs triage; the earlier U5c e2e evidence covered a 36-test
+    subset only.
 17. **U5c catalog-discovery findings F-1 to F-7 (inventory 2026-12-07; owner decisions 2026-12-07), unnumbered.**
     U5c-0 (Install correctness and credential clarity, local commit `0c956f3`) and U5c-1 (shared status card,
     Mirroring only, local commit `0c91667`) are owner-approved (2026-12-09) and not pushed; resolved items are
@@ -208,10 +215,36 @@ local commit and stay `done_pending_verification` until integration and CI.
       Mirroring under the stage profile; only unprepared stages are untagged. No behaviour change.
     - **F-5 — resolved (comment only).** `mirroring/OperatorsSection.jsx` header now says pull secrets live in page memory
       (`sourceCredentialSession`), not component memory.
-    - **F-6 (Mirroring) — deferred** to the Operations-links step: catalog discovery's "View in Operations" passes no job
-      id; a deep link to a job outside the newest 200 or untagged lands on "Choose an operation".
-    - **F-7 (Install Operations) — deferred:** `operator-prefetch` shown as its raw type; the selected job is not scrolled
-      into view.
+    - **F-6 (Mirroring) — resolved in U5c-4, `done_pending_verification`.** The section-level "View in Operations" (no job
+      id) is replaced by a per-card "View job in Operations" carrying the job id, shown only for Mirroring-tagged jobs.
+      Mirroring Operations reads an operation older than the newest 200 on its own; a job that is gone reads "Job no
+      longer available" instead of "Choose an operation".
+    - **F-7 (Install Operations) — resolved in U5c-4, `done_pending_verification`.** `operator-prefetch` is labelled
+      "Operator prefetch"; a linked job is selected, scrolled into view and focused.
+    - **U5c-2 — Install uses the shared cards (local commit `a47aa2e`), `done_pending_verification`.** Pure adapter
+      `frontend/src/shared/installCatalogScanStatus.js`. The simulated percentage is removed (`catalogScanProgress.js`,
+      `useCatalogScanProgress.js` and the unused `.scan-status-*` CSS, Install being their only consumer): a percentage
+      is the server's own job progress, only while running. "Scanned" only when that catalog's operators are loaded for
+      the selected minor. Scan Status stays collapsible and opens by itself for failed, missing or nothing-loaded
+      catalogs; closing it is respected. A polite announcer outside the section reads state transitions only, never
+      percentages. The card is its own lazy chunk (`components/LazyCatalogStatus.jsx`, 2.3 KB) so no eager bundle
+      carries it. Scan bodies, credential sources, polling, F-1/F-3 and Prefetch unchanged.
+      `frontend/tests/install-catalog-status-cards.test.jsx`.
+    - **U5c-3 — Upgrade per-catalog cards (local commit `eed2cf9`), `done_pending_verification`.** "Catalog images"
+      (collapsed by default) shows one compact card per catalog (`frontend/src/upgrade/routeCatalogScanStatus.js`):
+      each job's own progress, Scanned only with usable results, "Finished, nothing loaded", cached-result age during
+      refresh/failure/stop, Stopping…, Stop not confirmed (also after a timeout). The minor rows, queue, "Stop
+      scanning" and auto-scan are unchanged; `buildScanPlan` additionally records per-catalog cache facts (display
+      only). `routeScanSession.js` semantics unchanged. `jobStatusText` (now unused) removed.
+      `frontend/tests/upgrade-route-catalog-status.test.js`, `upgrade-route-scan-stop.test.jsx`.
+    - **U5c-4 — "View job in Operations" (local commit `997e0a6`), `done_pending_verification`.** Shown only where the
+      destination lists the job (`frontend/src/shared/operationsLink.js`): Install → Install Operations (every job the
+      server still has); Mirroring and Upgrade → Mirroring Operations (Mirroring-tagged jobs only; an Upgrade link
+      keeps "Back to Upgrade plan"). Untagged route scans get no link. `routeScanSession.js` carries each job's id and
+      recorded workflow on its per-catalog record for display only. No change to ownership, cancellation or
+      credentials. `frontend/tests/operations-job-links.test.jsx`,
+      `e2e/specs/cross-cutting/operations-job-links.spec.js` (real browser).
+    - **Bundle after U5c-2..4:** eager A 1,348,869 bytes of the 1,351,680 limit (≈2.7 KB headroom); limits unchanged.
 
 ## v2.3.0 Upgrade workflow (opened 2026-11-06; published 2026-12-03), unnumbered — awaiting owner ID allocation
 
