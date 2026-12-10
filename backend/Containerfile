@@ -226,6 +226,15 @@ USER root
 #                             the build instead of shipping a Node-less image.
 # Both assertions are stronger than the bare `microdnf remove` they replace,
 # which only ever proved that one invocation returned 0.
+#
+# Security update (v2.4.0, owner decision "Option A'", 2026-12-10): openssl /
+# openssl-libs 1:3.5.9-1.el9_9 in the base (CVE-2026-107494, CVE-2026-124709, HIGH)
+# are fixed in 1:3.5.10-1.el9_9 (RHSA-2026:111466, ubi-9-baseos). Only those two
+# packages are updated, from the image's own GPG-checked UBI repositories, BEFORE the
+# install below. The update fails the build if any other package is upgraded,
+# installed or removed. A newer base that already carries the fix makes it a no-op.
+# Chosen over adopting the newer base image: on the 2026-12-09 base this changes
+# exactly 2 packages; the 2026-12-10 base also changes glibc and rpm (5 more).
 RUN --mount=type=secret,id=oaa_build_ca,required=false,mode=0444 \
     set -e && OAA_DNF_CA="" && \
     if [ -s /run/secrets/oaa_build_ca ]; then \
@@ -235,6 +244,17 @@ RUN --mount=type=secret,id=oaa_build_ca,required=false,mode=0444 \
       OAA_DNF_CA="$(for r in $(sed -n 's/^\[\(.*\)\]$/\1/p' /etc/yum.repos.d/*.repo); do printf -- '--setopt=%s.sslcacert=/tmp/oaa-build-ca.pem ' "$r"; done)" && \
       echo "build CA: using the oaa_build_ca build secret for this step (not stored in the image)"; \
     fi && \
+    OAA_SEC_PKGS="openssl openssl-libs" && \
+    rpm -qa --qf '%{NAME}.%{ARCH} %{EPOCH}:%{VERSION}-%{RELEASE}\n' | sort > /tmp/oaa-rpm-before && \
+    microdnf update -y --nodocs --setopt=install_weak_deps=0 ${OAA_DNF_CA} ${OAA_SEC_PKGS} && \
+    rpm -qa --qf '%{NAME}.%{ARCH} %{EPOCH}:%{VERSION}-%{RELEASE}\n' | sort > /tmp/oaa-rpm-after && \
+    OAA_CHANGED="$(diff /tmp/oaa-rpm-before /tmp/oaa-rpm-after | sed -n 's/^[<>] \([^ ]*\)\.[^. ]* .*/\1/p' | sort -u)" && \
+    for p in ${OAA_CHANGED}; do \
+      case " ${OAA_SEC_PKGS} " in *" $p "*) ;; *) echo "unexpected package change: $p" >&2; exit 1;; esac; \
+    done && \
+    test "$(cut -d' ' -f1 /tmp/oaa-rpm-before)" = "$(cut -d' ' -f1 /tmp/oaa-rpm-after)" && \
+    echo "security packages now: $(rpm -q ${OAA_SEC_PKGS} | tr '\n' ' ')" && \
+    rm -f /tmp/oaa-rpm-before /tmp/oaa-rpm-after && \
     microdnf install -y --nodocs --setopt=install_weak_deps=0 ${OAA_DNF_CA} \
     util-linux openssh-clients \
     && if rpm -q nodejs-nodemon >/dev/null 2>&1; then microdnf remove -y nodejs-nodemon; fi \

@@ -8,6 +8,7 @@
  * v2.4.0 owner decision (Option A, 2026-12-10): libzstd (CVE-2026-124851) and python3 /
  * python3-libs (CVE-2026-82049) join the same targeted update, and the step fails the
  * build if any other package is upgraded, installed or removed.
+ * v2.4.0 Option A' (2026-12-10): openssl / openssl-libs (RHSA-2026:111466) join it.
  *
  * Developed with AI assistance from Claude (Anthropic).
  */
@@ -25,7 +26,7 @@ const runtime = directives.slice(directives.indexOf("FROM registry.access.redhat
 const UPDATE = "update ${OAA_SEC_PKGS}";
 
 test("the runtime stage updates only the named security packages from the image's own UBI repositories", () => {
-  assert.match(runtime, /OAA_SEC_PKGS="krb5-libs libzstd python3 python3-libs"/);
+  assert.match(runtime, /OAA_SEC_PKGS="krb5-libs libzstd python3 python3-libs openssl openssl-libs"/);
   assert.match(runtime, /dnf -y \$\{OAA_DNF_CA\} --setopt=install_weak_deps=0 update \$\{OAA_SEC_PKGS\}/);
   assert.doesNotMatch(runtime, /--nogpgcheck|gpgcheck=0|--enablerepo|--repofrompath|sslverify=0/);
   assert.doesNotMatch(runtime, /dnf -y [^\n]*update\s*(&&|\\|$)/m, "no blanket update");
@@ -70,7 +71,7 @@ function guard(before, after) {
   try {
     writeFileSync(join(dir, "before"), before.join("\n") + "\n");
     writeFileSync(join(dir, "after"), after.join("\n") + "\n");
-    const body = ['OAA_SEC_PKGS="krb5-libs libzstd python3 python3-libs"', ...lines.slice(start, end + 1)]
+    const body = ['OAA_SEC_PKGS="krb5-libs libzstd python3 python3-libs openssl openssl-libs"', ...lines.slice(start, end + 1)]
       .join(" ")
       .replaceAll("/tmp/oaa-rpm-", `${dir}/`)
       .replace(/\s*&&\s*$/, "");

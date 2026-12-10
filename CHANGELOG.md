@@ -54,6 +54,9 @@ Supported OpenShift targets are unchanged: 4.20, 4.21 and 4.22.
 - **Frontend image:** takes the fixed `libzstd` (CVE-2026-124851) and `python3` / `python3-libs` (CVE-2026-82049)
   packages from the UBI 9 BaseOS repository, alongside the existing targeted `krb5-libs` update. The build fails if any
   other package changes. Backend, JavaScript dependencies and application behaviour are unchanged.
+- **Frontend and backend images:** take the fixed `openssl` / `openssl-libs` 3.5.10 (CVE-2026-107494, CVE-2026-124709;
+  RHSA-2026:111466) from the UBI 9 BaseOS repository through the same guarded, targeted update. The backend update is a
+  no-op on base images that already include it.
 
 ## [2.3.0] - 2026-12-03
 
