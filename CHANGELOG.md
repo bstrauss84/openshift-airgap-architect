@@ -5,6 +5,51 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.4.0] - Unreleased *(not yet released — set the date when the release is tagged; it must match the tag)*
+
+> Detailed notes: [docs/releases/v2.4.0.md](docs/releases/v2.4.0.md)
+
+Supported OpenShift targets are unchanged: 4.20, 4.21 and 4.22.
+
+### Added
+- **Mirroring Back / Next:** a bottom footer moves through an open profile's tabs (Platform, Operators, Additional
+  images, Run & transfers), like Install and Upgrade.
+- **Shared step footer in every workflow:** "Back" and "Next: \<step\>". When Next is unavailable the footer says why,
+  and the disabled button is linked to that text for screen readers. Install keeps "Confirm & Proceed", "Finish" and
+  "Continue to Operations" where they do more than move on.
+- **Compact Mirroring profile summary:** name, release, content counts, a readiness badge and the latest activity; the
+  full status, readiness explanations, activity and actions are under "Profile details & activity".
+- **Shared catalog status cards** in Install, Mirroring and Upgrade: one card per catalog with a text badge (Scanning… N%,
+  Scanned, Finished, nothing loaded, Stopped, Failed, No longer on the server, Stop not confirmed, …) and, where the job
+  is listed there, "View job in Operations".
+- **Install:** a credential-source line on Operators names which pull secret the next scan uses (never the secret);
+  a workspace heading; the large landing-page Install card opens Install, like Upgrade and Mirroring.
+
+### Changed
+- **Phones:** Mirroring's header scrolls away; the section tabs stay pinned with an edge fade where more tabs are
+  hidden, and the selected tab is always shown in full.
+- **Consistency:** headings by level (no accent bar on dialog or nested headings); flat collapsible headers with a
+  hover tint and a keyboard focus ring; "Delete profile…" is an outlined red button like "Delete plan…" (the
+  confirmation is unchanged); undefined colour variables, compact buttons, focus rings, dark badges and dialog action
+  rows made consistent; Install's simulated scan percentage is replaced by the server's real progress.
+- **README:** release announcements newest first; the historical oc-mirror build failure moved to Troubleshooting.
+- **Performance:** Platform Specifics field help loads on demand (about 120 KB less code at start-up).
+
+### Fixed
+- **Job history is never deleted while something refers to it.** Install Operations "Clear completed" deleted every
+  workflow's finished jobs (Mirroring runs, transfers, Upgrade history), and the automatic retention sweep deleted the
+  same jobs once old. Now jobs that profiles, transfers, recovery chains or plans reference are kept, and the Install
+  button ("Clear finished Install jobs…") removes only finished Install jobs and shows the real count first.
+- **Imports with conflicting OpenShift release fields** (for example a 4.21 minor with a 4.22 patch) are refused with an
+  explanation instead of crashing the app; a saved run already in that state opens a recovery screen.
+- **A manually entered OpenShift patch** (for example 4.20.0) is kept instead of being replaced by the newest patch when
+  the minor changes, and is no longer cleared when release lists are unavailable.
+- **Catalog scans:** Stop is confirmed from the server in every workflow (no stale "running • 5%" after Stop); Upgrade
+  route scans keep running and reconnect after navigation, and end when the plan is deleted; Install shows cancelled
+  and missing scan jobs correctly, keeps scan buttons disabled while scanning, and resumes a scan after leaving the step.
+- **Accessibility and layout:** keyboard focus no longer falls to the page at the last Upgrade step; no sub-pixel line
+  under Mirroring's sticky header; the workflow heading and footer are no longer displaced.
+
 ## [2.3.0] - 2026-12-03
 
 > Detailed notes: [docs/releases/v2.3.0.md](docs/releases/v2.3.0.md)

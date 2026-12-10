@@ -35,6 +35,11 @@ All semantic colors are defined as CSS custom properties on `body` (light mode d
 | `--color-danger` | `#c00` | `#f87171` | Danger text, error states |
 | `--error-color` | `#d32f2f` | `#f87171` | Inline field-level errors |
 | `--version-introduced-text` | `#0369a1` | `#38bdf8` | "New in 4.xx" annotations |
+| `--border-subtle` | `#e5e7eb` | `#334155` | Quiet dividers inside a card (collapsible body divider) — v2.4.0 U5a |
+| `--surface-raised` | `#f5f5f5` | `#1e293b` | A raised inset surface — v2.4.0 U5a |
+| `--state-verified` / `--state-warning` / `--state-pending` / `--state-attested` | `#15803d` / `#b45309` / `#1d4ed8` / `#6d28d9` | `#4ade80` / `#fbbf24` / `#93c5fd` / `#c4b5fd` | Status words and badges (always with words, never colour alone) |
+| `--accent-path` | `#2563eb` | `#60a5fa` | Route / path accent (Upgrade) |
+| `--btn-focus-ring` | `#2563eb` | `#93c5fd` | Every keyboard focus ring (buttons, tabs, collapsible headers) |
 
 Page background: light `#f5f6f8` / dark `#0b1120`.
 Body text: light `#1f2937` / dark `#e2e8f0`.
@@ -44,6 +49,18 @@ Body text: light `#1f2937` / dark `#e2e8f0`.
 4.5:1 (3:1 for 24px, or 18.66px bold) against its real background in both themes; check with
 `scripts/contrast-audit.mjs`-style measurement in Chrome, not by eye. Do not dim text with `opacity` (it lowers
 contrast silently; the Collapsible "Expand" label did this).
+
+### Semantic colour rules (v2.4.0, owner decisions D-U5d-1 / D-U5d-2)
+
+- **Replace hard-coded colours by role, never by search and replace.** The stylesheet still holds many literal
+  colours (about 140 dark-theme literals in v2.4.0); a literal is moved to a token only when the token's meaning is the
+  same (a card surface → `--card-bg`, a subtle inset → `--card-bg-subtle`, a quiet divider → `--border-subtle`, a focus
+  ring → `--btn-focus-ring`). A literal with no matching role stays until it is touched for a reason.
+- **Status, warning and destructive meanings never change** when restyling: amber stays a warning
+  (`--state-warning`), red stays destructive (`--btn-danger-*`, `--color-danger`), green stays verified.
+- Every undefined custom property is a defect: `frontend/tests/css-custom-properties-defined.test.js` fails on a
+  `var(--x)` with no definition (v2.4.0 U5a removed 16).
+- No new decorative treatments (gradients, accent bars, shadows) without an owner decision.
 
 ### Dark/light theme parity
 
@@ -117,10 +134,36 @@ Tertiary does not move.
 - **Destructive emphasis:** use filled `destructive` only when deleting/stopping IS the main action of that view or
   dialog (the confirm button of a delete dialog, Stop on a running job). A destructive action offered beside ordinary
   actions (a header's "Delete plan…") is `secondary` + `destructive` (red outline), at the same size as its
-  neighbours; its confirmation dialog then carries the filled destructive button.
+  neighbours; its confirmation dialog then carries the filled destructive button. The same applies to Mirroring's
+  "Delete profile…" (v2.4.0, D-U5d-4); the confirmation and deletion behaviour are unchanged.
 - Exception: `.app-header .ghost` sits on the header image and keeps its translucent dark treatment.
 
 ---
+
+## Step footer — Back / Next (`StepFooter`, v2.4.0)
+
+Every workflow ends its steps with the shared `components/StepFooter.jsx` (extracted from Upgrade in U3; Mirroring in
+U4; Install in U5d-2, owner decision D-U5d-5). Layout: **Back** on the left, then a status line, optional extra actions
+(`extra`), and **Next** on the right. The caller decides labels, handlers and whether Next is refused; the footer owns
+presentation and focus.
+
+- **Labels.** "Back" everywhere (never "Previous"); "Return to Landing Page" / "Return to Home" on a first step; Next
+  names its destination: **"Next: \<step or tab\>"**. An action that does more than move keeps its own words: Install's
+  "Confirm & Proceed" (opens the Blueprint lock), "Finish" (last step) and "Continue to Operations"; Install's extra
+  "Back to Blueprint" on Run oc-mirror (and as Back on Operations while unlocked).
+- **Refused Next.** Pass `next.refusedReason`: the button is `disabled`, the reason is written in the footer's status
+  line (`role="status"`, `aria-live="polite"`, id `statusId`) and the button points at it with `aria-describedby`.
+  Never a silently disabled Next. Reasons say what to do ("To continue, choose a platform and an architecture.",
+  "Lock the Blueprint (Confirm & Proceed on Blueprint) before finishing."). Mirroring tabs have no prerequisites, so
+  its Next is never refused.
+- **Last step.** Next is omitted (Upgrade, Mirroring) or becomes the workflow's finishing action (Install "Finish").
+- **Focus (DOC-232).** When Next is activated from the button and, after the move, Next is gone or refused, focus moves
+  to Back; focus the user put elsewhere is never taken.
+- **Narrow screens (≤ 600 px).** The status line takes its own row above the buttons; buttons wrap as whole buttons.
+- **Behaviour is the caller's.** Adopting the footer never changes navigation, validation, step completion or
+  confirmation logic (Install's handlers were moved over unchanged).
+
+Tests: `upgrade-step-nav-focus`, `mirroring-step-footer`, `u5d-install-step-footer`.
 
 ## Selection cards (`.select-card`)
 
@@ -145,6 +188,26 @@ Selection cards are `<button type="button">` elements and MUST carry `aria-press
 ```
 
 `.card-body` is `display: flex; flex-direction: column; gap: 12px`. Children expand to full width unless wrapped in a flex row.
+
+## Headings by level (v2.4.0, owner decision D-U5d-3)
+
+| Level | Element | Treatment |
+|---|---|---|
+| Step / view title | `h2` in `.step-header` | Unchanged |
+| Card title | `h3.card-title` (`CardHeader`) | 1rem / 600, no accent bar |
+| Major section heading inside a card | bare `h3` | The 4px accent bar (`border-left`) at 1.25rem — the only heading with a bar |
+| Sub-section heading | `h4` (`.networking-group-title`, `.platform-specifics-subsection`, `.trust-section-title`) | 1rem, **no bar** |
+| Dialog title / heading inside a dialog | `h3` in `.modal`, `.run-confirmation-modal`, `[role="dialog"]` | 1.125rem, **no bar** |
+
+Do not add an accent bar to nested headings. Pinned by `frontend/tests/u5d-heading-levels.test.js`.
+
+## Collapsible sections (`CollapsibleSection`) — flat headers (v2.4.0, owner decision D-U5d-1)
+
+The header is a button on the card's own surface (`background: transparent`), like the Scenario summary bar: no band
+of a different colour. Hover tints it with `--card-bg-subtle`; keyboard focus shows an inset `--btn-focus-ring`
+(`outline-offset: -2px`, so the card's `overflow: hidden` cannot clip it); the body divider is `--border-subtle`. The
+"Expand"/"Collapse" word and the chevron carry the state — never colour. Controlled mode (`expanded`, `onToggle`,
+`bodyId`) is available when a parent must open it (Mirroring's readiness badge).
 
 ---
 
@@ -237,6 +300,21 @@ Always use the `SecretInput` component (`src/components/SecretInput.jsx`) for an
 
 **Never use a plain `<textarea>` for secrets.**
 
+### Credential presentation boundaries (v2.4.0 U5c, owner-approved)
+
+- **Mirroring and Upgrade** use `SourceCredentialField` (built on `SecretInput`). The value lives only in page memory
+  (`mirroring/sourceCredentialSession.js`), scoped to the profile or plan; the field shows which registries a
+  credential covers (names only, never values), where it was entered, Replace and Forget, and offers explicit
+  "Use it here" reuse. A credential is never persisted and never borrowed from another workflow, even when a scan job
+  is shared (`backend/test/cross-workflow-scan-sharing.test.js`).
+- **Install** keeps its own `SecretInput` fields (Blueprint, Identity & Access, Operators). A read-only
+  credential-source line on Operators names the source the next scan uses (this page, Blueprint with Retain,
+  Identity & Access, the server's `REGISTRY_AUTH_FILE`, or none) and never shows a secret
+  (`shared/installScanCredential.js`). `SourceCredentialField` is deliberately not imported into Install's eager bundle.
+- The **mounted Red Hat pull secret** is offered only by Run oc-mirror and Mirroring's "mounted" option; an Install scan
+  never uses it, and a mounted secret alone does not enable Install scanning.
+- Display changes never change an authentication contract or a request body.
+
 ---
 
 ## Dividers
@@ -297,6 +375,94 @@ Like a native picker, for folders on the server (inside its container when it ru
 Only the primary step row (and the Upgrade route strip right under it) may be sticky. A secondary tab-like choice
 inside a step (for example the update method: web console, command line or without OSUS) is an ordinary control in the flow: reusing `.mirroring-tabs`
 for it made it slide under the step row (v2.3.0 R05).
+
+Mirroring's content tabs stick right under the sticky step header (`--mirroring-header-h`, published by the shell with
+`shared/stickyOffset.js`, which rounds **down** so no sub-pixel line shows — DOC-233).
+
+**Phones (≤ 600 px, v2.4.0 D-U5d-6):** the Mirroring and Upgrade step headers are not pinned (`position: static`,
+`--mirroring-header-h: 0px`) and scroll away with the page; Mirroring's section tab row and Upgrade's steps row stay
+pinned at the top, and the bottom Back / Next footer stays in view. Content is never hidden under pinned chrome.
+
+### Section tab row on narrow screens (v2.4.0 D-U5d-6)
+
+Mirroring's tab row (`.mirroring-tabs.is-overflow`, hook `useTabRowOverflow` in `mirroring/ProfileWorkspace.jsx`)
+scrolls sideways when its tabs do not fit:
+
+- a fade in the row's own background (`--mirroring-tabs-bg`) shows only on a side where more tabs are hidden
+  (`has-more-start` / `has-more-end`); the fades are sticky overlays that take no space, never take clicks and do not
+  animate under reduced motion;
+- the selected tab is always kept fully visible and clear of the fades when the selection changes (click, ←/→,
+  Home/End, or the footer); a tab too wide to clear both fades is centred and no fade covers it;
+- horizontal scrolling only — the page never scrolls because a tab was selected; the tabs keep `role="tab"`,
+  roving `tabIndex` and the arrow-key model.
+
+Upgrade's steps row shares `.mirroring-tabs` but does not opt in. Pinned by
+`frontend/tests/u5d-mirroring-phone-tabs.test.jsx` plus a real-browser check at 390, 320 and 1280 px.
+
+## Responsive breakpoints
+
+| Width | Use |
+|---|---|
+| ≤ 600 px | Phone: step headers scroll away, footer status line above its buttons, stacked headers |
+| ≤ 640 px | Selection-card grids drop to one column |
+| ≤ 900 px / ≥ 901 px | Two-column layouts stack (Mirroring profile list above the workspace; Upgrade Plans panel); sticky side panels only from 901 px |
+
+Other widths in `styles.css` (480, 560, 720, 768, 800, 1024, 1100 px) are local adjustments to one component. Prefer
+one of the three above for new work, and check light and dark at 390, 820 and 1280 px (and 320 px for anything that
+scrolls sideways).
+
+## Mirroring profile summary (v2.4.0 U5b, owner-accepted 2026-12-07)
+
+An open profile starts with a **compact summary**: name, release and lock state (or catalog), content counts, a
+readiness badge ("● N to fix") and the latest activity. The full status, readiness explanations with their "Go to"
+links, the latest-activity line with Operations navigation and the management actions ("Change name or content",
+"Delete profile…") are in **"Profile details & activity"** (a `CollapsibleSection`, collapsed by default, open/closed remembered
+per profile while the page is open). The readiness badge only opens the details, brings the readiness list into view and
+focuses it (visible focus ring, brief highlight without reduced motion). Normal, Upgrade-owned and received profiles
+stay distinct. Presentation only: same data, actions and confirmations.
+
+## Catalog scan status cards (`CatalogStatusCard`, v2.4.0 U5c)
+
+Install, Mirroring and Upgrade show operator-catalog scans with one display-only component,
+`components/CatalogStatusCard.jsx`, loaded through `components/LazyCatalogStatus.jsx` (its own small chunk, so no
+eager bundle carries it). One card per catalog: name, a **text** badge (`.upgrade-badge[data-state]`) and an optional
+detail line. States: Waiting to start, Scanning… N% (the only state with a percentage — the server's own job
+progress, never simulated), Checking status…, Stopping…, Scanned (only when that catalog's operators are usable for the
+selected minor), Finished, nothing loaded, Stopped, Failed, No longer on the server, Stop not confirmed, Not scanned.
+
+Each workflow builds the cards with its own pure adapter (`shared/installCatalogScanStatus.js`,
+`mirroring/catalogScanStatus.js`, `upgrade/routeCatalogScanStatus.js`); the card owns no polling, session, credential,
+cancellation or navigation logic. Announcements of state changes are polite and never read percentages. Labels: "Scan
+catalogs" / "Rescan catalogs" / "Scanning…"; Mirroring keeps "Stop scan", Upgrade "Stop scanning".
+
+## Operations links and workflow ownership (v2.4.0 U5c-4)
+
+A catalog card shows **"View job in Operations"** only where the destination actually lists that job
+(`shared/operationsLink.js`): Install → Install Operations (every job the server still has); Mirroring and Upgrade →
+Mirroring Operations (jobs tagged `workflow: "mirroring"` only; an Upgrade link keeps "Back to Upgrade plan").
+Untagged route scans get no link. Constraints:
+
+- A link is display only: it never changes who owns, can stop or can read a job, and carries no credential.
+- Mirroring profiles never own Install or Upgrade operations; an Install-tagged job is never presented from Mirroring.
+- Install Operations "Clear finished Install jobs…" removes only finished, unprotected jobs tagged `install`; jobs that
+  profiles, transfers, recovery chains or plans reference are never deleted (`backend/src/jobRetention.js`).
+- Scan jobs are shared between workflows (a second request attaches to the running job), so Stop cancels the job for
+  every workflow watching it, and every workflow shows that outcome. A unified Operations view and detach-versus-cancel
+  are future work, not a pattern to imitate locally.
+
+## Bundle-size budget
+
+`frontend/scripts/bundle-budget.json`, checked by `npm run check-size` (pre-push hook and CI):
+
+| Budget | Limit |
+|---|---|
+| A — eager app JS + CSS | 1320 KB (1,351,680 bytes) |
+| B — largest lazy chunk | 150 KB |
+| D — largest workflow chunk (for example the Upgrade shell) | 280 KB |
+
+Limits are not raised to make room. **Keep at least 50 KB of eager headroom** (owner, v2.4.0): new code that only one
+step, workflow or dialog needs is loaded lazily (Platform Specifics field help, the catalog status card), and duplicate
+code is removed before anything grows the eager bundle. v2.4.0 ends with about 114 KB of eager headroom.
 
 ## Help instead of permanent explanation panels
 

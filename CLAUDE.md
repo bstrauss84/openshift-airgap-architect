@@ -6,13 +6,15 @@ This file provides durable rules and current status for AI agents working on thi
 
 ## Product Scope
 
-**OpenShift Airgap Architect v2.1 (in progress)** supports exactly:
+**OpenShift Airgap Architect** (workflows: Install, Mirroring, Upgrade; current release line v2.x) supports exactly these
+OpenShift target minors:
 
 - **4.20** (baseline — the version-awareness baseline, deliberately unmoved)
 - **4.21**
 - **4.22** (current)
 
-4.22 was onboarded by the v2.1 Tranche 5 atomic support flip. **4.23 is unsupported.**
+4.22 was onboarded by the v2.1 Tranche 5 atomic support flip. **4.23 is unsupported.** Onboarding 4.18, 4.19 or 5.0
+is planned separately and is not supported until its own atomic flip.
 Cincinnati availability does not equal product support.
 
 No fallback from an unsupported version to a supported one is allowed for catalogs, validation, preview, generated artifacts, bundle preparation, or bundle downloads.
@@ -237,7 +239,9 @@ If the user asks for a new task and the working tree is dirty, stop and report s
 
 1. Frontend tests pass: `cd frontend && npm test`
 2. Backend tests pass: `cd backend && npm test`
-3. Build succeeds: `npm run build`
+3. Build succeeds: `npm run build`, and the bundle budget passes: `cd frontend && npm run check-size`
+   (limits in `frontend/scripts/bundle-budget.json`; never raise them to make room, and keep at least 50 KB of eager
+   headroom — load single-use code lazily instead)
 4. No console errors in development mode
 5. Manual verification if UI changes
 
@@ -268,9 +272,7 @@ Cleanup removes only the recorded QA resources; images, volumes and anything unl
 
 ---
 
-**Last Updated:** 2026-10-08
-**Revision:** v2.1 Tranche 5 — OpenShift 4.22 atomic support flip candidate. Product
-scope and the No Fallback Rule were updated here because they named 4.22 explicitly and
-would otherwise contradict the candidate. Everything else is unchanged: the baseline is
-still 4.20, tool version is still not target support, and the unsupported-version guard
-is unchanged in strength — only the boundary moved.
+**Last Updated:** 2026-12-09
+**Revision:** v2.4.0 U6 — removed the stale "v2.1 (in progress)" scope line (the supported targets are unchanged:
+4.20, 4.21, 4.22) and added the bundle-budget check. The v2.1 Tranche 5 note stands: the baseline is still 4.20, tool
+version is still not target support, and the unsupported-version guard is unchanged.

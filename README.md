@@ -27,6 +27,15 @@ rather than assuming a single release. The parameter catalogs, validation,
 documentation links and Field Guide all follow your chosen version. I appreciate
 everyone who has continued following and using the project.
 
+### Coming in v2.4.0 — Consistency and reliability (not yet released)
+
+v2.4.0 makes Install, Mirroring and Upgrade look and behave alike: one Back / Next footer in every workflow (Mirroring
+gains it for its profile tabs) that says why Next is unavailable, shared catalog status cards with the server's real
+progress, a compact Mirroring profile summary and phone-friendly Mirroring tabs. It also fixes job history that could
+be deleted while still in use, imports with conflicting OpenShift release fields, and a manually entered patch that was
+replaced by the newest one. Supported targets stay 4.20, 4.21 and 4.22. Details: the
+[v2.4.0 release notes](docs/releases/v2.4.0.md).
+
 ### New in v2.3.0 — Upgrade (released 2026-12-03)
 
 v2.3.0 is a minor feature release that adds a third workflow. **Upgrade** plans a supported, disconnected update of an
