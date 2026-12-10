@@ -103,7 +103,8 @@ export function loadMirrorRegistryConfig() {
       state: {
         credentials: {
           usingMirrorRegistry: true,
-          mirrorRegistryUnauthenticated: false
+          mirrorRegistryUnauthenticated: false,
+          mirrorRegistryCredentialsConfigured: true  // config loaded from mounted file = credentials are present
           // mirrorRegistryPullSecret intentionally omitted - stored in memory only
         },
         trust: {
