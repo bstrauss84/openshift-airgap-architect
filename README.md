@@ -27,7 +27,7 @@ rather than assuming a single release. The parameter catalogs, validation,
 documentation links and Field Guide all follow your chosen version. I appreciate
 everyone who has continued following and using the project.
 
-### Coming in v2.4.0 — Consistency and reliability (not yet released)
+### New in v2.4.0 — Consistency and reliability (released 2026-12-10)
 
 v2.4.0 makes Install, Mirroring and Upgrade look and behave alike: one Back / Next footer in every workflow (Mirroring
 gains it for its profile tabs) that says why Next is unavailable, shared catalog status cards with the server's real
@@ -104,6 +104,7 @@ afterwards with Tools → Import Run. Credentials are deliberately excluded and 
 re-entered. Mirroring profiles are kept on the server, not in an exported run.
 
 - [Changelog](CHANGELOG.md) — everything, newest first
+- [v2.4.0 release notes](docs/releases/v2.4.0.md) — minor: Install, Mirroring and Upgrade look and behave alike; job history kept while in use; import and manual-patch fixes
 - [v2.3.0 release notes](docs/releases/v2.3.0.md) — minor: the Upgrade workflow (disconnected cluster updates), one button system in every workflow
 - [v2.2.2 release notes](docs/releases/v2.2.2.md) — patch: backend image builds work again (Red Hat's global `latest` channel no longer publishes oc-mirror)
 - [v2.2.1 release notes](docs/releases/v2.2.1.md) — patch: fixes Mirroring in the backend container (v2.2.0 known issue)
@@ -1605,6 +1606,7 @@ Notes: `credentialsMode` and `publish` apply to cloud (AWS/Azure). For vSphere, 
 | Where to look | What it covers |
 |---|---|
 | [CHANGELOG.md](CHANGELOG.md) | Every release, newest first — features, fixes and breaking changes |
+| [v2.4.0 release notes](docs/releases/v2.4.0.md) | Minor: one Back / Next footer and Stop behaviour in every workflow, shared catalog status cards, compact Mirroring profile summary and phone tabs; job history never deleted while referenced; imports with conflicting release fields refused; manually entered patch kept |
 | [v2.3.0 release notes](docs/releases/v2.3.0.md) | Minor: the Upgrade workflow — route from the update graph, one stage per release with per-minor Operators, one verified offline transfer, web console / command-line instructions with or without OpenShift Update Service; one button system; scoped resets; N4 run-contract fix |
 | [v2.2.2 release notes](docs/releases/v2.2.2.md) | Patch: backend image builds work again — oc-mirror comes from `latest-4.22` (Red Hat's global `latest` is OpenShift 5.0.1 and publishes no oc-mirror); stricter tool verification; CI builds the backend image; local and Podman builds are mandatory release gates |
 | [v2.2.1 release notes](docs/releases/v2.2.1.md) | Patch: Mirroring runs work in the backend container again (v2.2.0 known issue: `EACCES` on the bundled oc-mirror); certification checks the final image as its application user; release-closeout verification |
@@ -1633,6 +1635,7 @@ There is no registry to pull from.
 
 ### At a glance
 
+- **v2.4.0** — Minor release: Install, Mirroring and Upgrade look and behave alike — one Back / Next footer that says why Next is unavailable, confirmed Stop and shared catalog status cards with real progress in every workflow, a compact Mirroring profile summary and phone-friendly tabs. Fixes job history deleted while still in use, imports with conflicting OpenShift release fields, and a manually entered patch replaced by the newest one. Supported targets stay 4.20, 4.21 and 4.22.
 - **v2.3.0** — Minor release: adds the Upgrade workflow — plan a supported disconnected OpenShift 4.20–4.22 update from Red Hat's update graph, mirror every release on the route in stages with each stage's Operators from its own catalog, carry one checksummed offline transfer, and follow web console or command-line steps with or without your own OpenShift Update Service. Also one button system in every workflow, scoped resets and the N4 run-contract fix. Architect never connects to a cluster.
 - **v2.2.2** — Patch release: fixes backend image builds (`FATAL: no SHA256 for oc-mirror.tar.gz`) after Red Hat's global `latest` client channel moved to OpenShift 5.0.1, which publishes no oc-mirror. oc-mirror now comes from `latest-4.22` with stricter verification; CI builds the backend image; local and Podman builds are mandatory release gates. Rebuild your images.
 - **v2.2.1** — Patch release: fixes the v2.2.0 known issue — every Mirroring run failed in the backend container with `EACCES` on the bundled oc-mirror (installed 0751, unreadable by the non-root backend user); now root-owned 0755. Adds a certification check of the final image as its application user and live release-closeout verification. Rebuild your images to get the fix.
