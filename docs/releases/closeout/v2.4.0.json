@@ -1,0 +1,74 @@
+{
+  "schema": "oaa.release.closeout/v1",
+  "version": "2.4.0",
+  "tag": {
+    "name": "v2.4.0",
+    "object": "3f933b99aa2cf3294ad12df1088a9abbf9c55d00",
+    "commit": "b341a34836c3e0bb6e19b7f6dc666ea350dcc2c4",
+    "date": "2026-12-10",
+    "signature": "verified"
+  },
+  "checkedAt": "2026-12-10T18:22:05.779Z",
+  "remotes": [
+    {
+      "name": "origin",
+      "main": "30a13300823f965d67da7c03441a5015ab003425",
+      "develop": "30a13300823f965d67da7c03441a5015ab003425",
+      "tag": "3f933b99aa2cf3294ad12df1088a9abbf9c55d00"
+    },
+    {
+      "name": "additional-remote-1",
+      "main": "30a13300823f965d67da7c03441a5015ab003425",
+      "develop": "30a13300823f965d67da7c03441a5015ab003425",
+      "tag": "3f933b99aa2cf3294ad12df1088a9abbf9c55d00"
+    }
+  ],
+  "ci": [
+    {
+      "branch": "main",
+      "workflow": "CI",
+      "state": "SUCCESS",
+      "runId": 48612927474
+    },
+    {
+      "branch": "main",
+      "workflow": "Versioned Copy Guard",
+      "state": "SUCCESS",
+      "runId": 48612927171
+    },
+    {
+      "branch": "develop",
+      "workflow": "CI",
+      "state": "SUCCESS",
+      "runId": 48612924312
+    },
+    {
+      "branch": "develop",
+      "workflow": "Versioned Copy Guard",
+      "state": "SUCCESS",
+      "runId": 48612924343
+    }
+  ],
+  "release": {
+    "url": "https://github.com/bstrauss84/openshift-airgap-architect/releases/tag/v2.4.0",
+    "tagName": "v2.4.0",
+    "draft": false,
+    "prerelease": false,
+    "publishedAt": "2026-12-10T18:07:30Z",
+    "assets": 16,
+    "sha256sumsDigest": "16351a38985dada8619dd57b3c370242742f79f6f57a47aac2f97fb3e2048404"
+  },
+  "docs": {
+    "phase": "post",
+    "ok": true,
+    "errors": []
+  },
+  "ok": true,
+  "head": "30a13300823f965d67da7c03441a5015ab003425",
+  "buildMatrix": {
+    "required": true,
+    "ok": true,
+    "errors": []
+  },
+  "repo": "bstrauss84/openshift-airgap-architect"
+}

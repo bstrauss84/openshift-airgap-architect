@@ -36,6 +36,9 @@ Earlier statements in this file that "the highest allocated `DOC-` is DOC-230" w
     bundled `oc-mirror`: scanner CRITICAL preserved; Red Hat lists the `oc-mirror-plugin-rhel9` component not affected
     (vulnerable code not present), without enumerating the exact 4.22.25 build.
   - **Build matrix:** `docs/releases/build-matrix/v2.4.0.json`.
+  - **Closeout record:** `docs/releases/closeout/v2.4.0.json`, written by `scripts/release/verify-release-closeout.mjs --write`
+    against head `30a1330` (post-release docs): signed tag verified, `main` = `develop` on origin and continuity, CI and
+    Versioned Copy Guard success on develop (48612924312 / 48612924343) and main (48612927474 / 48612927171), 16 assets.
   - **Candidates not released:** `9961f64` (fixable frontend base-image findings), `4672fe1` (openssl 3.5.10 then
     published); reasons in the release erratum.
   - **Publication-status wording in the public Release description (repeat of the v2.3.0 finding):** the description
