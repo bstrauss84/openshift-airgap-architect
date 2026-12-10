@@ -50,6 +50,11 @@ Supported OpenShift targets are unchanged: 4.20, 4.21 and 4.22.
 - **Accessibility and layout:** keyboard focus no longer falls to the page at the last Upgrade step; no sub-pixel line
   under Mirroring's sticky header; the workflow heading and footer are no longer displaced.
 
+### Security
+- **Frontend image:** takes the fixed `libzstd` (CVE-2026-124851) and `python3` / `python3-libs` (CVE-2026-82049)
+  packages from the UBI 9 BaseOS repository, alongside the existing targeted `krb5-libs` update. The build fails if any
+  other package changes. Backend, JavaScript dependencies and application behaviour are unchanged.
+
 ## [2.3.0] - 2026-12-03
 
 > Detailed notes: [docs/releases/v2.3.0.md](docs/releases/v2.3.0.md)

@@ -84,6 +84,14 @@ FROM registry.access.redhat.com/ubi9/nginx-124:latest
 # that package from the image's own GPG-checked UBI repositories (nothing else is
 # upgraded); the optional build CA follows the same pattern as the other steps.
 #
+# Security update (v2.4.0, owner decision "Option A", 2026-12-10): the 2026-12-03
+# ubi9/nginx-124 base ships libzstd 1.5.5-1.el9 (CVE-2026-124851) and python3 /
+# python3-libs 3.9.25-17.el9_9 (CVE-2026-82049), all HIGH, fixed in 1.5.5-1.el9_9.1 and
+# 3.9.25-17.el9_9.1 in the UBI 9 BaseOS repository. They are added to the same targeted
+# update. krb5-libs stays listed: it keeps the v2.2.2 floor if the base ever regresses.
+# The step fails the build if any package OTHER than the named ones is upgraded,
+# installed or removed, so this cannot quietly turn into a full-image upgrade.
+#
 # /run MUST keep the base image's owner and mode (1001:0 0775). Under Podman/Buildah,
 # a RUN with --mount=type=secret creates the /run/secrets mountpoint, and the
 # committed layer gets /run recreated as root:root 0755. nginx (UID 1001, or an
@@ -102,8 +110,17 @@ RUN --mount=type=secret,id=oaa_build_ca,required=false,mode=0444 \
       OAA_DNF_CA="$(for r in $(sed -n 's/^\[\(.*\)\]$/\1/p' /etc/yum.repos.d/*.repo); do printf -- '--setopt=%s.sslcacert=/tmp/oaa-build-ca.pem ' "$r"; done)" && \
       echo "build CA: using the oaa_build_ca build secret for this step (not stored in the image)"; \
     fi && \
-    dnf -y ${OAA_DNF_CA} --setopt=install_weak_deps=0 update krb5-libs && \
-    echo "krb5-libs now $(rpm -q krb5-libs)" && \
+    OAA_SEC_PKGS="krb5-libs libzstd python3 python3-libs" && \
+    rpm -qa --qf '%{NAME}.%{ARCH} %{EPOCH}:%{VERSION}-%{RELEASE}\n' | sort > /tmp/oaa-rpm-before && \
+    dnf -y ${OAA_DNF_CA} --setopt=install_weak_deps=0 update ${OAA_SEC_PKGS} && \
+    rpm -qa --qf '%{NAME}.%{ARCH} %{EPOCH}:%{VERSION}-%{RELEASE}\n' | sort > /tmp/oaa-rpm-after && \
+    OAA_CHANGED="$(diff /tmp/oaa-rpm-before /tmp/oaa-rpm-after | sed -n 's/^[<>] \([^ ]*\)\.[^. ]* .*/\1/p' | sort -u)" && \
+    for p in ${OAA_CHANGED}; do \
+      case " ${OAA_SEC_PKGS} " in *" $p "*) ;; *) echo "unexpected package change: $p" >&2; exit 1;; esac; \
+    done && \
+    test "$(cut -d' ' -f1 /tmp/oaa-rpm-before)" = "$(cut -d' ' -f1 /tmp/oaa-rpm-after)" && \
+    echo "security packages now: $(rpm -q ${OAA_SEC_PKGS} | tr '\n' ' ')" && \
+    rm -f /tmp/oaa-rpm-before /tmp/oaa-rpm-after && \
     dnf clean all && rm -rf /var/cache/dnf /var/cache/yum /tmp/oaa-build-ca.pem
 RUN set -e && OAA_RUN_STATE="$(cat /tmp/oaa-run-state)" && \
     chown "${OAA_RUN_STATE% *}" /run && chmod "${OAA_RUN_STATE#* }" /run && \
